@@ -77,6 +77,54 @@ Public Class PageDownloadResourceDetail
     Private VersionFilter As String
     Private GroupedDrop As Boolean '是否按 Drop 筛选（1.21 / 1.20 / 1.19 / ...）而非小版本号（1.21.1 / 1.21 / 1.20.4 / ...）
     Private GroupedOld As Boolean '是否折叠远古版本为一个选项
+    Private _IsSyncingFilterOptions As Boolean = False
+
+    Private Class StackCardPayload
+        Public Versions As List(Of ResourceVersion)
+        Public McVersionHint As String
+        Public LoaderHint As ModLoaders
+    End Class
+
+    Private Function GetSelectedInstanceInstalledMods() As (Ids As HashSet(Of String), Slugs As HashSet(Of String), FileNames As List(Of String))
+        Dim Ids As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim Slugs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim FileNames As New List(Of String)
+        If McInstanceSelected Is Nothing Then Return (Ids, Slugs, FileNames)
+        Try
+            Dim Scan = ScanInstanceModsWithCache(McInstanceSelected)
+            For Each M In Scan.ModList
+                FileNames.Add(M.File.Name.ToLowerInvariant())
+                If M.Project IsNot Nothing Then
+                    If Not String.IsNullOrWhiteSpace(M.Project.Id) Then Ids.Add(M.Project.Id)
+                    If Not String.IsNullOrWhiteSpace(M.Project.Slug) Then Slugs.Add(M.Project.Slug)
+                End If
+            Next
+        Catch
+        End Try
+        Return (Ids, Slugs, FileNames)
+    End Function
+
+    Private Shared Function IsDependencyInstalled(DepProj As ResourceProject, Installed As (Ids As HashSet(Of String), Slugs As HashSet(Of String), FileNames As List(Of String))) As Boolean
+        If DepProj Is Nothing Then Return False
+        If Installed.Ids.Contains(DepProj.Id) Then Return True
+        If Not String.IsNullOrWhiteSpace(DepProj.Slug) AndAlso Installed.Slugs.Contains(DepProj.Slug) Then Return True
+        If Not String.IsNullOrWhiteSpace(DepProj.Slug) AndAlso DepProj.Slug.Length >= 4 Then
+            Dim CleanSlug = DepProj.Slug.Replace("-", "").ToLowerInvariant()
+            If Installed.FileNames.Any(Function(fn) fn.Replace("-", "").Replace("_", "").Contains(CleanSlug)) Then Return True
+        End If
+        Return False
+    End Function
+
+    Private Sub CheckShowLatestOnly_Change() Handles CheckShowLatestOnly.Change
+        If _IsSyncingFilterOptions Then Return
+        Settings.Set("ToolDownloadShowLatestOnly", CheckShowLatestOnly.Checked)
+        If ResourceFileLoader.State = LoadState.Finished Then UpdateFilterResult()
+    End Sub
+
+    Private Sub CheckAutoDeps_Change() Handles CheckAutoDeps.Change
+        If _IsSyncingFilterOptions Then Return
+        Settings.Set("ToolDownloadAutoDeps", CheckAutoDeps.Checked)
+    End Sub
     '筛选类型相同的结果（Modrinth 会返回 Mod、服务端插件、数据包混合的列表）
     Private Function GetResults() As List(Of ResourceVersion)
         Dim Results As List(Of ResourceVersion) = ResourceFileLoader.Output
@@ -117,11 +165,14 @@ GroupDone:
 
         'UI 化筛选器
         PanFilter.Children.Clear()
+        CardFilter.Visibility = Visibility.Visible
         If Filters.Count < 2 Then
-            CardFilter.Visibility = Visibility.Collapsed
+            PanFilter.Visibility = Visibility.Collapsed
+            PanFilterOptions.Margin = New Thickness(6, 0, 0, 0)
             VersionFilter = Nothing
         Else
-            CardFilter.Visibility = Visibility.Visible
+            PanFilter.Visibility = Visibility.Visible
+            PanFilterOptions.Margin = New Thickness(6, 6, 0, 0)
             Filters.Insert(0, "全部")
             '转化为按钮
             For Each Version As String In Filters
@@ -208,7 +259,26 @@ GroupDone:
                 If Pair.Key = TargetCardName.Replace("（所选版本）", "") Then Continue For
                 '增加卡片
                 Dim NewCard As New MyCard With {.Title = LocalizationCore.TranslateText(Pair.Key), .Margin = New Thickness(0, 0, 0, 15)}
-                Dim NewStack As New StackPanel With {.Margin = New Thickness(20, MyCard.SwapedHeight, 18, 0), .VerticalAlignment = VerticalAlignment.Top, .RenderTransform = New TranslateTransform(0, 0), .Tag = Pair.Value}
+                Dim CardMcVer As String = If(Not String.IsNullOrEmpty(TargetVersion), TargetVersion, "")
+                Dim CardLoader As ModLoaders = TargetLoaders
+                Dim CleanKey = Pair.Key.Replace("（所选版本）", "").Trim()
+                If CleanKey.StartsWith("NeoForge ", StringComparison.OrdinalIgnoreCase) Then
+                    CardLoader = ModLoaders.NeoForge : CardMcVer = CleanKey.Substring(9).Trim()
+                ElseIf CleanKey.StartsWith("Fabric ", StringComparison.OrdinalIgnoreCase) Then
+                    CardLoader = ModLoaders.Fabric : CardMcVer = CleanKey.Substring(7).Trim()
+                ElseIf CleanKey.StartsWith("Forge ", StringComparison.OrdinalIgnoreCase) Then
+                    CardLoader = ModLoaders.Forge : CardMcVer = CleanKey.Substring(6).Trim()
+                ElseIf CleanKey.StartsWith("LiteLoader ", StringComparison.OrdinalIgnoreCase) Then
+                    CardLoader = ModLoaders.LiteLoader : CardMcVer = CleanKey.Substring(11).Trim()
+                ElseIf McVersion.IsStandardFormat(CleanKey) Then
+                    CardMcVer = CleanKey
+                End If
+                Dim NewStack As New StackPanel With {
+                    .Margin = New Thickness(20, MyCard.SwapedHeight, 18, 0),
+                    .VerticalAlignment = VerticalAlignment.Top,
+                    .RenderTransform = New TranslateTransform(0, 0),
+                    .Tag = New StackCardPayload With {.Versions = Pair.Value, .McVersionHint = CardMcVer, .LoaderHint = CardLoader}
+                }
                 NewCard.Children.Add(NewStack)
                 NewCard.SwapControl = NewStack
                 NewCard.SetContentBuilder(AddressOf InitializeStackResourceVersions)
@@ -246,28 +316,103 @@ GroupDone:
     ''' 根据卡片中的 StackPanel.Tag 将资源版本列表数据实例化为 UI。
     ''' </summary>
     Private Sub InitializeStackResourceVersions(Stack As StackPanel)
-        Dim Versions = CType(Stack.Tag, List(Of ResourceVersion)).SortByComparison(Function(a, b) a.ReleaseDate > b.ReleaseDate)
+        Dim Payload = TryCast(Stack.Tag, StackCardPayload)
+        Dim RawList = If(Payload IsNot Nothing, Payload.Versions, CType(Stack.Tag, List(Of ResourceVersion)))
+        Dim CardMcVer = If(Payload?.McVersionHint, "")
+        Dim CardLoader = If(Payload IsNot Nothing, Payload.LoaderHint, ModLoaders.None)
+        Dim Versions = RawList.SortByComparison(Function(a, b) a.ReleaseDate > b.ReleaseDate)
+        If CheckShowLatestOnly IsNot Nothing AndAlso CheckShowLatestOnly.Checked AndAlso Versions.Count > 1 Then
+            Dim LatestRel = Versions.FirstOrDefault(Function(v) v.ReleaseType = ResourceVersion.ReleaseTypes.Release)
+            Versions = New List(Of ResourceVersion) From {If(LatestRel, Versions(0))}
+        End If
         Dim HasDuplicates = Versions.DistinctBy(Function(a) a.Display).Count <> Versions.Count
         Dim Dependences As List(Of String)
+        Dim OptionalDeps As List(Of String)
         '获取并添加前置信息
         If TargetResourceType = ResourceTypes.ModPack Then
             Dependences = New List(Of String) '整合包的前置信息会显示其中包含的一大堆 Mod，不是真正意义的前置
+            OptionalDeps = New List(Of String)
         Else
             Dependences = Versions.SelectMany(Function(f) f.Dependencies).Distinct.Ordered.ToList()
+            OptionalDeps = Versions.SelectMany(Function(f) f.OptionalDependencies).Distinct.Except(Dependences).Ordered.ToList()
         End If
         Dependences = Dependences.Where(
         Function(d)
             If Not ResourceProject.Cache.ContainsKey(d) Then Logger.Warn($"未找到 ID {d} 的前置信息")
             Return ResourceProject.Cache.ContainsKey(d)
         End Function).ToList
-        If Dependences.Any() Then
-            '添加开头间隔
-            Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("前置资源"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 2, 0, 5)})
-            '添加前置列表
+        OptionalDeps = OptionalDeps.Where(Function(d) ResourceProject.Cache.ContainsKey(d)).ToList()
+
+        If Dependences.Any() OrElse OptionalDeps.Any() Then
+            Dim Installed = GetSelectedInstanceInstalledMods()
+            Dim DepHeaderGrid As New Grid With {.Margin = New Thickness(6, 2, 0, 6)}
+            DepHeaderGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+            DepHeaderGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            Dim HeaderTb As New TextBlock With {.Text = LocalizationCore.TranslateText("前置资源与推荐依赖"), .FontSize = 14, .VerticalAlignment = VerticalAlignment.Center}
+            Grid.SetColumn(HeaderTb, 0)
+            DepHeaderGrid.Children.Add(HeaderTb)
+
+            Dim OptionalChecks As New List(Of (DepId As String, Box As MyCheckBox))
+            Dim BtnDlAllDeps As New MyButton With {
+                .Text = LocalizationCore.TranslateText("一键下载全部缺失前置"),
+                .Height = 26,
+                .Padding = New Thickness(12, 0, 12, 0),
+                .ColorType = MyButton.ColorState.Highlight
+            }
+            Grid.SetColumn(BtnDlAllDeps, 1)
+            DepHeaderGrid.Children.Add(BtnDlAllDeps)
+            Stack.Children.Add(DepHeaderGrid)
+
+            '添加必需前置列表
+            Dim MissingReqIds As New List(Of String)
             For Each Dep In Dependences
-                Dim Item = ResourceProject.Cache(Dep).ToResourceItem(False, False)
+                Dim DepProj = ResourceProject.Cache(Dep)
+                Dim IsInst = IsDependencyInstalled(DepProj, Installed)
+                If Not IsInst Then MissingReqIds.Add(Dep)
+                Dim Item = DepProj.ToResourceItem(False, False,
+                    SetupAction:=
+                    Sub(ItemUi As MyResourceItem)
+                        Dim AllTags As New List(Of String) From {"必需"}
+                        If IsInst Then AllTags.Add("已安装")
+                        AllTags.AddRange(DepProj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)))
+                        ItemUi.Tags = AllTags
+                    End Sub)
                 Stack.Children.Add(Item)
             Next
+
+            '添加可选推荐前置勾选框
+            If OptionalDeps.Any() Then
+                Dim OptWrap As New WrapPanel With {.Margin = New Thickness(6, 6, 0, 2)}
+                For Each OptDep In OptionalDeps
+                    Dim OptProj = ResourceProject.Cache(OptDep)
+                    Dim IsOptInst = IsDependencyInstalled(OptProj, Installed)
+                    Dim Cb As New MyCheckBox With {
+                        .Text = $"[可选] {OptProj.TranslatedName}" & If(IsOptInst, "（已安装）", ""),
+                        .Height = 22,
+                        .Margin = New Thickness(0, 2, 16, 2),
+                        .Checked = False
+                    }
+                    OptWrap.Children.Add(Cb)
+                    OptionalChecks.Add((OptDep, Cb))
+                Next
+                Stack.Children.Add(OptWrap)
+            End If
+
+            Dim CaptureMcVer = If(Not String.IsNullOrEmpty(CardMcVer), CardMcVer, Versions.FirstOrDefault()?.GameVersions?.FirstOrDefault())
+            Dim CaptureLoader = If(CardLoader <> ModLoaders.None, CardLoader, Versions.FirstOrDefault()?.ModLoaders)
+            AddHandler BtnDlAllDeps.Click,
+            Sub()
+                Dim ToFetchIds As New List(Of String)(MissingReqIds)
+                For Each Entry In OptionalChecks
+                    If Entry.Box.Checked AndAlso Not ToFetchIds.Contains(Entry.DepId) Then ToFetchIds.Add(Entry.DepId)
+                Next
+                If Not ToFetchIds.Any() Then
+                    Hint("所有必需前置均已在当前实例安装，如需下载可选前置请先勾选！", HintType.Blue)
+                    Return
+                End If
+                DownloadDependenciesListAsync(ToFetchIds, CaptureMcVer, CaptureLoader)
+            End Sub
+
             '添加结尾间隔
             Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("版本列表"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 12, 0, 5)})
         End If
@@ -330,8 +475,98 @@ GroupDone:
         '决定按钮显示
         BtnIntroWeb.Text = LocalizationCore.TranslateText($"转到 {If(Project.Platform = ResourcePlatforms.SpigotMC, "SpigotMC", Project.Platform.ToString)}")
         BtnIntroWiki.Visibility = If(Project.WikiId = 0, Visibility.Collapsed, Visibility.Visible)
+        RefreshIntroCartButton()
+
+        _IsSyncingFilterOptions = True
+        Try
+            CheckShowLatestOnly.Checked = Settings.Get(Of Boolean)("ToolDownloadShowLatestOnly")
+            CheckAutoDeps.Checked = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
+            CheckAutoDeps.Visibility = If(TargetResourceType = ResourceTypes.Mod OrElse TargetResourceType = ResourceTypes.Any, Visibility.Visible, Visibility.Collapsed)
+        Finally
+            _IsSyncingFilterOptions = False
+        End Try
 
         AniControlEnabled -= 1
+    End Sub
+
+    Private Sub RefreshIntroCartButton()
+        If BtnIntroAddCart Is Nothing OrElse Project Is Nothing Then Return
+        Dim InCart = DownloadCartCore.Contains(Project)
+        BtnIntroAddCart.Text = LocalizationCore.TranslateText(If(InCart, "已在待装清单", "加入待装清单"))
+        BtnIntroAddCart.Visibility = If(TargetResourceType = ResourceTypes.Mod OrElse TargetResourceType = ResourceTypes.ResourcePack OrElse
+                                        TargetResourceType = ResourceTypes.Shader OrElse TargetResourceType = ResourceTypes.DataPack OrElse
+                                        TargetResourceType = ResourceTypes.Any, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Sub DownloadDependenciesListAsync(DepIds As List(Of String), TargetMcVer As String, TargetLoader As ModLoaders)
+        If DepIds Is Nothing OrElse Not DepIds.Any() Then Return
+        Dim ModsFolder As String = Nothing
+        If McInstanceSelected IsNot Nothing Then
+            ModsFolder = McInstanceSelected.PathIndie & "mods\"
+            DirectoryUtils.Create(ModsFolder)
+        Else
+            Dim Picked = Dialogs.SelectFolder("选择放置前置 Mod 的目标 mods 文件夹", False).FirstOrDefault()
+            If String.IsNullOrWhiteSpace(Picked) Then Return
+            ModsFolder = Picked
+        End If
+
+        Hint($"正在解析 {DepIds.Count} 个前置依赖适配版本…", HintType.Blue)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim NetFiles As New List(Of NetFile)
+                Dim ResolvedRecords As New List(Of (Proj As ResourceProject, Ver As ResourceVersion, TargetPath As String))
+                Dim EffectiveLoader = If(TargetLoader <> ModLoaders.None, TargetLoader,
+                    If(McInstanceSelected IsNot Nothing, McInstanceSelected.Version.ModLoaders, ModLoaders.None))
+
+                For Each DId In DepIds.Distinct()
+                    Dim DepProj = ResourceProject.FromProjectId(DId, Project.Platform)
+                    Dim DepVers = ResourceVersion.FromProjectId(DId, Project.Platform, LoadDependencies:=False)
+                    Dim Matched = DepVers.Where(
+                    Function(v)
+                        If Not v.DownloadAvailable OrElse String.IsNullOrEmpty(v.FileName) Then Return False
+                        If Not String.IsNullOrWhiteSpace(TargetMcVer) AndAlso Not v.GameVersions.Any(Function(g) g.Equals(TargetMcVer, StringComparison.OrdinalIgnoreCase)) Then Return False
+                        If EffectiveLoader <> ModLoaders.None AndAlso v.ModLoaders <> ModLoaders.None AndAlso Not EffectiveLoader.Flags.Intersect(v.ModLoaders.Flags).Any() Then Return False
+                        Return True
+                    End Function).OrderBy(Function(v) CInt(v.ReleaseType)).ThenByDescending(Function(v) v.ReleaseDate).FirstOrDefault()
+                    If Matched Is Nothing Then Continue For
+                    Dim DestPath = IO.Path.Combine(ModsFolder, Matched.FileName.Replace("~", "-"))
+                    If IO.File.Exists(DestPath) Then Continue For
+                    NetFiles.Add(Matched.ToNetFile(DestPath, ResourceVersion.DownloadReason.Dependency, TargetMcVer, EffectiveLoader))
+                    ResolvedRecords.Add((DepProj, Matched, DestPath))
+                Next
+
+                RunInUi(
+                Sub()
+                    If Not NetFiles.Any() Then
+                        Hint("未找到需要新下载的前置文件（可能已存在于目标文件夹）。", HintType.Blue)
+                        Return
+                    End If
+                    Dim DepLoader As New LoaderCombo(Of Integer)($"下载前置依赖（{NetFiles.Count} 项）", {
+                        New LoaderDownload("下载前置文件", NetFiles) With {.ProgressWeight = NetFiles.Count * 2, .Block = True}
+                    })
+                    DepLoader.OnStateChanged =
+                    Sub(L As LoaderBase)
+                        LoaderStateChangedHintOnly(L)
+                        If L.State = LoadState.Finished OrElse L.State = LoadState.Failed Then
+                            Dim Ok = (L.State = LoadState.Finished)
+                            Dim Err = If(Not Ok AndAlso L.Error IsNot Nothing, L.Error.Message, "")
+                            For Each R In ResolvedRecords
+                                DownloadHistoryCore.RecordDownload(R.Proj.TranslatedName, R.Ver.FileName, R.Proj.Id,
+                                    R.Proj.Platform, ResourceTypes.Mod, R.Ver.Id, R.Ver.Display, R.Ver.DownloadUrls, R.TargetPath, Ok, Err)
+                            Next
+                        End If
+                    End Sub
+                    DepLoader.Start(1)
+                    LoaderTaskbarAdd(DepLoader)
+                    FrmMain.BtnExtraDownload.ShowRefresh()
+                    FrmMain.BtnExtraDownload.Ribble()
+                    Hint($"已开始下载 {NetFiles.Count} 个前置 Mod！", HintType.Green)
+                End Sub)
+            Catch ex As Exception
+                RunInUi(Sub() Hint($"解析前置下载失败：{ex.Message}", HintType.Red))
+            End Try
+        End Sub, "Download Deps Batch")
     End Sub
 
     '整合包安装
@@ -357,10 +592,17 @@ GroupDone:
                 File.ToNetFile(Target, ResourceVersion.DownloadReason.Standalone, File.GameVersions.FirstOrDefault, File.ModLoaders)
             }) With {.ProgressWeight = 10, .Block = True})
             Loaders.Add(New LoaderTask(Of Integer, Integer)("准备安装整合包",
-            Sub() ModpackInstall(Target, InstanceName, If(FileUtils.Exists(LogoFileAddress), LogoFileAddress, Nothing))) With {.ProgressWeight = 0.1})
+            Sub()
+                ModpackUpdater.SaveModpackMeta(McFolderSelected & "versions\" & InstanceName & "\", Project.Platform, Project.Id,
+                                               Project.TranslatedName, File.Id, File.Display, File.GameVersions.FirstOrDefault(), Target)
+                ModpackInstall(Target, InstanceName, If(FileUtils.Exists(LogoFileAddress), LogoFileAddress, Nothing))
+            End Sub) With {.ProgressWeight = 0.1})
 
             '启动
-            Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders) With {.OnStateChanged =
+            Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders)
+            DownloadHistoryCore.HookLoaderForHistory(Loader, Project.TranslatedName, File.FileName, Project.Id,
+                Project.Platform, ResourceTypes.ModPack, File.Id, File.Display, File.DownloadUrls, Target)
+            Loader.OnStateChanged =
             Sub(MyLoader)
                 Select Case MyLoader.State
                     Case LoadState.Failed
@@ -371,7 +613,7 @@ GroupDone:
                         Return '不重新加载版本列表
                 End Select
                 McInstallFailedClearFolder(MyLoader)
-            End Sub}
+            End Sub
             Loader.Start(McFolderSelected & "versions\" & InstanceName & "\")
             LoaderTaskbarAdd(Loader)
             FrmMain.BtnExtraDownload.ShowRefresh()
@@ -570,7 +812,10 @@ GroupDone:
                 New LoaderTask(Of Integer, Integer)("安全校验并解压地图",
                     Sub() ExtractMapZipSafely(TempZipPath, DestSaveDir)) With {.ProgressWeight = 2}
             }
-            Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders) With {.OnStateChanged =
+            Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders)
+            DownloadHistoryCore.HookLoaderForHistory(Loader, $"地图：{SaveName}", File.FileName, Project.Id,
+                Project.Platform, ResourceTypes.Map, File.Id, File.Display, File.DownloadUrls, DestSaveDir)
+            Loader.OnStateChanged =
             Sub(MyLoader)
                 Select Case MyLoader.State
                     Case LoadState.Finished
@@ -580,7 +825,7 @@ GroupDone:
                     Case LoadState.Canceled
                         Hint(MyLoader.Name & "已取消！", HintType.Blue)
                 End Select
-            End Sub}
+            End Sub
             Loader.Start(1)
             LoaderTaskbarAdd(Loader)
             FrmMain.BtnExtraDownload.ShowRefresh()
@@ -642,7 +887,10 @@ GroupDone:
                     File.ToNetFile(Target, ResourceVersion.DownloadReason.Standalone)
                 }) With {.ProgressWeight = 6, .Block = True}
             }
-            Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders) With {.OnStateChanged =
+            Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders)
+            DownloadHistoryCore.HookLoaderForHistory(Loader, $"数据包：{Project.TranslatedName}", FileName, Project.Id,
+                Project.Platform, ResourceTypes.DataPack, File.Id, File.Display, File.DownloadUrls, Target)
+            Loader.OnStateChanged =
             Sub(MyLoader)
                 Select Case MyLoader.State
                     Case LoadState.Finished
@@ -652,7 +900,7 @@ GroupDone:
                     Case LoadState.Canceled
                         Hint(MyLoader.Name & "已取消！", HintType.Blue)
                 End Select
-            End Sub}
+            End Sub
             Loader.Start(1)
             LoaderTaskbarAdd(Loader)
             FrmMain.BtnExtraDownload.ShowRefresh()
@@ -834,6 +1082,86 @@ GroupDone:
                         End If
                     End If
                 End If
+                '检查光影包是否缺少光影加载器引擎
+                Dim ExtraShaderEngineNetFiles As New List(Of NetFile)
+                Dim ExtraShaderRecords As New List(Of (Title As String, Ver As ResourceVersion, PathStr As String))
+                If File.ResourceType = ResourceTypes.Shader AndAlso McInstanceSelected IsNot Nothing Then
+                    Dim InstDir = McInstanceSelected.PathIndie.TrimEnd("\"c)
+                    Dim ModsDir = IO.Path.Combine(InstDir, "mods")
+                    Dim HasEngine As Boolean = False
+                    If Not McInstanceSelected.IsLoaded Then McInstanceSelected.Load()
+                    If McInstanceSelected.Version.HasOptiFine Then HasEngine = True
+                    If Not HasEngine AndAlso IO.Directory.Exists(ModsDir) Then
+                        HasEngine = IO.Directory.GetFiles(ModsDir).Any(
+                            Function(fp)
+                                Dim ln = IO.Path.GetFileName(fp).ToLowerInvariant()
+                                Return Not ln.EndsWith(".disabled") AndAlso (ln.Contains("iris") OrElse ln.Contains("oculus") OrElse ln.Contains("optifabric") OrElse ln.Contains("optifine"))
+                            End Function)
+                    End If
+                    If Not HasEngine Then
+                        Dim Ldr = McInstanceSelected.Version.ModLoaders
+                        Dim McVer = McInstanceSelected.Version.VanillaName
+                        If Ldr.HasFlagF(ModLoaders.Fabric) OrElse Ldr.HasFlagF(ModLoaders.NeoForge) OrElse Ldr.HasFlagF(ModLoaders.Forge) Then
+                            Dim PromptMsg = $"检测到当前实例「{McInstanceSelected.Name}」（{McVer}）似乎尚未安装光影引擎（Iris / Oculus / OptiFine），仅放入光影包可能无法启用。{vbCrLf}是否顺便自动补装匹配的光影引擎 Mod？"
+                            Dim Choice = MyMsgBox(PromptMsg, "光影引擎联动检测", "一键补装光影引擎", "仅下载光影包")
+                            If Choice = 1 Then
+                                Hint("正在解析匹配当前实例的光影引擎 Mod…", HintType.Blue)
+                                Dim TargetEnginePids = If(Ldr.HasFlagF(ModLoaders.Fabric),
+                                    New String() {"YL57xq9U", "AANobbMI"}, 'Iris + Sodium
+                                    If(Ldr.HasFlagF(ModLoaders.NeoForge), New String() {"YL57xq9U", "AANobbMI"}, New String() {"GVTf6b4w", "sk9rgfiA"})) 'Oculus + Embeddium on Forge
+                                Dim MainLdrFlag = If(Ldr.HasFlagF(ModLoaders.Fabric), ModLoaders.Fabric, If(Ldr.HasFlagF(ModLoaders.NeoForge), ModLoaders.NeoForge, ModLoaders.Forge))
+                                For Each Epid In TargetEnginePids
+                                    Try
+                                        Dim EProj = ResourceProject.FromProjectId(Epid, ResourcePlatforms.Modrinth)
+                                        Dim EVers = ResourceVersion.FromProjectId(Epid, ResourcePlatforms.Modrinth, LoadDependencies:=False)
+                                        Dim MatchedE = EVers.Where(
+                                            Function(v) v.DownloadAvailable AndAlso v.ModLoaders.HasFlagF(MainLdrFlag) AndAlso
+                                                        v.GameVersions.Any(Function(g) g.Equals(McVer, StringComparison.OrdinalIgnoreCase))).
+                                            OrderBy(Function(v) CInt(v.ReleaseType)).ThenByDescending(Function(v) v.ReleaseDate).FirstOrDefault()
+                                        If MatchedE IsNot Nothing Then
+                                            IO.Directory.CreateDirectory(ModsDir)
+                                            Dim DestMod = IO.Path.Combine(ModsDir, MatchedE.FileName.Replace("~", "-"))
+                                            If Not IO.File.Exists(DestMod) Then
+                                                ExtraShaderEngineNetFiles.Add(MatchedE.ToNetFile(DestMod, ResourceVersion.DownloadReason.Dependency, McVer, MainLdrFlag))
+                                                ExtraShaderRecords.Add((EProj.TranslatedName, MatchedE, DestMod))
+                                            End If
+                                        End If
+                                    Catch ex As Exception
+                                        Logger.Warn(ex, $"解析光影引擎 {Epid} 失败")
+                                    End Try
+                                Next
+                            End If
+                        End If
+                    End If
+                End If
+
+                '检查是否自动附带下载全部缺失前置
+                Dim ExtraDepNetFiles As New List(Of NetFile)
+                Dim ExtraDepRecords As New List(Of (Proj As ResourceProject, Ver As ResourceVersion, PathStr As String))
+                Dim AutoDownloadDeps = False
+                RunInUiWait(Sub() AutoDownloadDeps = (CheckAutoDeps IsNot Nothing AndAlso CheckAutoDeps.Checked))
+                If AutoDownloadDeps AndAlso File.ResourceType = ResourceTypes.Mod AndAlso File.Dependencies.Any() Then
+                    Dim TargetMcVer = If(TargetVersion, File.GameVersions.FirstOrDefault())
+                    Dim TargetLdr = If(TargetLoaders <> ModLoaders.None, TargetLoaders, File.ModLoaders)
+                    For Each DepId In File.Dependencies.Distinct()
+                        Try
+                            Dim DepProj = ResourceProject.FromProjectId(DepId, Project.Platform)
+                            Dim DepVers = ResourceVersion.FromProjectId(DepId, Project.Platform, LoadDependencies:=False)
+                            Dim MatchedDep = DepVers.Where(
+                                Function(v)
+                                    If Not v.DownloadAvailable Then Return False
+                                    If Not String.IsNullOrWhiteSpace(TargetMcVer) AndAlso Not v.GameVersions.Any(Function(g) g.Equals(TargetMcVer, StringComparison.OrdinalIgnoreCase)) Then Return False
+                                    If TargetLdr <> ModLoaders.None AndAlso v.ModLoaders <> ModLoaders.None AndAlso Not TargetLdr.Flags.Intersect(v.ModLoaders.Flags).Any() Then Return False
+                                    Return True
+                                End Function).OrderBy(Function(v) CInt(v.ReleaseType)).ThenByDescending(Function(v) v.ReleaseDate).FirstOrDefault()
+                            If MatchedDep IsNot Nothing Then
+                                ExtraDepRecords.Add((DepProj, MatchedDep, ""))
+                            End If
+                        Catch
+                        End Try
+                    Next
+                End If
+
                 '获取基本信息
                 Dim FileName As String = BuildFormattedFileName(File)
                 RunInUi(
@@ -848,21 +1176,45 @@ GroupDone:
                     '构造步骤加载器
                     Dim LoaderName As String = Desc & "下载：" & PathUtils.GetFileNameWithoutExtension(Target) & " "
                     If Not PathUtils.IsSame(PathUtils.RemoveLastPart(Target), DefaultFolder) Then CachedFolder(File.ResourceType) = PathUtils.RemoveLastPart(Target)
-                    Dim Loaders As New List(Of LoaderBase)
-                    Loaders.Add(New LoaderDownload("下载文件", {
+                    Dim NetFileList As New List(Of NetFile) From {
                         File.ToNetFile(Target, If(TargetResourceType = ResourceTypes.Any, ResourceVersion.DownloadReason.Dependency, ResourceVersion.DownloadReason.Standalone))
-                    }) With {.ProgressWeight = 6, .Block = True})
+                    }
+                    Dim SaveFolder = IO.Path.GetDirectoryName(Target)
+                    Dim DepHistoryTargets As New List(Of (Title As String, Ver As ResourceVersion, PathStr As String, ResType As ResourceTypes, ProjId As String, Plat As ResourcePlatforms))
+                    For Each DRec In ExtraDepRecords
+                        Dim DepDest = IO.Path.Combine(SaveFolder, DRec.Ver.FileName.Replace("~", "-"))
+                        If Not IO.File.Exists(DepDest) Then
+                            NetFileList.Add(DRec.Ver.ToNetFile(DepDest, ResourceVersion.DownloadReason.Dependency))
+                            DepHistoryTargets.Add((DRec.Proj.TranslatedName, DRec.Ver, DepDest, ResourceTypes.Mod, DRec.Proj.Id, DRec.Proj.Platform))
+                        End If
+                    Next
+                    If ExtraShaderEngineNetFiles.Any() Then
+                        NetFileList.AddRange(ExtraShaderEngineNetFiles)
+                    End If
+                    Dim Loaders As New List(Of LoaderBase)
+                    Loaders.Add(New LoaderDownload("下载文件", NetFileList) With {.ProgressWeight = Math.Max(6, NetFileList.Count * 2), .Block = True})
                     If Not String.IsNullOrEmpty(File.ExternalFallbackUrl) Then
                         Loaders.Add(New LoaderTask(Of Integer, Integer)("校验安装包格式", Sub() ValidateDownloadedArchiveHeader(Target)) With {.ProgressWeight = 0.2})
                     End If
                     Dim FallbackUrl = File.ExternalFallbackUrl
                     '启动
-                    Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders) With {.OnStateChanged =
+                    Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders)
+                    DownloadHistoryCore.HookLoaderForHistory(Loader, Project.TranslatedName, IO.Path.GetFileName(Target),
+                        Project.Id, Project.Platform, File.ResourceType, File.Id, File.Display, File.DownloadUrls, Target)
+                    Loader.OnStateChanged =
                     Sub(MyLoader)
                         LoaderStateChangedHintOnly(MyLoader)
                         PromptExternalFallbackOnFailure(MyLoader, FallbackUrl)
-                        If MyLoader.State = LoadState.Finished AndAlso File.ResourceType = ResourceTypes.ModPack Then OpenExplorer(Target)
-                    End Sub}
+                        If MyLoader.State = LoadState.Finished Then
+                            For Each DepT In DepHistoryTargets
+                                DownloadHistoryCore.RecordDownload(DepT.Title, DepT.Ver.FileName, DepT.ProjId, DepT.Plat, DepT.ResType, DepT.Ver.Id, DepT.Ver.Display, DepT.Ver.DownloadUrls, DepT.PathStr, True)
+                            Next
+                            For Each ShT In ExtraShaderRecords
+                                DownloadHistoryCore.RecordDownload(ShT.Title, ShT.Ver.FileName, "", ResourcePlatforms.Modrinth, ResourceTypes.Mod, ShT.Ver.Id, ShT.Ver.Display, ShT.Ver.DownloadUrls, ShT.PathStr, True)
+                            Next
+                            If File.ResourceType = ResourceTypes.ModPack Then OpenExplorer(Target)
+                        End If
+                    End Sub
                     Loader.Start(1)
                     LoaderTaskbarAdd(Loader)
                     FrmMain.BtnExtraDownload.ShowRefresh()
@@ -882,6 +1234,57 @@ GroupDone:
     End Sub
     Private Sub BtnIntroCopy_Click(sender As Object, e As EventArgs) Handles BtnIntroCopy.Click
         ClipboardSet(ResourceItem.LabTitle.Text & ResourceItem.LabTitleRaw.Text)
+    End Sub
+
+    Private Sub BtnIntroAddCart_Click(sender As Object, e As EventArgs) Handles BtnIntroAddCart.Click
+        If Project Is Nothing Then Return
+        Dim Added = DownloadCartCore.ToggleItem(Project, If(TargetResourceType = ResourceTypes.Any, Project.Types, TargetResourceType))
+        RefreshIntroCartButton()
+        Hint(If(Added, $"已将「{Project.TranslatedName}」加入批量待装清单！", $"已将「{Project.TranslatedName}」移出待装清单"), If(Added, HintType.Green, HintType.Blue))
+    End Sub
+
+    Private Sub BtnIntroShareFriend_Click(sender As Object, e As EventArgs) Handles BtnIntroShareFriend.Click
+        If Project Is Nothing Then Return
+        Dim FData = ModFriends.GetData()
+        Dim Targets As New List(Of (IsGroup As Boolean, Id As String, Label As String))
+        For Each F In FData.Friends
+            Targets.Add((False, F.Id, $"[好友] {F.DisplayName}"))
+        Next
+        For Each G In FData.Groups
+            Targets.Add((True, G.Id, $"[群聊] {G.DisplayName} ({G.Id})"))
+        Next
+        If Not Targets.Any() Then
+            Hint("暂无已添加的好友或群聊，请先前往「好友」页面添加。", HintType.Blue)
+            Return
+        End If
+        Dim Radios = Targets.Select(Function(t) CType(New MyRadioBox With {.Text = t.Label}, IMyRadio)).ToArray()
+        Dim Sel = MyMsgBoxSelect(Radios, $"选择要将「{Project.TranslatedName}」分享给哪位好友或群聊：", "发送资源卡片", "取消")
+        If Not Sel.HasValue Then Return
+        Dim Picked = Targets(Sel.Value)
+        Dim EffType = If(TargetResourceType = ResourceTypes.Any, Project.Types, TargetResourceType)
+        Dim DescClean = If(Project.Description, "").ReplaceLineEndings(" ")
+        Dim PayloadObj As New Newtonsoft.Json.Linq.JObject From {
+            {"type", "resource"},
+            {"title", Project.TranslatedName},
+            {"projectId", Project.Id},
+            {"platform", CInt(Project.Platform)},
+            {"resourceType", CInt(EffType)},
+            {"summary", DescClean.Substring(0, Math.Min(120, DescClean.Length))}
+        }
+        BtnIntroShareFriend.IsEnabled = False
+        RunInNewThread(
+        Sub()
+            Dim Err = ModFriends.SendResourceShareCard(Picked.IsGroup, Picked.Id, PayloadObj.ToString(Newtonsoft.Json.Formatting.None), Project.TranslatedName)
+            RunInUi(
+            Sub()
+                BtnIntroShareFriend.IsEnabled = True
+                If Err Is Nothing Then
+                    Hint($"已向 {Picked.Label} 发送资源卡片！", HintType.Green)
+                Else
+                    Hint(Err, HintType.Red)
+                End If
+            End Sub)
+        End Sub, "Share Resource To Friend")
     End Sub
 
     'Mod / 数据包 互相跳转

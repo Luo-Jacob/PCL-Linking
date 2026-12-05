@@ -9,11 +9,11 @@
 
             <local:MyCard Title="PCL Linking 功能使用说明" Margin="0,0,0,15">
                 <StackPanel Margin="25,38,25,16">
-                    <TextBlock Text="这里整理了启动器各个页面的常用操作和实用功能，可以按分类筛选或直接搜关键词，需要哪个功能点右下角按钮就能直接跳过去。"
+                    <TextBlock Text="这里系统整理了 PCL Linking 全量功能的操作方法（涵盖安装启动、联机诊断、好友大文件与续传、环境快照、存档接力、本地开服、崩溃分析、实例与百宝箱等），可按分类筛选或直接搜关键词，点右下角按钮可一键跳转。"
                                TextWrapping="Wrap" FontSize="13" LineHeight="19"
                                Foreground="{DynamicResource ColorBrushGray2}" Margin="0,0,0,10" />
                     <local:MySearchBox x:Name="SearchBox" Margin="0,0,0,10"
-                                       HintText="搜关键词（例如：安装、加载器、离线皮肤、联机、群聊、实例同步、开服、冲突、快照、无边框、快捷键、背景音乐）" />
+                                       HintText="搜关键词（例如：安装、待装清单、配置清单、坐标、MOTD、UUID、地图画、litematic、唱片、Java、扩展、联机、防火墙、崩溃）" />
                     <WrapPanel x:Name="PanHelpCategories" Orientation="Horizontal">
                         <local:MyRadioButton x:Name="BtnCatAll" Tag="ALL" ColorType="Highlight" Text="全部" Checked="True" Margin="0,0,6,4" />
                         <local:MyRadioButton x:Name="BtnCatLaunch" Tag="安装启动" ColorType="Highlight" Text="安装与启动" Margin="0,0,6,4" />
@@ -26,7 +26,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <TextBlock x:Name="LabHelpCount" Text="共 25 项说明" FontSize="12.5"
+            <TextBlock x:Name="LabHelpCount" Text="共 30 项说明" FontSize="12.5"
                        Foreground="{DynamicResource ColorBrushGray3}" Margin="4,0,0,10" />
 
             <StackPanel x:Name="PanHelpCards" />

@@ -29,7 +29,7 @@ Public Class PageDownloadPresets
     Public Sub Refresh() Implements IRefreshable.Refresh
         LoadAllPresets()
         InitVersionDropdownAsync(ForceRestart:=True)
-        Hint("正在刷新常用模组清单……", Log:=False)
+        Hint("正在刷新常用配置清单……", Log:=False)
     End Sub
 
     Public Sub ApplyDefaultSourceFilter()
@@ -134,6 +134,7 @@ Public Class PageDownloadPresets
             BtnRenamePreset.IsEnabled = HasPreset
             BtnDeletePreset.IsEnabled = HasPreset
             If BtnExportShareCode IsNot Nothing Then BtnExportShareCode.IsEnabled = HasPreset
+            If BtnSharePresetFriend IsNot Nothing Then BtnSharePresetFriend.IsEnabled = HasPreset
             If BtnExportJsonFile IsNot Nothing Then BtnExportJsonFile.IsEnabled = HasPreset
             HintNoPreset.Visibility = If(HasPreset, Visibility.Collapsed, Visibility.Visible)
             CardDeploy.IsEnabled = HasPreset
@@ -168,7 +169,9 @@ Public Class PageDownloadPresets
     End Function
 
     Public Shared Function GetPresetItemLogo(Supported As ModLoaders, ResType As ResourceTypes, SelectedLoader As ModLoaders) As String
-        If ResType = ResourceTypes.ResourcePack Then Return "pack://application:,,,/images/Blocks/Grass.png"
+        If ResType = ResourceTypes.ResourcePack OrElse ResType = ResourceTypes.Shader OrElse ResType = ResourceTypes.DataPack Then
+            Return "pack://application:,,,/images/Blocks/Grass.png"
+        End If
         If SelectedLoader <> ModLoaders.None AndAlso (Supported = ModLoaders.None OrElse Supported.HasFlagF(SelectedLoader)) Then
             Return GetLoaderSingleIcon(SelectedLoader)
         End If
@@ -256,7 +259,12 @@ Public Class PageDownloadPresets
             Dim LocalEntry = Entry
             Dim ResType As ResourceTypes = CType(LocalEntry.ResourceType, ResourceTypes)
             Dim Supported As ModLoaders = CType(LocalEntry.SupportedLoaders, ModLoaders)
-            Dim TypeLabel As String = If(ResType = ResourceTypes.ResourcePack, "材质包", "Mod")
+            Dim TypeLabel As String = "Mod"
+            Select Case ResType
+                Case ResourceTypes.ResourcePack : TypeLabel = "材质包"
+                Case ResourceTypes.Shader : TypeLabel = "光影包"
+                Case ResourceTypes.DataPack : TypeLabel = "数据包"
+            End Select
             Dim LoaderTag As String = If(ResType = ResourceTypes.Mod, FormatLoaderNames(Supported), "")
             Dim TypeDesc As String = If(String.IsNullOrEmpty(LoaderTag), TypeLabel, $"{TypeLabel} · {LoaderTag}")
             Dim CompatNote As String = ""
@@ -295,8 +303,8 @@ Public Class PageDownloadPresets
 
     Private Sub BtnNewPreset_Click() Handles BtnNewPreset.Click
         Dim Name As String = MyMsgBoxInput(
-            Title:="新建常用模组清单",
-            Text:="请输入新清单名称（例如：日常优化包、建筑实用包）：",
+            Title:="新建常用配置清单",
+            Text:="请输入新清单名称（例如：日常优化包、建筑实用包、光影联机配置）：",
             DefaultInput:="",
             ValidateRules:=New ObjectModel.Collection(Of Validate) From {New ValidateNullOrWhiteSpace})
         If String.IsNullOrWhiteSpace(Name) Then Return
@@ -547,8 +555,8 @@ Public Class PageDownloadPresets
                         SelectedNeoForge = NeoList(0)
                 End Select
 
-                '3. 校验清单内每个 Mod 和材质包
-                RunInUi(Sub() LabDeployStatus.Text = $"正在校验 {Pack.Items.Count} 个 Mod 与材质包是否支持 {ExactMcVer}……")
+                '3. 校验清单内每个资源
+                RunInUi(Sub() LabDeployStatus.Text = $"正在校验 {Pack.Items.Count} 项配置资源是否支持 {ExactMcVer}……")
                 Dim Resolved = ResolvePresetItems(Pack, ExactMcVer, TargetLoader)
                 Dim Missing = Resolved.Where(Function(r) Not r.IsResolved).ToList()
                 Dim Available = Resolved.Where(Function(r) r.IsResolved).ToList()
@@ -559,13 +567,18 @@ Public Class PageDownloadPresets
                     Sb.AppendLine($"在清单「{Pack.Name}」中，共有 {Missing.Count} 项暂无适配 {ExactMcVer} 的版本：")
                     Sb.AppendLine()
                     For Each M In Missing.Take(12)
-                        Dim KindName As String = If(CType(M.Entry.ResourceType, ResourceTypes) = ResourceTypes.ResourcePack, "材质包", "Mod")
+                        Dim KindName As String = "Mod"
+                        Select Case CType(M.Entry.ResourceType, ResourceTypes)
+                            Case ResourceTypes.ResourcePack : KindName = "材质包"
+                            Case ResourceTypes.Shader : KindName = "光影包"
+                            Case ResourceTypes.DataPack : KindName = "数据包"
+                        End Select
                         Sb.AppendLine($"• [{KindName}] {M.Entry.Title}：{M.MissingReason}")
                     Next
                     If Missing.Count > 12 Then Sb.AppendLine($"……以及另外 {Missing.Count - 12} 项")
                     Sb.AppendLine()
                     Sb.AppendLine($"可正常下载的其余资源共 {Available.Count} 项。是否在不下载上述缺失项的情况下，继续下载游戏本体与其他可用资源？")
-                    Dim Choice As Integer = MyMsgBox(Sb.ToString(), "部分 Mod 或材质包缺少对应版本", "跳过缺失项并继续下载", "取消下载", IsWarn:=True)
+                    Dim Choice As Integer = MyMsgBox(Sb.ToString(), "部分配置资源缺少对应版本", "跳过缺失项并继续下载", "取消下载", IsWarn:=True)
                     If Choice <> 1 Then
                         RunInUi(
                         Sub()
@@ -618,19 +631,28 @@ Public Class PageDownloadPresets
                         Dim TargetIndie As String = New McInstance(VersionFolder).PathIndie
                         Dim ModsDir As String = TargetIndie & "mods\"
                         Dim RpDir As String = TargetIndie & "resourcepacks\"
+                        Dim ShaderDir As String = TargetIndie & "shaderpacks\"
+                        Dim DatapackDir As String = TargetIndie & "datapacks\"
                         DirectoryUtils.Create(ModsDir)
                         DirectoryUtils.Create(RpDir)
+                        DirectoryUtils.Create(ShaderDir)
+                        DirectoryUtils.Create(DatapackDir)
                         Dim Files As New List(Of NetFile)
                         For Each Item In Available
                             Dim ResType As ResourceTypes = CType(Item.Entry.ResourceType, ResourceTypes)
-                            Dim DestDir As String = If(ResType = ResourceTypes.ResourcePack, RpDir, ModsDir)
+                            Dim DestDir As String = ModsDir
+                            Select Case ResType
+                                Case ResourceTypes.ResourcePack : DestDir = RpDir
+                                Case ResourceTypes.Shader : DestDir = ShaderDir
+                                Case ResourceTypes.DataPack : DestDir = DatapackDir
+                            End Select
                             Files.Add(Item.MatchedVersion.ToNetFile(DestDir, ResourceVersion.DownloadReason.Standalone, ExactMcVer, TargetLoader))
                         Next
                         Task.Output = Files
                     End Sub) With {.ProgressWeight = 1, .Show = False})
-                    PresetSubLoaders.Add(New LoaderDownload("下载清单 Mod 与材质包", New List(Of NetFile)) With {.ProgressWeight = 18, .Block = True})
+                    PresetSubLoaders.Add(New LoaderDownload("下载清单配置资源", New List(Of NetFile)) With {.ProgressWeight = 18, .Block = True})
                     Dim InsertPos As Integer = Math.Max(0, Loaders.Count - 1) '放在删除 .pclignore 之前
-                    Loaders.Insert(InsertPos, New LoaderCombo(Of String)("装配清单 Mod 与材质包", PresetSubLoaders) With {.ProgressWeight = 19, .Block = True})
+                    Loaders.Insert(InsertPos, New LoaderCombo(Of String)("装配清单配置资源", PresetSubLoaders) With {.ProgressWeight = 19, .Block = True})
                 End If
 
                 RunInUi(
@@ -646,7 +668,7 @@ Public Class PageDownloadPresets
                     BtnDeployStart.IsEnabled = True
                 End Sub)
             Catch ex As Exception
-                Logger.Error(ex, "常用模组清单一键部署失败")
+                Logger.Error(ex, "常用配置清单一键部署失败")
                 RunInUi(
                 Sub()
                     LabDeployStatus.Text = "检测/装配失败：" & ex.Message
@@ -667,7 +689,7 @@ Public Class PageDownloadPresets
 
     Private Sub BtnExportJsonFile_Click() Handles BtnExportJsonFile.Click
         If CurrentPreset Is Nothing Then Return
-        Dim OutPath = Dialogs.SaveFile("导出常用模组清单", $"{CurrentPreset.Name}.json", filter:={("json", "常用清单文件 (*.json)")})
+        Dim OutPath = Dialogs.SaveFile("导出常用配置清单", $"{CurrentPreset.Name}.json", filter:={("json", "常用配置清单文件 (*.json)")})
         If String.IsNullOrEmpty(OutPath) Then Return
         Try
             IO.File.WriteAllText(OutPath, ModPreset.ExportPresetJson(CurrentPreset), New System.Text.UTF8Encoding(False))
@@ -677,6 +699,48 @@ Public Class PageDownloadPresets
         End Try
     End Sub
 
+    Private Sub BtnSharePresetFriend_Click() Handles BtnSharePresetFriend.Click
+        Dim Pack = CurrentPreset
+        If Pack Is Nothing Then Return
+        Dim FData = ModFriends.GetData()
+        Dim Targets As New List(Of (IsGroup As Boolean, Id As String, Label As String))
+        For Each F In FData.Friends
+            Targets.Add((False, F.Id, $"[好友] {F.DisplayName}"))
+        Next
+        For Each G In FData.Groups
+            Targets.Add((True, G.Id, $"[群聊] {G.DisplayName} ({G.Id})"))
+        Next
+        If Not Targets.Any() Then
+            Hint("暂无已添加的好友或群聊，请先前往「好友」页面添加。", HintType.Blue)
+            Return
+        End If
+        Dim Radios = Targets.Select(Function(t) CType(New MyRadioBox With {.Text = t.Label}, IMyRadio)).ToArray()
+        Dim Sel = MyMsgBoxSelect(Radios, $"选择要将常用配置清单「{Pack.Name}」发送给哪位好友或群聊：", "发送清单卡片", "取消")
+        If Not Sel.HasValue Then Return
+        Dim Picked = Targets(Sel.Value)
+        Dim ShareCode = ModPreset.ExportPresetShareCode(Pack)
+        Dim PayloadObj As New Newtonsoft.Json.Linq.JObject From {
+            {"type", "preset"},
+            {"title", Pack.Name},
+            {"summary", $"共 {Pack.Items.Count} 项配置资源（Mod/材质/光影/数据包），点击即可一键导入装配。"},
+            {"shareCode", ShareCode}
+        }
+        BtnSharePresetFriend.IsEnabled = False
+        RunInNewThread(
+        Sub()
+            Dim Err = ModFriends.SendResourceShareCard(Picked.IsGroup, Picked.Id, PayloadObj.ToString(Newtonsoft.Json.Formatting.None), Pack.Name)
+            RunInUi(
+            Sub()
+                BtnSharePresetFriend.IsEnabled = True
+                If Err Is Nothing Then
+                    Hint($"已向 {Picked.Label} 发送常用配置清单卡片！", HintType.Green)
+                Else
+                    Hint(Err, HintType.Red)
+                End If
+            End Sub)
+        End Sub, "Share Preset To Friend")
+    End Sub
+
     Private Sub BtnExtractInstancePreset_Click() Handles BtnExtractInstancePreset.Click
         If McInstanceSelected Is Nothing Then
             Hint("请先在主页选择一个当前 Minecraft 实例！", HintType.Red)
@@ -684,15 +748,15 @@ Public Class PageDownloadPresets
         End If
         Dim CaptureInst = McInstanceSelected
         Dim ChosenName As String = MyMsgBoxInput(
-            Title:="提取当前实例为常用清单",
-            Text:=LocalizationCore.TranslateText($"将扫描实例「{CaptureInst.Name}」的 mods 与 resourcepacks 目录，并通过 Modrinth / CurseForge 匹配生成常用清单。{vbCrLf}请输入要保存的新清单名称："),
+            Title:="提取当前实例为常用配置清单",
+            Text:=LocalizationCore.TranslateText($"将扫描实例「{CaptureInst.Name}」的 mods、resourcepacks 与 shaderpacks 目录，并通过 Modrinth / CurseForge 匹配生成常用配置清单。{vbCrLf}请输入要保存的新清单名称："),
             DefaultInput:=$"{CaptureInst.Name} 清单",
             ValidateRules:=New ObjectModel.Collection(Of Validate) From {New ValidateNullOrWhiteSpace})
         If String.IsNullOrWhiteSpace(ChosenName) Then Return
 
         BtnExtractInstancePreset.IsEnabled = False
         BtnExtractInstancePreset.Text = LocalizationCore.TranslateText("正在提取…")
-        Hint("正在扫描当前实例的 Mod 与材质包并联网匹配……", HintType.Blue)
+        Hint("正在扫描当前实例的配置资源并联网匹配……", HintType.Blue)
 
         RunInNewThread(
         Sub()
@@ -700,7 +764,7 @@ Public Class PageDownloadPresets
             RunInUi(
             Sub()
                 BtnExtractInstancePreset.IsEnabled = True
-                BtnExtractInstancePreset.Text = LocalizationCore.TranslateText("提取当前实例的 Mod 与材质包为清单")
+                BtnExtractInstancePreset.Text = LocalizationCore.TranslateText("提取当前实例的配置为清单")
                 If Not String.IsNullOrEmpty(Res.ErrorMsg) Then
                     Hint(Res.ErrorMsg, HintType.Red)
                     Return
@@ -717,7 +781,8 @@ Public Class PageDownloadPresets
                 RefreshPresetCombo()
                 RefreshCurrentPresetView()
 
-                Dim SummaryMsg As String = $"已从「{CaptureInst.Name}」提取清单「{Res.Pack.Name}」：{Res.MatchedMods} 个 Mod、{Res.MatchedResourcePacks} 个材质包"
+                Dim ShaderCount = Res.Pack.Items.Where(Function(x) x.ResourceType = CInt(ResourceTypes.Shader)).Count
+                Dim SummaryMsg As String = $"已从「{CaptureInst.Name}」提取清单「{Res.Pack.Name}」：{Res.MatchedMods} 个 Mod、{Res.MatchedResourcePacks} 个材质包、{ShaderCount} 个光影包"
                 If Res.UnmatchedCount > 0 Then
                     SummaryMsg &= $"（另有 {Res.UnmatchedCount} 个未在平台匹配的本地文件已跳过）"
                 End If
@@ -727,13 +792,13 @@ Public Class PageDownloadPresets
     End Sub
 
     Private Sub BtnImportPreset_Click() Handles BtnImportPreset.Click
-        Dim Choice = MyMsgBox("请选择导入常用模组清单的方式：", "导入常用清单", "粘贴分享码 / JSON 文本", "从 .json 文件导入", "取消")
+        Dim Choice = MyMsgBox("请选择导入常用配置清单的方式：", "导入常用配置清单", "粘贴分享码 / JSON 文本", "从 .json 文件导入", "取消")
         If Choice = 1 Then
-            Dim Raw = MyMsgBoxInput("导入常用模组清单", "请粘贴 LML-PRESET-V1:... 分享码或 JSON 文本：", HintText:="分享码 / JSON")
+            Dim Raw = MyMsgBoxInput("导入常用配置清单", "请粘贴 LML-PRESET-V1:... 分享码或 JSON 文本：", HintText:="分享码 / JSON")
             If String.IsNullOrWhiteSpace(Raw) Then Return
             ApplyImportedPreset(Raw)
         ElseIf Choice = 2 Then
-            Dim Files = Dialogs.SelectFile("选择常用模组清单 JSON 文件", False, filter:="常用清单文件 (*.json)|*.json")
+            Dim Files = Dialogs.SelectFile("选择常用配置清单 JSON 文件", False, filter:="常用配置清单文件 (*.json)|*.json")
             Dim FilePath = If(Files IsNot Nothing, Files.FirstOrDefault(), Nothing)
             If String.IsNullOrEmpty(FilePath) Then Return
             Try

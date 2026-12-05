@@ -1,0 +1,49 @@
+<local:MyPageRight
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d" x:Class="PageToolsJava"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,25,25,40">
+
+            <local:MyCard Title="Java 环境健康体检与一键安装 (Temurin JRE / JDK)" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
+                               Text="Minecraft 不同版本需要匹配对应 Java：1.16.5 及以下常用 Java 8，1.17~1.20.4 需要 Java 17，1.20.5~1.21+ 需要 Java 21。下表实时检测你本机环境并支持一键便携安装到 PCL Linking\Java\ 目录。" />
+
+                    <WrapPanel Margin="0,0,0,12">
+                        <Border x:Name="BadgeJava8" Padding="10,6" CornerRadius="6" Margin="0,0,10,6" Background="{DynamicResource ColorBrushSurface}">
+                            <TextBlock x:Name="LabJava8" Text="Java 8：检测中…" FontWeight="SemiBold" FontSize="12.5" />
+                        </Border>
+                        <Border x:Name="BadgeJava17" Padding="10,6" CornerRadius="6" Margin="0,0,10,6" Background="{DynamicResource ColorBrushSurface}">
+                            <TextBlock x:Name="LabJava17" Text="Java 17：检测中…" FontWeight="SemiBold" FontSize="12.5" />
+                        </Border>
+                        <Border x:Name="BadgeJava21" Padding="10,6" CornerRadius="6" Margin="0,0,0,6" Background="{DynamicResource ColorBrushSurface}">
+                            <TextBlock x:Name="LabJava21" Text="Java 21：检测中…" FontWeight="SemiBold" FontSize="12.5" />
+                        </Border>
+                    </WrapPanel>
+
+                    <WrapPanel Margin="0,0,0,8">
+                        <local:MyButton x:Name="BtnRescanJava" Text="重新扫描本机 Java" Height="30" Padding="14,0" Margin="0,0,10,6" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnImportJava" Text="手动导入 java.exe" Height="30" Padding="12,0" Margin="0,0,10,6" />
+                        <local:MyButton x:Name="BtnInstallJ8" Text="下载 Java 8" Height="30" Padding="12,0" Margin="0,0,10,6" />
+                        <local:MyButton x:Name="BtnInstallJ17" Text="下载 Java 17" Height="30" Padding="12,0" Margin="0,0,10,6" />
+                        <local:MyButton x:Name="BtnInstallJ21" Text="下载 Java 21" Height="30" Padding="12,0" Margin="0,0,0,6" />
+                    </WrapPanel>
+
+                    <TextBlock x:Name="LabJavaActionStatus" Text="" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Visibility="Collapsed" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardJavaList" Title="已识别 Java 列表与磁盘清理 (0 个)" Margin="0,0,0,0">
+                <StackPanel Margin="25,40,25,18">
+                    <local:MyHint x:Name="HintJavaEmpty" Theme="Yellow" Margin="0,0,0,6" Visibility="Collapsed"
+                                  Text="暂未发现可用 Java，请点击上方「下载 Java 17 / 21」或「重新扫描本机 Java」。" />
+                    <StackPanel x:Name="PanJavaItems" />
+                </StackPanel>
+            </local:MyCard>
+
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

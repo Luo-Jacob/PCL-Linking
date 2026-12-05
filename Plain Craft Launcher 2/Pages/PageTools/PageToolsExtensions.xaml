@@ -1,0 +1,55 @@
+<local:MyPageRight
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d" x:Class="PageToolsExtensions"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,25,25,40">
+
+            <local:MyCard Title="PCLLK 社区扩展中心（双轨插件架构）" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
+                               Text="扩展可以是任何内容：下载源扩展、自定义 UI 面板/页面、快捷工作流、主题配色、实用工具或 .NET DLL 插件。放入 PCL Linking\Extensions\ 即可加载（声明式扩展默认安全运行；第三方 .NET DLL 需下方手动开启后才加载）。" />
+                    <WrapPanel Margin="0,0,0,10">
+                        <local:MyButton x:Name="BtnImportExt" Text="导入扩展 (.pcllkext / .zip)" Height="30" Padding="12,0" Margin="0,0,8,6" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnCreateSampleExt" Text="生成示例扩展" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                        <local:MyButton x:Name="BtnReloadExts" Text="重新加载全部" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                        <local:MyButton x:Name="BtnOpenExtDir" Text="打开扩展目录" Height="30" Padding="12,0" Margin="0,0,0,6" />
+                    </WrapPanel>
+                    <local:MyCheckBox x:Name="CheckAllowDllExt" Height="24" Margin="0,0,0,10"
+                                      Text="允许加载第三方 .NET DLL 代码扩展（高风险：DLL 拥有本机执行权限，仅开启于你完全信任的扩展）" />
+                    <local:MyHint x:Name="HintExtEmpty" Theme="Blue" Margin="0,0,0,6" Visibility="Collapsed"
+                                  Text="当前还没有安装任何扩展。可以点击上方「生成示例扩展」体验效果，或导入社区分享的 .zip / .pcllkext 扩展包。" />
+                    <StackPanel x:Name="PanExtensionList" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardExtDownloads" Title="社区下载扩展 · 资源列表" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyTextBox Grid.Column="0" x:Name="TextExtSearch" Height="28" HintText="筛选已启用下载扩展提供的资源名称或分类…" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnExtSearch" Text="筛选" Height="28" Padding="14,0" ColorType="Highlight" />
+                    </Grid>
+                    <local:MyHint x:Name="HintExtDownloadEmpty" Theme="Blue" Visibility="Collapsed"
+                                  Text="当前已启用的扩展中没有提供自定义下载资源条目。" />
+                    <StackPanel x:Name="PanExtDownloadItems" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardExtUi" Title="社区自定义扩展 · 面板 / 页面与动作" Margin="0,0,0,0">
+                <StackPanel Margin="25,40,25,18">
+                    <local:MyHint x:Name="HintExtUiEmpty" Theme="Blue" Visibility="Collapsed"
+                                  Text="当前已启用的扩展中没有注入 UI 卡片或自定义页面（UI 卡片也会同步展示在「百宝箱」首页下方）。" />
+                    <StackPanel x:Name="PanExtUiCards" />
+                </StackPanel>
+            </local:MyCard>
+
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

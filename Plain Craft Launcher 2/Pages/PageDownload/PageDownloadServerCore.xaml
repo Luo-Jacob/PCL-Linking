@@ -1,0 +1,81 @@
+<local:MyPageRight
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d" x:Class="PageDownloadServerCore"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,25,25,40">
+
+            <local:MyCard Title="服务端核心一键下载" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,20">
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,14" Foreground="{DynamicResource ColorBrush2}"
+                               Text="快速下载主流服务端核心或服务端安装器（Paper / Purpur / Leaf / Fabric Server / NeoForge Server），可自动生成 eula.txt 与启动脚本，并与「工具 → 服务器生成/管理」及插件直装联动。" />
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="28" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="28" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="服务端核心" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <local:MyComboBox Grid.Row="0" Grid.Column="1" x:Name="ComboServerCore">
+                            <local:MyComboBoxItem Content="Paper（高性能插件服，推荐）" Tag="0" IsSelected="True" />
+                            <local:MyComboBoxItem Content="Purpur（功能丰富的 Paper 分支）" Tag="1" />
+                            <local:MyComboBoxItem Content="Leaf（极致性能优化分支）" Tag="2" />
+                            <local:MyComboBoxItem Content="Fabric Server（原生生电 / Fabric 模组服）" Tag="3" />
+                            <local:MyComboBoxItem Content="NeoForge Server（NeoForge 模组服安装器）" Tag="4" />
+                        </local:MyComboBox>
+
+                        <TextBlock Grid.Row="0" Grid.Column="3" Text="MC 版本" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <local:MyComboBox Grid.Row="0" Grid.Column="4" x:Name="ComboMcVersion" IsEditable="True" IsTextSearchEnabled="False" HintText="加载可用版本中…" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="保存目录" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <local:MyTextBox Grid.Column="0" x:Name="TextTargetDir" Height="28" HintText="服务端文件夹路径" />
+                            <local:MyButton Grid.Column="2" x:Name="BtnBrowseDir" Text="浏览…" Height="28" Padding="12,0" />
+                            <local:MyButton Grid.Column="4" x:Name="BtnRefreshVersions" Text="刷新版本" Height="28" Padding="12,0" />
+                        </Grid>
+                    </Grid>
+
+                    <local:MyCheckBox x:Name="CheckGenScripts" Checked="True" Height="22" Margin="0,4,0,6"
+                                      Text="自动生成 eula.txt（已同意 EULA）与一键启动脚本 start.bat" />
+                    <local:MyCheckBox x:Name="CheckSetDefaultServer" Checked="True" Height="22" Margin="0,0,0,12"
+                                      Text="将该目录设为「服务器管理」默认目录（之后下载插件/Mod 可直接装入此服务端）" />
+
+                    <StackPanel Orientation="Horizontal">
+                        <local:MyButton x:Name="BtnDownloadCore" Text="一键下载服务端核心" MinWidth="180" Height="34" Padding="16,0" ColorType="Highlight" Margin="0,0,14,0" />
+                        <TextBlock x:Name="LabStatus" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" Text="" />
+                    </StackPanel>
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard Title="开服搭配建议与说明" IsSwapped="False" CanSwap="True">
+                <StackPanel Margin="25,40,25,18">
+                    <local:MyHint Theme="Blue" Margin="0,0,0,8"
+                                  Text="• 纯插件服推荐选 Paper / Purpur / Leaf，随后去「下载 → 插件」即可搜索并把插件直接装入此服务端的 plugins\ 文件夹。" />
+                    <local:MyHint Theme="Blue" Margin="0,0,0,8"
+                                  Text="• 模组服选择 Fabric Server 或 NeoForge Server，再前往「工具 → 服务器生成/管理」或直接运行 start.bat 即可配合 EasyTier 联机。" />
+                    <local:MyHint Theme="Yellow"
+                                  Text="NeoForge 下载的是官方/BMCLAPI 安装器 jar，首次双击 start.bat 会自动运行 --installServer 完成服务端库部署。" />
+                </StackPanel>
+            </local:MyCard>
+
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

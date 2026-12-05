@@ -1,0 +1,44 @@
+<local:MyPageRight
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d" x:Class="PageToolsOther"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,25,25,40">
+
+            <local:MyCard x:Name="CardOtherSkin3D" Title="皮肤 3D 预览" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostSkin3D" Margin="8,36,8,10" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherResourceMerge" Title="资源包合并" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostResourceMerge" Margin="8,36,8,10" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherCoord" Title="坐标 · 测距 · 箱盒换算" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostCoord" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherCircle" Title="圆 / 椭圆像素网格生成器" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostCircle" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherMotd" Title="彩色文字 / MOTD / Hex 渐变生成" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostMotd" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherUuid" Title="正版 / 离线 UUID 查询" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostUuid" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherMapArt" Title="图片转地图画 / .litematic 投影" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostMapArt" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherAudioPack" Title="自定义音频转唱片资源包" CanSwap="True" IsSwapped="True" Margin="0,0,0,0">
+                <StackPanel x:Name="PanHostAudioPack" />
+            </local:MyCard>
+
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

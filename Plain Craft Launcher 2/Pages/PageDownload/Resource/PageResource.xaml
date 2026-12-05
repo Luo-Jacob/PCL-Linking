@@ -64,18 +64,31 @@
                     <TextBlock VerticalAlignment="Center" Grid.Column="4" Grid.Row="2" HorizontalAlignment="Left" Text="类型" Margin="0,0,18,0" />
                     <local:MyComboBox x:Name="ComboSearchTag" Grid.Column="5" Grid.Row="2" />
                 </Grid>
-                <Grid Margin="0,4,0,6" Height="35">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                        <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                    </Grid.ColumnDefinitions>
-                    <local:MyButton x:Name="BtnSearchRun" Text="搜索" MinWidth="140" Padding="13,0" Margin="0,0,20,0" ColorType="Highlight" />
-                    <local:MyButton x:Name="BtnSearchReset" Text="重置条件" MinWidth="140" Padding="13,0" Margin="0,0,20,0" Grid.Column="1" />
-                    <local:MyButton x:Name="BtnSearchInstallModPack" Text="安装已有整合包" MinWidth="140" Padding="13,0" Margin="0,0,20,0" Grid.Column="2"
+                <WrapPanel Margin="0,4,0,6">
+                    <local:MyButton x:Name="BtnSearchRun" Text="搜索" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,14,6" ColorType="Highlight" />
+                    <local:MyButton x:Name="BtnSearchReset" Text="重置条件" MinWidth="120" Height="35" Padding="13,0" Margin="0,0,14,6" />
+                    <local:MyButton x:Name="BtnSearchParseUrl" Text="粘贴链接直达" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,14,6"
+                                    ToolTip="直接粘贴 Modrinth / CurseForge 项目页链接，或 .mrpack/.zip 整合包直链，一键识别并打开安装。" />
+                    <local:MyButton x:Name="BtnSearchInstallModPack" Text="安装已有整合包" MinWidth="135" Height="35" Padding="13,0" Margin="0,0,14,6"
                                     ToolTip="在当前选择的 Minecraft 文件夹下安装整合包" />
-                </Grid>
+                    <local:MyCheckBox x:Name="CheckLockInstance" Height="26" Margin="2,4,0,6" VerticalAlignment="Center"
+                                      Text="锁定当前实例"
+                                      ToolTip="自动带入当前主界面选中实例的 MC 版本与 Mod 加载器，并在搜索结果中高亮标记「已安装 / 有新版」。" />
+                </WrapPanel>
             </StackPanel>
+        </local:MyCard>
+        <local:MyCard x:Name="CardCartBar" Margin="0,0,0,15" Visibility="Collapsed">
+            <Grid Margin="18,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="LabCartSummary" Grid.Column="0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}"
+                           Text="批量待装清单：0 项" />
+                <local:MyButton x:Name="BtnCartDeploy" Grid.Column="1" Text="查看并一键安装" Height="28" Padding="12,0" Margin="0,0,8,0" ColorType="Highlight" />
+                <local:MyButton x:Name="BtnCartClear" Grid.Column="2" Text="清空队列" Height="28" Padding="10,0" />
+            </Grid>
         </local:MyCard>
         <StackPanel x:Name="PanContent">
             <local:MyHint x:Name="HintError" HasBorder="True" Text="无法连接到 Modrinth，所以目前仅显示了来自 CurseForge 的内容，搜索结果可能不全。&#xa;请稍后再试，或使用 VPN 改善网络环境。" Theme="Yellow" Margin="0,0,0,15" />

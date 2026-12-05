@@ -3,7 +3,7 @@ Public Class PageToolsLeft
 
     Public PageID As FormMain.PageSubType = FormMain.PageSubType.ToolsToolbox
 
-    Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemToolbox.Check, ItemHotkeys.Check, ItemServer.Check, ItemSkin3D.Check, ItemResourceMerge.Check, ItemServerPing.Check, ItemHelp.Check
+    Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemToolbox.Check, ItemHotkeys.Check, ItemServer.Check, ItemServerPing.Check, ItemJava.Check, ItemExtensions.Check, ItemOther.Check
         If sender.Tag IsNot Nothing Then PageChange(Val(sender.Tag))
     End Sub
 
@@ -19,18 +19,18 @@ Public Class PageToolsLeft
             Case FormMain.PageSubType.ToolsServer
                 If FrmToolsServer Is Nothing Then FrmToolsServer = New PageToolsServer
                 Return FrmToolsServer
-            Case FormMain.PageSubType.ToolsSkin3D
-                If FrmToolsSkin3D Is Nothing Then FrmToolsSkin3D = New PageToolsSkin3D
-                Return FrmToolsSkin3D
-            Case FormMain.PageSubType.ToolsResourceMerge
-                If FrmToolsResourceMerge Is Nothing Then FrmToolsResourceMerge = New PageToolsResourceMerge
-                Return FrmToolsResourceMerge
             Case FormMain.PageSubType.ToolsServerPing
                 If FrmToolsServerPing Is Nothing Then FrmToolsServerPing = New PageToolsServerPing
                 Return FrmToolsServerPing
-            Case FormMain.PageSubType.ToolsHelp
-                If FrmHelp Is Nothing Then FrmHelp = New PageHelp
-                Return FrmHelp
+            Case FormMain.PageSubType.ToolsJava
+                If FrmToolsJava Is Nothing Then FrmToolsJava = New PageToolsJava
+                Return FrmToolsJava
+            Case FormMain.PageSubType.ToolsExtensions
+                If FrmToolsExtensions Is Nothing Then FrmToolsExtensions = New PageToolsExtensions
+                Return FrmToolsExtensions
+            Case FormMain.PageSubType.ToolsOther
+                If FrmToolsOther Is Nothing Then FrmToolsOther = New PageToolsOther
+                Return FrmToolsOther
             Case Else
                 If FrmToolsToolbox Is Nothing Then FrmToolsToolbox = New PageToolsToolbox
                 Return FrmToolsToolbox
@@ -77,29 +77,24 @@ Public Class PageToolsLeft
             Case FormMain.PageSubType.ToolsToolbox
                 FrmToolsToolbox?.Refresh()
                 ItemToolbox.Checked = True
-            Case FormMain.PageSubType.ToolsSkin3D
-                FrmToolsSkin3D?.Refresh()
-                ItemSkin3D.Checked = True
             Case FormMain.PageSubType.ToolsServer
                 ItemServer.Checked = True
             Case FormMain.PageSubType.ToolsHotkeys
                 FrmToolsHotkeys?.Refresh()
                 ItemHotkeys.Checked = True
-            Case FormMain.PageSubType.ToolsResourceMerge
-                ItemResourceMerge.Checked = True
             Case FormMain.PageSubType.ToolsServerPing
                 FrmToolsServerPing?.Refresh()
                 ItemServerPing.Checked = True
-            Case FormMain.PageSubType.ToolsHelp
-                FrmHelp?.Refresh()
-                ItemHelp.Checked = True
+            Case FormMain.PageSubType.ToolsJava
+                FrmToolsJava?.Refresh()
+                ItemJava.Checked = True
+            Case FormMain.PageSubType.ToolsExtensions
+                FrmToolsExtensions?.Refresh()
+                ItemExtensions.Checked = True
+            Case FormMain.PageSubType.ToolsOther
+                FrmToolsOther?.Refresh()
+                ItemOther.Checked = True
         End Select
-    End Sub
-
-    Public Sub RefreshHelpButton_Click(sender As Object, e As EventArgs)
-        If FrmHelp Is Nothing Then FrmHelp = New PageHelp
-        FrmHelp.Refresh()
-        ItemHelp.Checked = True
     End Sub
 
     Private Sub ItemFeedback_Click(sender As Object, e As MouseButtonEventArgs) Handles ItemFeedback.Click

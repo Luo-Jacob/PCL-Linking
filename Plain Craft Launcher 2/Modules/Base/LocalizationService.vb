@@ -107,7 +107,7 @@ Public Module LocalizationService
                 FrmLoginMs, FrmLoginMsSkin, FrmLoginLegacy, FrmLoginAuth, FrmLoginAuthSkin,
                 FrmInstanceLeft, FrmInstanceOverall, FrmInstanceMod, FrmInstanceModDisabled, FrmInstanceSetup,
                 FrmInstanceExport, FrmInstanceSaves, FrmInstanceSnapshot, FrmInstanceAssets,
-                FrmToolsLeft, FrmToolsToolbox, FrmToolsSkin3D, FrmToolsServer, FrmToolsHotkeys, FrmToolsResourceMerge, FrmToolsServerPing
+                FrmToolsLeft, FrmToolsToolbox, FrmToolsSkin3D, FrmToolsServer, FrmToolsHotkeys, FrmToolsResourceMerge, FrmToolsServerPing, FrmToolsOther
             }
             For Each P In Pages
                 If P IsNot Nothing Then

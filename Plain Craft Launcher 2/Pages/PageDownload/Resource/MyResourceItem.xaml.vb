@@ -48,11 +48,23 @@ Public Class MyResourceItem
             PanTags.Children.Clear()
             PanTags.Visibility = If(Tags.Any(), Visibility.Visible, Visibility.Collapsed)
             For Each TagText In Tags
+                Dim BgBrush As Brush = New MyColor("#11000000")
+                Dim FgBrush As Brush = New MyColor("#868686")
+                If TagText = "已安装" OrElse TagText = "Installed" Then
+                    BgBrush = New SolidColorBrush(Color.FromArgb(&H26, &H16, &HA3, &H4A))
+                    FgBrush = New SolidColorBrush(Color.FromRgb(&H15, &H80, &H3D))
+                ElseIf TagText = "有新版" OrElse TagText = "Update" Then
+                    BgBrush = New SolidColorBrush(Color.FromArgb(&H28, &HD9, &H77, &H6))
+                    FgBrush = New SolidColorBrush(Color.FromRgb(&HB4, &H53, &H9))
+                ElseIf TagText = "必需前置" OrElse TagText = "必需" Then
+                    BgBrush = New SolidColorBrush(Color.FromArgb(&H24, &H25, &H63, &HEB))
+                    FgBrush = New SolidColorBrush(Color.FromRgb(&H1D, &H4E, &HD8))
+                End If
                 Dim BorderTag As New Border With {
-                    .Background = New MyColor("#11000000"), .Padding = New Thickness(3, 1, 3, 1), .CornerRadius = New CornerRadius(3),
+                    .Background = BgBrush, .Padding = New Thickness(4, 1, 4, 1), .CornerRadius = New CornerRadius(3),
                     .Margin = New Thickness(0, 0, 3, 0), .SnapsToDevicePixels = True, .UseLayoutRounding = False}
                 Dim LabTag As New TextBlock With {
-                    .Text = LocalizationCore.TranslateText(TagText), .Foreground = New MyColor("#868686"), .FontSize = 11}
+                    .Text = LocalizationCore.TranslateText(TagText), .Foreground = FgBrush, .FontSize = 11}
                 BorderTag.Child = LabTag
                 PanTags.Children.Add(BorderTag)
             Next
@@ -63,9 +75,40 @@ Public Class MyResourceItem
 
 #Region "点击"
 
-    '触发点击事件
+    Public Sub SetupCartButton(Proj As ResourceProject, ResType As ResourceTypes)
+        If BtnQuickCart Is Nothing OrElse Proj Is Nothing OrElse Not CanInteraction Then Return
+        If ResType <> ResourceTypes.Mod AndAlso ResType <> ResourceTypes.ResourcePack AndAlso
+           ResType <> ResourceTypes.Shader AndAlso ResType <> ResourceTypes.DataPack AndAlso
+           ResType <> ResourceTypes.ModOrDataPack Then
+            BtnQuickCart.Visibility = Visibility.Collapsed
+            Return
+        End If
+        BtnQuickCart.Visibility = Visibility.Visible
+        Dim UpdateBtnState =
+        Sub()
+            Dim InCart = DownloadCartCore.Contains(Proj)
+            BtnQuickCart.ToolTip = LocalizationCore.TranslateText(If(InCart, "已在待装清单中（点击移出）", "加入批量待装清单"))
+            BtnQuickCart.Logo = If(InCart,
+                "M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474c-6.1-7.7-15.3-12.2-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z",
+                "M469 469V128a43 43 0 0 1 86 0v341h341a43 43 0 0 1 0 86H555v341a43 43 0 0 1-86 0V555H128a43 43 0 0 1 0-86h341z")
+            BtnQuickCart.LogoScale = If(InCart, 0.85, 0.8)
+        End Sub
+        UpdateBtnState()
+        AddHandler BtnQuickCart.Click,
+        Sub(s As Object, ev As RouteEventArgs)
+            Dim Added = DownloadCartCore.ToggleItem(Proj, ResType)
+            UpdateBtnState()
+            Hint(If(Added, $"已将「{Proj.TranslatedName}」加入批量待装清单！", $"已将「{Proj.TranslatedName}」移出待装清单"), If(Added, HintType.Green, HintType.Blue))
+            ev.Handled = True
+        End Sub
+    End Sub
+
     Public Event Click(sender As Object, e As MouseButtonEventArgs)
     Private Sub Button_MouseUp(sender As Object, e As MouseButtonEventArgs) Handles Me.PreviewMouseLeftButtonUp
+        If BtnQuickCart IsNot Nothing AndAlso BtnQuickCart.Visibility = Visibility.Visible AndAlso BtnQuickCart.IsMouseOver Then
+            IsMouseDown = False
+            Return
+        End If
         If IsMouseDown Then
             RaiseEvent Click(sender, e)
             If e.Handled Then Return
@@ -124,6 +167,7 @@ Public Class MyResourceItem
     '鼠标点击判定
     Private IsMouseDown As Boolean = False
     Private Sub Button_MouseDown(sender As Object, e As MouseButtonEventArgs) Handles Me.PreviewMouseLeftButtonDown
+        If BtnQuickCart IsNot Nothing AndAlso BtnQuickCart.Visibility = Visibility.Visible AndAlso BtnQuickCart.IsMouseOver Then Return
         If IsMouseOver AndAlso CanInteraction Then IsMouseDown = True
     End Sub
     Private Sub Button_MouseLeave(sender As Object, e As Object) Handles Me.MouseLeave, Me.PreviewMouseLeftButtonUp

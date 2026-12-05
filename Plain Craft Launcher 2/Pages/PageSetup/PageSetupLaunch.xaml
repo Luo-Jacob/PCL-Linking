@@ -254,6 +254,10 @@
                         <RowDefinition Height="9" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" VerticalAlignment="Center" HorizontalAlignment="Left" Text="默认社区资源" Margin="0,0,25,0" />
                     <local:MyComboBox x:Name="ComboDownloadResourceSource" local:SettingService.Key="ToolDownloadResourceSource" Grid.Row="0" Grid.Column="1"
@@ -308,7 +312,19 @@
                                     ToolTip="限制所有下载任务的总带宽上限；滑至最右端代表不限速。" />
                     <local:MyCheckBox Grid.Row="18" Grid.Column="1" Height="24" Text="关闭 SSL 证书校验（仅在系统根证书异常导致 HTTPS 失败时启用）"
                                       local:SettingService.Key="ToolDownloadCert" />
-                    <local:MyHint Grid.Row="19" Grid.ColumnSpan="2" Margin="0,12,0,2" Theme="Blue"
+                    <local:MyCheckBox Grid.Row="19" Grid.Column="1" Height="24" Margin="0,4,0,0" Text="社区资源版本选择页默认仅显示最新资源"
+                                      local:SettingService.Key="ToolDownloadShowLatestOnly"
+                                      ToolTip="开启后，打开 Mod / 光影 / 资源包等详情页时每个分组卡片仅保留最新版本（仍可随时取消勾选查看历史版本）。" />
+                    <local:MyCheckBox Grid.Row="20" Grid.Column="1" Height="24" Margin="0,4,0,0" Text="下载 Mod 时自动一键下载所有必需前置"
+                                      local:SettingService.Key="ToolDownloadAutoDeps"
+                                      ToolTip="开启后，下载单一 Mod 时将自动补全并下载该 Mod 声明的所有必需前置依赖库（已存在于目标文件夹的会自动跳过）。" />
+                    <local:MyCheckBox Grid.Row="21" Grid.Column="1" Height="24" Margin="0,4,0,0" Text="记录下载历史（关闭后不再保存下载记录）"
+                                      local:SettingService.Key="ToolDownloadRecordHistory"
+                                      ToolTip="控制是否将社区资源、整合包与服务端核心下载记入「下载管理与工具」历史列表。" />
+                    <local:MyCheckBox Grid.Row="22" Grid.Column="1" Height="24" Margin="0,4,0,0" Text="搜索社区资源时默认锁定当前实例的版本与加载器"
+                                      local:SettingService.Key="ToolDownloadLockInstance"
+                                      ToolTip="开启后，打开社区资源搜索页时会自动锁定并带入当前选中 Minecraft 实例的游戏版本与 Mod 加载器筛选。" />
+                    <local:MyHint Grid.Row="23" Grid.ColumnSpan="2" Margin="0,12,0,2" Theme="Blue"
                                   Text="如果感觉搜索 Mod / 整合包速度较慢，可以将「默认社区资源」设为「仅 Modrinth」，需要时再在下载页面顶部切换来源。" />
                 </Grid>
             </local:MyCard>
@@ -412,7 +428,7 @@
                 x:Name="BtnSwitch" Text="版本独立设置"
                 LogoScale="0.9" Logo="M73 584L920 584 608 896C579 925 579 972 608 1001 637 1030 683 1030 712 1001L1149 565C1164 550 1170 531 1170 511 1170 492 1164 472 1149 457L712 21C683-7 637-7 608 21 579 50 579 97 608 126L920 438 73 438C33 438 0 471 0 511 0 551 33 584 73 584Z" />
             <TextBlock x:Name="LabVersion" HorizontalAlignment="Center" Margin="0,0,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.1.4 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.2.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

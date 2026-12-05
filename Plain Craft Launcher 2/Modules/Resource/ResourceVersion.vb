@@ -114,6 +114,8 @@ Public Class ResourceVersion
     ''' 作为该版本依赖项的项目 ID。
     ''' </summary>
     Public Dependencies As New List(Of String)
+    Friend RawOptionalDependencies As New List(Of String)
+    Public OptionalDependencies As New List(Of String)
 
     '初始化
 
@@ -148,6 +150,10 @@ Public Class ResourceVersion
                     .RawDependencies = Data("dependencies").
                             Where(Function(d) d("relationType").ToObject(Of Integer) = 3 AndAlso '种类为依赖
                                               d("modId").ToObject(Of Integer) <> 306612 AndAlso d("modId").ToObject(Of Integer) <> 634179). '排除 Fabric API 和 Quilt API
+                            Select(Function(d) d("modId").ToString).ToList
+                    .RawOptionalDependencies = Data("dependencies").
+                            Where(Function(d) d("relationType").ToObject(Of Integer) = 2 AndAlso '可选依赖
+                                              d("modId").ToObject(Of Integer) <> 306612 AndAlso d("modId").ToObject(Of Integer) <> 634179).
                             Select(Function(d) d("modId").ToString).ToList
                 End If
                 'GameVersions
@@ -213,6 +219,11 @@ Public Class ResourceVersion
                             Where(Function(d) d("dependency_type") = "required" AndAlso '种类为依赖
                                               d("project_id") <> "P7dR8mSH" AndAlso d("project_id") <> "qvIfYCYJ" AndAlso '排除 Fabric API 和 Quilt API
                                               d("project_id").ToString.Length > 0). '有时候真的会空……
+                            Select(Function(d) d("project_id").ToString).ToList
+                    .RawOptionalDependencies = Data("dependencies").
+                            Where(Function(d) d("dependency_type") = "optional" AndAlso
+                                              d("project_id") <> "P7dR8mSH" AndAlso d("project_id") <> "qvIfYCYJ" AndAlso
+                                              d("project_id").ToString.Length > 0).
                             Select(Function(d) d("project_id").ToString).ToList
                 End If
                 'GameVersions
@@ -436,14 +447,19 @@ Public Class ResourceVersion
         If Not LoadDependencies Then Return Result
         '加载前置信息
         Dim Dependencies As List(Of String) = Result.SelectMany(Function(f) f.RawDependencies).Distinct().ToList
-        If Dependencies.Any Then
-            Logger.Info($"项目 {ProjectId} 中需要加载的前置：{Dependencies.Join("，")}")
-            Dim DepProjects = ResourceProject.FromProjectIds(Dependencies, TargetProject.Platform)
+        Dim OptionalDeps As List(Of String) = Result.SelectMany(Function(f) f.RawOptionalDependencies).Distinct().Except(Dependencies).Take(12).ToList
+        Dim AllDepsToFetch = Dependencies.Concat(OptionalDeps).Distinct().ToList()
+        If AllDepsToFetch.Any Then
+            Logger.Info($"项目 {ProjectId} 中需要加载的前置：{AllDepsToFetch.Join("，")}")
+            Dim DepProjects = ResourceProject.FromProjectIds(AllDepsToFetch, TargetProject.Platform)
             SyncLock Result
                 For Each DependencyProject In DepProjects
                     For Each File In Result
                         If File.RawDependencies.Contains(DependencyProject.Id) AndAlso DependencyProject.Id <> ProjectId AndAlso Not File.Dependencies.Contains(DependencyProject.Id) Then
                             File.Dependencies.Add(DependencyProject.Id)
+                        End If
+                        If File.RawOptionalDependencies.Contains(DependencyProject.Id) AndAlso DependencyProject.Id <> ProjectId AndAlso Not File.OptionalDependencies.Contains(DependencyProject.Id) Then
+                            File.OptionalDependencies.Add(DependencyProject.Id)
                         End If
                     Next
                 Next
@@ -481,6 +497,8 @@ Public Class ResourceVersion
             If Data.ContainsKey("GameVersions") Then .GameVersions = Data("GameVersions").ToObject(Of List(Of String))
             If Data.ContainsKey("RawDependencies") Then .RawDependencies = Data("RawDependencies").ToObject(Of List(Of String))
             If Data.ContainsKey("Dependencies") Then .Dependencies = Data("Dependencies").ToObject(Of List(Of String))
+            If Data.ContainsKey("RawOptionalDependencies") Then .RawOptionalDependencies = Data("RawOptionalDependencies").ToObject(Of List(Of String))
+            If Data.ContainsKey("OptionalDependencies") Then .OptionalDependencies = Data("OptionalDependencies").ToObject(Of List(Of String))
         End With
         Return Result
     End Function
@@ -507,6 +525,8 @@ Public Class ResourceVersion
             If Size >= 0 Then .Add("Size", Size)
             .Add("RawDependencies", New JArray(RawDependencies))
             .Add("Dependencies", New JArray(Dependencies))
+            .Add("RawOptionalDependencies", New JArray(RawOptionalDependencies))
+            .Add("OptionalDependencies", New JArray(OptionalDependencies))
         End With
         Return Result
     End Function

@@ -401,6 +401,8 @@ EndHint:
     Public FrmDownloadPlugin As PageDownloadPlugin
     Public FrmDownloadMap As PageDownloadMap
     Public FrmDownloadPresets As PageDownloadPresets
+    Public FrmDownloadServerCore As PageDownloadServerCore
+    Public FrmDownloadManage As PageDownloadManage
 
     '设置页面声明（左侧导航 + 全局设置 / 联机设置 / 个性化 / 关于 四个子页）
     Public FrmSetupLeft As PageSetupLeft
@@ -433,6 +435,11 @@ EndHint:
     Public FrmToolsHotkeys As PageToolsHotkeys
     Public FrmToolsResourceMerge As PageToolsResourceMerge
     Public FrmToolsServerPing As PageToolsServerPing
+    Public FrmToolsMcCalc As PageToolsMcCalc
+    Public FrmToolsCreative As PageToolsCreative
+    Public FrmToolsJava As PageToolsJava
+    Public FrmToolsExtensions As PageToolsExtensions
+    Public FrmToolsOther As PageToolsOther
     Public FrmDownloadModify As PageDownloadModify
 
     '资源信息分页声明
@@ -572,7 +579,7 @@ EndHint:
             CustomEventService.SetEventType(Item, CustomEvent.EventType.None) '清空自定义事件属性，它们会被下面的点击事件处理
             CustomEventService.SetEventData(Item, Nothing)
             '项目的点击事件
-            AddHandler Item.Click, Sub(sender, e) RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsHelp))
+            AddHandler Item.Click, Sub(sender, e) RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.Help))
             Return Item
         End Function
 

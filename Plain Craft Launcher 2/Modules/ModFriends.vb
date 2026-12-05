@@ -67,7 +67,7 @@ Public Module ModFriends
         Public Property PeerId As String = ""
         Public Property FromMe As Boolean = False
         Public Property Time As Long = 0
-        ''' <summary>text、invite、modsync、file、save_relay、group_invite、inst_sync、ping、pong。</summary>
+        ''' <summary>text、invite、modsync、file、save_relay、group_invite、inst_sync、resource_share、ping、pong。</summary>
         Public Property Kind As String = "text"
         Public Property Text As String = ""
         Public Property InviteCode As String = ""
@@ -1200,6 +1200,17 @@ Public Module ModFriends
 
     Public Function SendRichMessage(TargetId As String, IsGroup As Boolean, Msg As FriendMessage) As String
         If Msg Is Nothing Then Return "消息对象为空"
+        Return TransmitMessageCore(TargetId, IsGroup, Msg, RecordLocally:=True)
+    End Function
+
+    Public Function SendResourceShareCard(IsGroup As Boolean, TargetId As String, PayloadJson As String, DisplaySummary As String) As String
+        Dim SafeSummary = If(DisplaySummary, "资源分享").Trim()
+        If SafeSummary.Length > 240 Then SafeSummary = SafeSummary.Substring(0, 240)
+        Dim Msg As New FriendMessage With {
+            .Kind = "resource_share",
+            .Text = SafeSummary,
+            .ModSyncData = If(PayloadJson, "")
+        }
         Return TransmitMessageCore(TargetId, IsGroup, Msg, RecordLocally:=True)
     End Function
 

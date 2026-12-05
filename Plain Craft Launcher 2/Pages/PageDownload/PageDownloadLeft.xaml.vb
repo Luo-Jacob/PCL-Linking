@@ -11,7 +11,7 @@ Public Class PageDownloadLeft
     ''' <summary>
     ''' 勾选事件改变页面。
     ''' </summary>
-    Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemInstall.Check, ItemMod.Check, ItemPack.Check, ItemResourcePack.Check, ItemShader.Check, ItemDataPack.Check, ItemPlugin.Check, ItemMap.Check, ItemPresets.Check
+    Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemInstall.Check, ItemMod.Check, ItemPack.Check, ItemResourcePack.Check, ItemShader.Check, ItemDataPack.Check, ItemPlugin.Check, ItemMap.Check, ItemPresets.Check, ItemServerCore.Check, ItemDownloadManage.Check
         '尚未初始化控件属性时，sender.Tag 为 Nothing，会导致切换到页面 0
         '若使用 IsLoaded，则会导致模拟点击不被执行（模拟点击切换页面时，控件的 IsLoaded 为 False）
         If sender.Tag IsNot Nothing Then PageChange(Val(sender.Tag))
@@ -47,6 +47,12 @@ Public Class PageDownloadLeft
             Case FormMain.PageSubType.DownloadPresets
                 If FrmDownloadPresets Is Nothing Then FrmDownloadPresets = New PageDownloadPresets
                 Return FrmDownloadPresets
+            Case FormMain.PageSubType.DownloadServerCore
+                If FrmDownloadServerCore Is Nothing Then FrmDownloadServerCore = New PageDownloadServerCore
+                Return FrmDownloadServerCore
+            Case FormMain.PageSubType.DownloadManage
+                If FrmDownloadManage Is Nothing Then FrmDownloadManage = New PageDownloadManage
+                Return FrmDownloadManage
             Case Else
                 Throw New Exception("未知的下载子页面种类：" & ID)
         End Select
@@ -163,6 +169,12 @@ Public Class PageDownloadLeft
             Case FormMain.PageSubType.DownloadPresets
                 If FrmDownloadPresets IsNot Nothing Then FrmDownloadPresets.Refresh()
                 ItemPresets.Checked = True
+            Case FormMain.PageSubType.DownloadServerCore
+                If FrmDownloadServerCore IsNot Nothing Then FrmDownloadServerCore.Refresh()
+                ItemServerCore.Checked = True
+            Case FormMain.PageSubType.DownloadManage
+                If FrmDownloadManage IsNot Nothing Then FrmDownloadManage.Refresh()
+                ItemDownloadManage.Checked = True
         End Select
         Hint("正在刷新……", Log:=False)
     End Sub

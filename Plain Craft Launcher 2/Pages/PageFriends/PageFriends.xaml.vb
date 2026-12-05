@@ -118,6 +118,7 @@
             Case "modsync" : Return Prefix & LocalizationCore.TranslateText("[Mod 清单]")
             Case "file" : Return Prefix & LocalizationCore.TranslateText("[文件] ") & Msg.FileName
             Case "save_relay" : Return Prefix & LocalizationCore.TranslateText("[存档接力] ") & If(String.IsNullOrWhiteSpace(Msg.WorldName), Msg.FileName, Msg.WorldName)
+            Case "resource_share" : Return Prefix & LocalizationCore.TranslateText("[资源分享] ") & Msg.Text
             Case "group_invite" : Return Prefix & LocalizationCore.TranslateText("[群邀请] ") & Msg.GroupInviteName
             Case "inst_sync" : Return Prefix & LocalizationCore.TranslateText("[实例同步] ") & Msg.SyncChannel
             Case Else
@@ -511,6 +512,8 @@
                     PanMessages.Children.Add(BuildGroupInviteBubble(M))
                 Case "inst_sync"
                     PanMessages.Children.Add(BuildInstSyncBubble(M))
+                Case "resource_share"
+                    PanMessages.Children.Add(BuildResourceShareBubble(M))
                 Case Else
                     PanMessages.Children.Add(BuildTextBubble(M))
             End Select
@@ -983,6 +986,130 @@
                     End Sub)
             End Sub, "Import Save Relay")
     End Sub
+
+    Private Function BuildResourceShareBubble(M As ModFriends.FriendMessage) As FrameworkElement
+        Dim ShareType As String = "resource"
+        Dim TitleText As String = If(M.Text, "社区资源分享")
+        Dim SummaryText As String = ""
+        Dim ProjectId As String = ""
+        Dim PlatInt As Integer = CInt(ResourcePlatforms.Modrinth)
+        Dim ResTypeInt As Integer = CInt(ResourceTypes.Mod)
+        Dim ShareCode As String = ""
+
+        Try
+            If Not String.IsNullOrWhiteSpace(M.ModSyncData) Then
+                Dim Obj = Newtonsoft.Json.Linq.JObject.Parse(M.ModSyncData)
+                ShareType = If(Obj("type")?.ToString(), "resource")
+                If Not String.IsNullOrWhiteSpace(Obj("title")?.ToString()) Then TitleText = Obj("title").ToString()
+                SummaryText = If(Obj("summary")?.ToString(), "")
+                ProjectId = If(Obj("projectId")?.ToString(), "")
+                If Obj("platform") IsNot Nothing Then PlatInt = Obj("platform").ToObject(Of Integer)()
+                If Obj("resourceType") IsNot Nothing Then ResTypeInt = Obj("resourceType").ToObject(Of Integer)()
+                ShareCode = If(Obj("shareCode")?.ToString(), "")
+            End If
+        Catch
+        End Try
+
+        Dim BadgeText As String = If(ShareType = "preset", "常用配置清单", "社区资源")
+        Dim BadgeColor As Color = If(ShareType = "preset", Color.FromRgb(124, 58, 237), Color.FromRgb(37, 99, 235))
+
+        Dim Card As New Border With {
+            .Padding = New Thickness(13, 10, 13, 10),
+            .Margin = New Thickness(0, 2, 0, 10),
+            .Width = 318,
+            .CornerRadius = New CornerRadius(8),
+            .BorderThickness = New Thickness(1)
+        }
+        Card.SetResourceReference(Border.BackgroundProperty, If(M.FromMe, "ColorBrush7", "ColorBrushSurface"))
+        Card.SetResourceReference(Border.BorderBrushProperty, "ColorBrush3")
+
+        Dim Stack As New StackPanel()
+        Dim Header As New StackPanel With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 4)}
+        Dim TagBadge As New Border With {.CornerRadius = New CornerRadius(4), .Padding = New Thickness(6, 2, 6, 2), .Margin = New Thickness(0, 0, 7, 0), .Background = New SolidColorBrush(BadgeColor)}
+        TagBadge.Child = New TextBlock With {.Text = LocalizationCore.TranslateText(BadgeText), .Foreground = Brushes.White, .FontSize = 10.5, .FontWeight = FontWeights.Bold}
+        Header.Children.Add(TagBadge)
+        Dim NameTb As New TextBlock With {.Text = TitleText, .FontWeight = FontWeights.Bold, .FontSize = 13, .TextTrimming = TextTrimming.CharacterEllipsis, .MaxWidth = 215}
+        NameTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush1")
+        Header.Children.Add(NameTb)
+        Stack.Children.Add(Header)
+
+        If Not String.IsNullOrWhiteSpace(SummaryText) Then
+            Dim DescTb As New TextBlock With {
+                .Text = SummaryText,
+                .FontSize = 11.5,
+                .TextWrapping = TextWrapping.Wrap,
+                .MaxHeight = 52,
+                .TextTrimming = TextTrimming.CharacterEllipsis,
+                .Margin = New Thickness(0, 2, 0, 8)
+            }
+            DescTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray3")
+            Stack.Children.Add(DescTb)
+        End If
+
+        Dim BtnAction As New MyButton With {
+            .Text = LocalizationCore.TranslateText(If(ShareType = "preset", "导入常用配置清单并装配", "查看 / 一键下载安装")),
+            .Height = 28,
+            .Padding = New Thickness(12, 0, 12, 0),
+            .HorizontalAlignment = HorizontalAlignment.Left,
+            .ColorType = MyButton.ColorState.Highlight
+        }
+        AddHandler BtnAction.Click,
+        Sub()
+            If ShareType = "preset" Then
+                If String.IsNullOrWhiteSpace(ShareCode) Then
+                    Hint("分享清单数据为空！", HintType.Red)
+                    Return
+                End If
+                Dim Imported = ModPreset.ImportPresetFromText(ShareCode)
+                If Imported.Pack Is Nothing Then
+                    Hint(Imported.ErrorMsg, HintType.Red)
+                    Return
+                End If
+                Dim Existing = ModPreset.LoadPresetPacks()
+                Existing.Add(Imported.Pack)
+                ModPreset.SavePresetPacks(Existing)
+                FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadPresets)
+                If FrmDownloadPresets IsNot Nothing Then FrmDownloadPresets.LoadAllPresets()
+                Hint($"已导入好友分享清单「{Imported.Pack.Name}」（{Imported.Pack.Items.Count} 项资源）！", HintType.Green)
+            Else
+                If String.IsNullOrWhiteSpace(ProjectId) Then
+                    Hint("资源项目 ID 无效！", HintType.Red)
+                    Return
+                End If
+                BtnAction.IsEnabled = False
+                BtnAction.Text = LocalizationCore.TranslateText("加载中…")
+                RunInNewThread(
+                Sub()
+                    Try
+                        Dim Proj = ResourceProject.FromProjectId(ProjectId, CType(PlatInt, ResourcePlatforms))
+                        RunInUi(
+                        Sub()
+                            BtnAction.IsEnabled = True
+                            BtnAction.Text = LocalizationCore.TranslateText("查看 / 一键下载安装")
+                            FrmMain.PageChange(New FormMain.PageStackData With {
+                                .Page = FormMain.PageType.ResourceDetail,
+                                .Additional = {Proj, New List(Of String), Nothing, ModLoaders.None, CType(ResTypeInt, ResourceTypes)}
+                            })
+                        End Sub)
+                    Catch ex As Exception
+                        RunInUi(
+                        Sub()
+                            BtnAction.IsEnabled = True
+                            BtnAction.Text = LocalizationCore.TranslateText("查看 / 一键下载安装")
+                            Hint($"打开分享资源失败：{ex.Message}", HintType.Red)
+                        End Sub)
+                    End Try
+                End Sub, "Open Shared Resource Card")
+            End If
+        End Sub
+        Stack.Children.Add(BtnAction)
+        Card.Child = Stack
+
+        Dim Outer As New StackPanel With {.Orientation = Orientation.Horizontal, .HorizontalAlignment = If(M.FromMe, HorizontalAlignment.Right, HorizontalAlignment.Left)}
+        If M.FromMe AndAlso M.SendFailed Then Outer.Children.Add(BuildRetryButton(M))
+        Outer.Children.Add(Card)
+        Return Outer
+    End Function
 
     Private Function BuildSaveRelayBubble(M As ModFriends.FriendMessage) As FrameworkElement
         Dim SizeText = FormatByteSizeText(M.FileSize)

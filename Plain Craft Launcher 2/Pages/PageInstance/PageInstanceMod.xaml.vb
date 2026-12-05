@@ -974,7 +974,7 @@ Install:
             Hint("当前没有联网识别到来源（Modrinth/CurseForge）的 Mod，无法生成清单！", HintType.Red)
             Return False
         End If
-        Dim PresetName = MyMsgBoxInput("提取为常用模组清单", "请输入新的常用模组清单名称：", DefaultInput:=DefaultName, HintText:="清单名称")
+        Dim PresetName = MyMsgBoxInput("提取为常用配置清单", "请输入新的常用配置清单名称：", DefaultInput:=DefaultName, HintText:="清单名称")
         If String.IsNullOrWhiteSpace(PresetName) Then Return False
         Dim AllPacks = ModPreset.LoadPresetPacks()
         AllPacks.Add(New ModPresetPack With {
@@ -985,7 +985,7 @@ Install:
         })
         ModPreset.SavePresetPacks(AllPacks)
         FrmDownloadPresets?.LoadAllPresets()
-        If MyMsgBox($"已将 {Items.Count} 个 Mod 提取并保存为常用清单「{PresetName.Trim()}」。{vbCrLf}是否立即跳转到「下载 -> 常用模组清单」查看或部署？", "提取清单成功", "前往查看", "留在此页") = 1 Then
+        If MyMsgBox($"已将 {Items.Count} 个 Mod 提取并保存为常用配置清单「{PresetName.Trim()}」。{vbCrLf}是否立即跳转到「下载 -> 常用配置清单」查看或部署？", "提取清单成功", "前往查看", "留在此页") = 1 Then
             FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadPresets)
         End If
         Return True

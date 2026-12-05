@@ -5,7 +5,7 @@ Imports System.Net.Http
 Imports System.Text
 
 ''' <summary>
-''' 「常用模组清单」预设包数据存储、分享导入导出与一键装配辅助模块。
+''' 「常用配置清单」预设包数据存储、分享导入导出与一键装配辅助模块。
 ''' </summary>
 Public Module ModPreset
 
@@ -110,7 +110,7 @@ Public Module ModPreset
             Next
             Return Result
         Catch ex As Exception
-            Logger.Warn(ex, "读取常用模组清单失败")
+            Logger.Warn(ex, "读取常用配置清单失败")
             Return New List(Of ModPresetPack)
         End Try
     End Function
@@ -124,7 +124,7 @@ Public Module ModPreset
             Next
             FileUtils.Write(PresetConfigPath, Arr.ToString())
         Catch ex As Exception
-            Logger.Error(ex, "保存常用模组清单失败")
+            Logger.Error(ex, "保存常用配置清单失败")
         End Try
     End Sub
 
@@ -202,11 +202,16 @@ Public Module ModPreset
                         If ResType = ResourceTypes.Mod Then
                             If Not (v.ResourceType = ResourceTypes.Mod OrElse v.ResourceType.HasFlagF(ResourceTypes.Mod)) Then Return False
                             If TargetLoader <> ModLoaders.None AndAlso Not v.ModLoaders.HasFlagF(TargetLoader) Then Return False
-                        ElseIf ResType = ResourceTypes.ResourcePack Then
-                            If v.ResourceType <> ResourceTypes.ResourcePack AndAlso v.ResourceType <> ResourceTypes.Any Then
-                                '部分资源包仅标为 ResourcePack
+                        ElseIf ResType = ResourceTypes.ResourcePack OrElse ResType = ResourceTypes.Shader Then
+                            If ResType = ResourceTypes.ResourcePack AndAlso v.ResourceType <> ResourceTypes.ResourcePack AndAlso v.ResourceType <> ResourceTypes.Any Then
                                 If Not (v.FileName IsNot Nothing AndAlso v.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) Then Return False
                             End If
+                            If ResType = ResourceTypes.Shader AndAlso v.ResourceType <> ResourceTypes.Shader AndAlso v.ResourceType <> ResourceTypes.Any Then
+                                If Not (v.FileName IsNot Nothing AndAlso v.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) Then Return False
+                            End If
+                            Return True
+                        ElseIf ResType = ResourceTypes.DataPack Then
+                            If v.ResourceType <> ResourceTypes.DataPack AndAlso Not v.ResourceType.HasFlagF(ResourceTypes.DataPack) Then Return False
                         End If
                         Return IsVersionMatch(v.GameVersions, GameVersion)
                     End Function).
@@ -354,8 +359,17 @@ Public Module ModPreset
             Next
         End If
 
+        Dim ShaderDir = Path.Combine(IndieDir, "shaderpacks")
+        If Directory.Exists(ShaderDir) Then
+            For Each FPath In Directory.GetFiles(ShaderDir)
+                If Path.GetExtension(FPath).ToLowerInvariant() = ".zip" Then
+                    Candidates.Add((New LocalResourceFile(FPath), ResourceTypes.Shader))
+                End If
+            Next
+        End If
+
         If Not Candidates.Any() Then
-            Return (Nothing, 0, 0, 0, $"实例「{Instance.Name}」的 mods 与 resourcepacks 目录中未找到可用的 .jar / .litemod / .zip 资源！")
+            Return (Nothing, 0, 0, 0, $"实例「{Instance.Name}」的 mods、resourcepacks 与 shaderpacks 目录中未找到可用的 .jar / .litemod / .zip 资源！")
         End If
 
         Dim ResolvedByCandidate As New Dictionary(Of Integer, PresetResourceItem)()

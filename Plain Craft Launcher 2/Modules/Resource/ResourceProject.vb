@@ -636,7 +636,7 @@ Public Class ResourceProject
     ''' <summary>
     ''' 将当前工程信息实例化为控件。
     ''' </summary>
-    Public Function ToResourceItem(ShowMcVersionDesc As Boolean, ShowLoaderDesc As Boolean) As MyVirtualizingElement(Of MyResourceItem)
+    Public Function ToResourceItem(ShowMcVersionDesc As Boolean, ShowLoaderDesc As Boolean, Optional SetupAction As Action(Of MyResourceItem) = Nothing) As MyVirtualizingElement(Of MyResourceItem)
         '获取版本描述
         Dim GameVersionDescription As String
         If Drops Is Nothing OrElse Not Drops.Any() Then
@@ -740,6 +740,7 @@ Public Class ResourceProject
             NewItem.LabSource.Text = If(Platform = ResourcePlatforms.SpigotMC, "SpigotMC", Platform.ToString)
             NewItem.LabTime.Text = LocalizationCore.TranslateText(StringUtils.FormatTimeSpan(LastUpdate - Date.Now, True))
             NewItem.LabDownload.Text = FormatCompactDownloadCount(DownloadCount)
+            SetupAction?.Invoke(NewItem)
             Return NewItem
         End Function) With {.Height = 64}
     End Function

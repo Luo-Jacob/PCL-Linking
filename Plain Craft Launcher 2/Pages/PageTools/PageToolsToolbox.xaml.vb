@@ -18,10 +18,26 @@ Public Class PageToolsToolbox
         If String.IsNullOrWhiteSpace(TextDownloadFolder.Text) Then
             TextDownloadFolder.Text = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
         End If
+        RefreshToolboxUiExtensions()
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
         LabQuickStatus.Text = "百宝箱状态已刷新。"
+        RefreshToolboxUiExtensions()
+    End Sub
+
+    Private Sub RefreshToolboxUiExtensions()
+        If CardUiExtensions Is Nothing OrElse PanUiExtensions Is Nothing Then Return
+        Try
+            PanUiExtensions.Children.Clear()
+            Dim UiCards = ExtensionManager.GetEnabledUiCards()
+            CardUiExtensions.Visibility = If(UiCards.Any(), Visibility.Visible, Visibility.Collapsed)
+            For Each Pair In UiCards
+                PanUiExtensions.Children.Add(PageToolsExtensions.BuildUiCardBorder(Pair.Card))
+            Next
+        Catch ex As Exception
+            Logger.Warn(ex, "加载百宝箱 UI 扩展卡片失败")
+        End Try
     End Sub
 
 #Region "快捷功能"

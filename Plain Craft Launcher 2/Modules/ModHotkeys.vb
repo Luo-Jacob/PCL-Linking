@@ -119,7 +119,7 @@ Public Module ModHotkeys
             Case HotkeyActionId.ToggleWindow : Return "显示 / 最小化 PCL Linking 窗口"
             Case HotkeyActionId.NavLaunch : Return "跳转到「启动」页面"
             Case HotkeyActionId.NavDownload : Return "跳转到「下载」页面"
-            Case HotkeyActionId.NavPresets : Return "跳转到「下载 → 常用模组清单」"
+            Case HotkeyActionId.NavPresets : Return "跳转到「下载 → 常用配置清单」"
             Case HotkeyActionId.NavTools : Return "跳转到「百宝箱」页面"
             Case HotkeyActionId.NavSaves : Return "跳转到当前实例「世界存档管理」"
             Case HotkeyActionId.NavSnapshot : Return "跳转到当前实例「实例快照回滚」"
@@ -376,7 +376,7 @@ Public Module ModHotkeys
                     WinInGameOverlay.ToggleOverlay()
                 Case HotkeyActionId.NavHelp
                     RestoreWindow()
-                    FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsHelp)
+                    FrmMain.PageChange(FormMain.PageType.Help)
                 Case HotkeyActionId.ToggleBorderless
                     Hint(ModWatcher.Watcher.ToggleActiveMinecraftBorderlessFullscreen(), HintType.Blue)
                 Case HotkeyActionId.NavServerPing

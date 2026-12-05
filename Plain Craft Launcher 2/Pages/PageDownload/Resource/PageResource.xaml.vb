@@ -102,40 +102,86 @@ Public Class PageResource
     '在点击 MyResourceItem 时会获取 Loader 的输入，以使资源详情页面可以应用相同的筛选项
     Public Loader As LoaderTask(Of ResourceSearcher.SearchRequest, Integer) = ResourceSearcher.GetLoader(AddressOf LoaderInput)
 
+    Private _IsFirstLoaded As Boolean = False
+    Private _IsSyncingLockUi As Boolean = False
+
+    Private Sub ApplyInstanceFilter(Inst As McInstance)
+        If Inst Is Nothing Then Return
+        If Not Inst.IsLoaded Then Inst.Load()
+        TextSearchVersion.Text = Inst.Version.VanillaName
+        Dim GetTargetItemByName =
+        Function(Name As String) As MyComboBoxItem
+            For Each Item As MyComboBoxItem In ComboSearchLoader.Items
+                If Item.Content = Name Then Return Item
+            Next
+            Return ComboSearchLoader.Items(0)
+        End Function
+        If Inst.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then
+            ComboSearchLoader.SelectedItem = GetTargetItemByName("Forge")
+        ElseIf Inst.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then
+            ComboSearchLoader.SelectedItem = GetTargetItemByName("Fabric")
+        ElseIf Inst.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then
+            ComboSearchLoader.SelectedItem = GetTargetItemByName("NeoForge")
+        ElseIf Inst.Version.ModLoaders.HasFlagF(ModLoaders.LiteLoader) Then
+            ComboSearchLoader.SelectedItem = GetTargetItemByName("LiteLoader")
+        Else
+            ComboSearchLoader.SelectedIndex = 0
+        End If
+        UpdateSearchLoaderVisibility()
+    End Sub
+
+    Private Sub RefreshCartBar()
+        If CardCartBar Is Nothing Then Return
+        Dim Cnt = DownloadCartCore.Count()
+        CardCartBar.Visibility = If(Cnt > 0, Visibility.Visible, Visibility.Collapsed)
+        If Cnt > 0 Then
+            LabCartSummary.Text = LocalizationCore.TranslateText($"批量待装清单：已加入 {Cnt} 项资源（可直接批量装入同一实例并合并前置）")
+        End If
+    End Sub
+
+    Private Sub OnGlobalCartChanged()
+        RunInUi(Sub() RefreshCartBar())
+    End Sub
+
     Private Sub PageResource_Loaded(sender As Object, e As EventArgs) Handles Me.Loaded
-        Static IsFirstLoaded As Boolean = False
         ConfigureSourceOptions()
-        '不知道从 Initialized 改成 Loaded 会不会有问题，但用 Initialized 会导致初始的筛选器修改被覆盖回默认值
+        RemoveHandler DownloadCartCore.CartChanged, AddressOf OnGlobalCartChanged
+        AddHandler DownloadCartCore.CartChanged, AddressOf OnGlobalCartChanged
+        RefreshCartBar()
+
+        If Not _IsFirstLoaded Then
+            _IsSyncingLockUi = True
+            Try
+                CheckLockInstance.Checked = Settings.Get(Of Boolean)("ToolDownloadLockInstance")
+            Finally
+                _IsSyncingLockUi = False
+            End Try
+        End If
+
         If TargetInstance IsNot Nothing Then
             '设置目标
             ResetFilter() '重置筛选器
-            TextSearchVersion.Text = TargetInstance.Version.VanillaName
-            Dim GetTargetItemByName =
-            Function(Name As String) As MyComboBoxItem
-                For Each Item As MyComboBoxItem In ComboSearchLoader.Items
-                    If Item.Content = Name Then Return Item
-                Next
-                Return ComboSearchLoader.Items(0)
-            End Function
-            If TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then
-                ComboSearchLoader.SelectedItem = GetTargetItemByName("Forge")
-            ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then
-                ComboSearchLoader.SelectedItem = GetTargetItemByName("Fabric")
-            ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then
-                ComboSearchLoader.SelectedItem = GetTargetItemByName("NeoForge")
-            End If
+            ApplyInstanceFilter(TargetInstance)
             TargetInstance = Nothing
             If TargetName IsNot Nothing Then
                 TextSearchName.Text = TargetName
                 TargetName = Nothing
             End If
             '如果已经完成请求，则重新开始
-            If IsFirstLoaded Then StartNewSearch()
+            If _IsFirstLoaded Then StartNewSearch()
             ScrollToHome()
+        ElseIf CheckLockInstance.Checked AndAlso McInstanceSelected IsNot Nothing Then
+            ApplyInstanceFilter(McInstanceSelected)
+            If _IsFirstLoaded AndAlso Loader.Input IsNot Nothing AndAlso
+               (Loader.Input.GameVersion <> McInstanceSelected.Version.VanillaName OrElse
+                Loader.Input.ModLoaders <> If(PageType = ResourceTypes.Mod, Val(ComboSearchLoader.SelectedItem.Tag), ModLoaders.None)) Then
+                StartNewSearch()
+            End If
         End If
+
         '加载器初始化
-        If IsFirstLoaded Then Return
-        IsFirstLoaded = True
+        If _IsFirstLoaded Then Return
+        _IsFirstLoaded = True
         ApplyDefaultSourceFilter()
         CType(Parent, MyPageRight).PageLoaderInit(Load, PanLoad, PanContent, PanAlways, Loader, AddressOf Load_OnFinish, AddressOf LoaderInput)
         UpdateSearchLoaderVisibility()
@@ -146,6 +192,32 @@ Public Class PageResource
                 TextSearchVersion.Items.Insert(1, New MyComboBoxItem With {.Content = HighestVersion})
             End If
         End If
+    End Sub
+
+    Private Sub CheckLockInstance_Change(sender As Object, user As Boolean) Handles CheckLockInstance.Change
+        If _IsSyncingLockUi Then Return
+        Settings.Set("ToolDownloadLockInstance", CheckLockInstance.Checked)
+        If CheckLockInstance.Checked Then
+            If McInstanceSelected Is Nothing Then
+                Hint("当前未选中任何 Minecraft 实例，请先在主界面选择一个实例。", HintType.Blue)
+                Return
+            End If
+            ApplyInstanceFilter(McInstanceSelected)
+            If _IsFirstLoaded Then StartNewSearch()
+        End If
+    End Sub
+
+    Private Sub BtnSearchParseUrl_Click(sender As Object, e As EventArgs) Handles BtnSearchParseUrl.Click
+        ResourceLinkResolver.PromptAndOpenUrlDialog()
+    End Sub
+
+    Private Sub BtnCartDeploy_Click(sender As Object, e As EventArgs) Handles BtnCartDeploy.Click
+        FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadManage)
+    End Sub
+
+    Private Sub BtnCartClear_Click(sender As Object, e As EventArgs) Handles BtnCartClear.Click
+        DownloadCartCore.Clear()
+        Hint("已清空批量待装清单", HintType.Blue)
     End Sub
     Private Function LoaderInput() As ResourceSearcher.SearchRequest
         Dim Request As New ResourceSearcher.SearchRequest(PageType, Storage, (Page + 1) * PAGE_SIZE)
@@ -171,6 +243,41 @@ Public Class PageResource
     Public Const PAGE_SIZE = 40
     Public Page As Integer = 0
 
+    Private Function BuildInstalledLookupForSelectedInstance() As (Ids As HashSet(Of String), Names As List(Of String), UpdateIds As HashSet(Of String))
+        Dim Ids As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim Names As New List(Of String)
+        Dim UpdateIds As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim Inst = McInstanceSelected
+        If Inst Is Nothing Then Return (Ids, Names, UpdateIds)
+        Try
+            Dim ScanDir As String = Nothing
+            Select Case PageType
+                Case ResourceTypes.Mod : ScanDir = Inst.PathIndie & "mods\"
+                Case ResourceTypes.ResourcePack : ScanDir = Inst.PathIndie & "resourcepacks\"
+                Case ResourceTypes.Shader : ScanDir = Inst.PathIndie & "shaderpacks\"
+                Case ResourceTypes.Map : ScanDir = Inst.PathIndie & "saves\"
+            End Select
+            If Not String.IsNullOrEmpty(ScanDir) AndAlso IO.Directory.Exists(ScanDir) Then
+                For Each P In If(PageType = ResourceTypes.Map, IO.Directory.GetDirectories(ScanDir), IO.Directory.GetFiles(ScanDir))
+                    Dim Fn = IO.Path.GetFileNameWithoutExtension(P).ToLowerInvariant()
+                    If Fn.Length >= 3 Then Names.Add(Fn)
+                Next
+            End If
+            If PageType = ResourceTypes.Mod Then
+                Dim Scan = ScanInstanceModsWithCache(Inst)
+                For Each M In Scan.ModList
+                    If M.Project IsNot Nothing Then
+                        If Not String.IsNullOrWhiteSpace(M.Project.Id) Then Ids.Add(M.Project.Id)
+                        If Not String.IsNullOrWhiteSpace(M.Project.Slug) Then Ids.Add(M.Project.Slug)
+                        If M.UpdateFile IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(M.Project.Id) Then UpdateIds.Add(M.Project.Id)
+                    End If
+                Next
+            End If
+        Catch
+        End Try
+        Return (Ids, Names, UpdateIds)
+    End Function
+
     '结果 UI 化
     Private Sub Load_OnFinish()
         Try
@@ -178,11 +285,27 @@ Public Class PageResource
             '列表项
             PanProjects.Children.Clear()
             If Storage.Results.Count > 0 Then
+                Dim Installed = BuildInstalledLookupForSelectedInstance()
                 Dim Index As Integer = Math.Min(Page * PAGE_SIZE, Storage.Results.Count - 1)
                 For Each Result In Storage.Results.GetRange(Index, Math.Min(Storage.Results.Count - Index, PAGE_SIZE))
+                    Dim CaptureProj = Result
+                    Dim HasUpdate = Installed.UpdateIds.Contains(CaptureProj.Id)
+                    Dim IsInstalled = HasUpdate OrElse Installed.Ids.Contains(CaptureProj.Id) OrElse
+                                      (Not String.IsNullOrWhiteSpace(CaptureProj.Slug) AndAlso Installed.Ids.Contains(CaptureProj.Slug)) OrElse
+                                      (Not String.IsNullOrWhiteSpace(CaptureProj.Slug) AndAlso CaptureProj.Slug.Length >= 4 AndAlso
+                                       Installed.Names.Any(Function(fn) fn.Contains(CaptureProj.Slug.ToLowerInvariant())))
                     PanProjects.Children.Add(Result.ToResourceItem(
                         ShowMcVersionDesc:=Loader.Input.GameVersion Is Nothing,
-                        ShowLoaderDesc:=Loader.Input.ModLoaders = ModLoaders.None AndAlso (PageType = ResourceTypes.Mod OrElse PageType = ResourceTypes.ModPack)))
+                        ShowLoaderDesc:=Loader.Input.ModLoaders = ModLoaders.None AndAlso (PageType = ResourceTypes.Mod OrElse PageType = ResourceTypes.ModPack),
+                        SetupAction:=
+                        Sub(ItemUi As MyResourceItem)
+                            If HasUpdate OrElse IsInstalled Then
+                                Dim AllTags As New List(Of String) From {If(HasUpdate, "有新版", "已安装")}
+                                AllTags.AddRange(CaptureProj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)))
+                                ItemUi.Tags = AllTags
+                            End If
+                            ItemUi.SetupCartButton(CaptureProj, PageType)
+                        End Sub))
                 Next
             End If
             '页码

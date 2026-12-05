@@ -7,10 +7,10 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
-            <local:MyCard Title="常用模组清单管理" Margin="0,0,0,15">
+            <local:MyCard Title="常用配置清单管理" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource ColorBrush2}"
-                               Text="建立多个独立的常用方案，绑定你常用的 Mod 与材质包。选择目标 Minecraft 版本与加载器后，即可自动校验兼容版本并一键完成游戏与全部资源装配。" />
+                               Text="建立多个独立的常用方案，绑定你常用的 Mod、材质包、光影包与数据包。选择目标 Minecraft 版本与加载器后，即可自动校验兼容版本并一键完成游戏与全部资源装配。" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -27,12 +27,13 @@
                     </Grid>
                     <WrapPanel Margin="0,0,0,8">
                         <local:MyButton x:Name="BtnImportPreset" Text="导入清单 (分享码/JSON)" Height="28" Padding="12,0" Margin="0,0,8,4" />
-                        <local:MyButton x:Name="BtnExtractInstancePreset" Text="提取当前实例的 Mod 与材质包为清单" Height="28" Padding="12,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnExtractInstancePreset" Text="提取当前实例的配置为清单" Height="28" Padding="12,0" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnExportShareCode" Text="复制分享码" Height="28" Padding="12,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnSharePresetFriend" Text="发给好友/群" Height="28" Padding="12,0" Margin="0,0,8,4" ColorType="Highlight" />
                         <local:MyButton x:Name="BtnExportJsonFile" Text="导出 JSON 文件" Height="28" Padding="12,0" Margin="0,0,8,4" />
                     </WrapPanel>
                     <local:MyHint x:Name="HintNoPreset" Visibility="Collapsed" Theme="Blue"
-                                  Text="当前还没有任何清单，点击右侧「新建清单」即可开始配置你的常用 Mod 与材质包组合。" />
+                                  Text="当前还没有任何清单，点击右侧「新建清单」即可开始配置你的常用 Mod、材质、光影与数据包组合。" />
                 </StackPanel>
             </local:MyCard>
 
@@ -69,7 +70,7 @@
                             <local:MyComboBoxItem Content="Fabric（自动匹配最新版）" Tag="4" IsSelected="True" />
                             <local:MyComboBoxItem Content="NeoForge（自动匹配最新版）" Tag="16" />
                             <local:MyComboBoxItem Content="Forge（自动匹配推荐版）" Tag="1" />
-                            <local:MyComboBoxItem Content="原版（无加载器，仅材质包）" Tag="0" />
+                            <local:MyComboBoxItem Content="原版（无加载器，仅材质/光影/数据包）" Tag="0" />
                         </local:MyComboBox>
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="实例名称" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <local:MyTextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="4" x:Name="TextDeployName" HintText="请输入实例名称" />
@@ -86,12 +87,12 @@
             <local:MyCard x:Name="CardPresetItems" Title="当前清单已添加的资源 (0 项)" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyHint x:Name="HintEmptyItems" Theme="Blue" Margin="0,0,0,6"
-                                  Text="该清单暂未添加任何 Mod 或材质包，请在下方搜索并添加你喜爱的资源。" />
+                                  Text="该清单暂未添加任何资源，请在下方搜索并添加 Mod、材质包、光影包或数据包。" />
                     <StackPanel x:Name="PanPresetItems" />
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardAddSearch" Title="搜索并添加 Mod / 材质包到清单" Margin="0,0,0,0">
+            <local:MyCard x:Name="CardAddSearch" Title="搜索并添加 Mod / 材质 / 光影 / 数据包到清单" Margin="0,0,0,0">
                 <StackPanel Margin="25,40,25,18">
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -107,11 +108,13 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="关键词" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <local:MyTextBox Grid.Column="1" x:Name="TextAddKeyword" HintText="例如 Sodium、AppleSkin、FullBright、Vanilla Tweaks" />
+                        <local:MyTextBox Grid.Column="1" x:Name="TextAddKeyword" HintText="例如 Sodium、BSL、AppleSkin、Vanilla Tweaks" />
                         <TextBlock Grid.Column="3" Text="种类" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <local:MyComboBox Grid.Column="4" x:Name="ComboAddType">
                             <local:MyComboBoxItem Content="Mod" Tag="1" IsSelected="True" />
                             <local:MyComboBoxItem Content="材质包" Tag="4" />
+                            <local:MyComboBoxItem Content="光影包" Tag="8" />
+                            <local:MyComboBoxItem Content="数据包" Tag="16" />
                         </local:MyComboBox>
                         <TextBlock Grid.Column="6" Text="来源" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <local:MyComboBox Grid.Column="7" x:Name="ComboAddSource">
