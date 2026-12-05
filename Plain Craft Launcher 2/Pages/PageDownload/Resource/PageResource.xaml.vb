@@ -132,6 +132,10 @@ Public Class PageResource
 
     Private Sub RefreshCartBar()
         If CardCartBar Is Nothing Then Return
+        If Not Settings.Get(Of Boolean)("ToolDownloadEnableCart") Then
+            CardCartBar.Visibility = Visibility.Collapsed
+            Return
+        End If
         Dim Cnt = DownloadCartCore.Count()
         CardCartBar.Visibility = If(Cnt > 0, Visibility.Visible, Visibility.Collapsed)
         If Cnt > 0 Then
@@ -261,16 +265,6 @@ Public Class PageResource
                 For Each P In If(PageType = ResourceTypes.Map, IO.Directory.GetDirectories(ScanDir), IO.Directory.GetFiles(ScanDir))
                     Dim Fn = IO.Path.GetFileNameWithoutExtension(P).ToLowerInvariant()
                     If Fn.Length >= 3 Then Names.Add(Fn)
-                Next
-            End If
-            If PageType = ResourceTypes.Mod Then
-                Dim Scan = ScanInstanceModsWithCache(Inst)
-                For Each M In Scan.ModList
-                    If M.Project IsNot Nothing Then
-                        If Not String.IsNullOrWhiteSpace(M.Project.Id) Then Ids.Add(M.Project.Id)
-                        If Not String.IsNullOrWhiteSpace(M.Project.Slug) Then Ids.Add(M.Project.Slug)
-                        If M.UpdateFile IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(M.Project.Id) Then UpdateIds.Add(M.Project.Id)
-                    End If
                 Next
             End If
         Catch

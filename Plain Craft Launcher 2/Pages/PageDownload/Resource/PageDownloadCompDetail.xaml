@@ -28,11 +28,11 @@
                 <local:MyCard Margin="0,0,0,15" x:Name="CardFilter">
                     <StackPanel Margin="10,10,12,10">
                         <WrapPanel x:Name="PanFilter" VerticalAlignment="Top" HorizontalAlignment="Left" />
-                        <WrapPanel x:Name="PanFilterOptions" Margin="6,4,0,0" VerticalAlignment="Center">
-                            <local:MyCheckBox x:Name="CheckShowLatestOnly" Height="22" Margin="0,2,20,2"
+                        <WrapPanel x:Name="PanFilterOptions" Margin="6,6,0,2" VerticalAlignment="Center" Visibility="Collapsed">
+                            <local:MyCheckBox x:Name="CheckShowLatestOnly" Height="24" Margin="0,3,20,3"
                                               Text="仅显示最新资源"
-                                              ToolTip="开启后每个 MC 版本卡片仅保留最新正式版（若无正式版则保留最新测试版）。可在「设置 → 下载选项」设置默认状态。" />
-                            <local:MyCheckBox x:Name="CheckAutoDeps" Height="22" Margin="0,2,0,2"
+                                              ToolTip="开启后每个 MC 版本卡片仅保留最新正式版（若无正式版则保留最新测试版）。可在「设置 → 下载选项」关闭或设为默认显示。" />
+                            <local:MyCheckBox x:Name="CheckAutoDeps" Height="24" Margin="0,3,0,3"
                                               Text="一键下载所有必需前置"
                                               ToolTip="开启后下载 Mod 时会自动检测并一并下载所有缺失的必需前置依赖库（已存在则跳过）。" />
                         </WrapPanel>

@@ -77,6 +77,10 @@ Public Class MyResourceItem
 
     Public Sub SetupCartButton(Proj As ResourceProject, ResType As ResourceTypes)
         If BtnQuickCart Is Nothing OrElse Proj Is Nothing OrElse Not CanInteraction Then Return
+        If Not Settings.Get(Of Boolean)("ToolDownloadEnableCart") Then
+            BtnQuickCart.Visibility = Visibility.Collapsed
+            Return
+        End If
         If ResType <> ResourceTypes.Mod AndAlso ResType <> ResourceTypes.ResourcePack AndAlso
            ResType <> ResourceTypes.Shader AndAlso ResType <> ResourceTypes.DataPack AndAlso
            ResType <> ResourceTypes.ModOrDataPack Then
@@ -94,12 +98,15 @@ Public Class MyResourceItem
             BtnQuickCart.LogoScale = If(InCart, 0.85, 0.8)
         End Sub
         UpdateBtnState()
+        If Equals(BtnQuickCart.Tag, "CartWired") Then Return
+        BtnQuickCart.Tag = "CartWired"
         AddHandler BtnQuickCart.Click,
-        Sub(s As Object, ev As RouteEventArgs)
+        Sub(s As Object, ev As EventArgs)
             Dim Added = DownloadCartCore.ToggleItem(Proj, ResType)
             UpdateBtnState()
             Hint(If(Added, $"已将「{Proj.TranslatedName}」加入批量待装清单！", $"已将「{Proj.TranslatedName}」移出待装清单"), If(Added, HintType.Green, HintType.Blue))
-            ev.Handled = True
+            Dim MouseEv = TryCast(ev, MouseButtonEventArgs)
+            If MouseEv IsNot Nothing Then MouseEv.Handled = True
         End Sub
     End Sub
 

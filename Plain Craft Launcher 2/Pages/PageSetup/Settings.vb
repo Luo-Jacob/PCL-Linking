@@ -134,6 +134,7 @@ Public Class Settings
         New Setting("ToolModLocalNameStyle", 0, Source:=Sources.Registry),
         New Setting("ToolDownloadShowLatestOnly", False, Source:=Sources.Registry),
         New Setting("ToolDownloadAutoDeps", False, Source:=Sources.Registry),
+        New Setting("ToolDownloadEnableCart", False, Source:=Sources.Registry),
         New Setting("ToolDownloadRecordHistory", True, Source:=Sources.Registry),
         New Setting("ToolDownloadLockInstance", False, Source:=Sources.Registry),
         New Setting("ToolExtensionsAllowDll", False, Source:=Sources.Registry),

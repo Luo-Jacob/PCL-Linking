@@ -91,14 +91,12 @@ Public Class PageDownloadResourceDetail
         Dim FileNames As New List(Of String)
         If McInstanceSelected Is Nothing Then Return (Ids, Slugs, FileNames)
         Try
-            Dim Scan = ScanInstanceModsWithCache(McInstanceSelected)
-            For Each M In Scan.ModList
-                FileNames.Add(M.File.Name.ToLowerInvariant())
-                If M.Project IsNot Nothing Then
-                    If Not String.IsNullOrWhiteSpace(M.Project.Id) Then Ids.Add(M.Project.Id)
-                    If Not String.IsNullOrWhiteSpace(M.Project.Slug) Then Slugs.Add(M.Project.Slug)
-                End If
-            Next
+            Dim ModsDir = McInstanceSelected.PathIndie & "mods\"
+            If IO.Directory.Exists(ModsDir) Then
+                For Each FilePath In IO.Directory.GetFiles(ModsDir)
+                    FileNames.Add(IO.Path.GetFileName(FilePath).ToLowerInvariant())
+                Next
+            End If
         Catch
         End Try
         Return (Ids, Slugs, FileNames)
@@ -165,12 +163,13 @@ GroupDone:
 
         'UI 化筛选器
         PanFilter.Children.Clear()
-        CardFilter.Visibility = Visibility.Visible
         If Filters.Count < 2 Then
             PanFilter.Visibility = Visibility.Collapsed
             PanFilterOptions.Margin = New Thickness(6, 0, 0, 0)
             VersionFilter = Nothing
+            CardFilter.Visibility = If(PanFilterOptions.Visibility = Visibility.Visible, Visibility.Visible, Visibility.Collapsed)
         Else
+            CardFilter.Visibility = Visibility.Visible
             PanFilter.Visibility = Visibility.Visible
             PanFilterOptions.Margin = New Thickness(6, 6, 0, 0)
             Filters.Insert(0, "全部")
@@ -343,78 +342,88 @@ GroupDone:
         End Function).ToList
         OptionalDeps = OptionalDeps.Where(Function(d) ResourceProject.Cache.ContainsKey(d)).ToList()
 
-        If Dependences.Any() OrElse OptionalDeps.Any() Then
-            Dim Installed = GetSelectedInstanceInstalledMods()
-            Dim DepHeaderGrid As New Grid With {.Margin = New Thickness(6, 2, 0, 6)}
-            DepHeaderGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
-            DepHeaderGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
-            Dim HeaderTb As New TextBlock With {.Text = LocalizationCore.TranslateText("前置资源与推荐依赖"), .FontSize = 14, .VerticalAlignment = VerticalAlignment.Center}
-            Grid.SetColumn(HeaderTb, 0)
-            DepHeaderGrid.Children.Add(HeaderTb)
-
-            Dim OptionalChecks As New List(Of (DepId As String, Box As MyCheckBox))
-            Dim BtnDlAllDeps As New MyButton With {
-                .Text = LocalizationCore.TranslateText("一键下载全部缺失前置"),
-                .Height = 26,
-                .Padding = New Thickness(12, 0, 12, 0),
-                .ColorType = MyButton.ColorState.Highlight
-            }
-            Grid.SetColumn(BtnDlAllDeps, 1)
-            DepHeaderGrid.Children.Add(BtnDlAllDeps)
-            Stack.Children.Add(DepHeaderGrid)
-
-            '添加必需前置列表
-            Dim MissingReqIds As New List(Of String)
-            For Each Dep In Dependences
-                Dim DepProj = ResourceProject.Cache(Dep)
-                Dim IsInst = IsDependencyInstalled(DepProj, Installed)
-                If Not IsInst Then MissingReqIds.Add(Dep)
-                Dim Item = DepProj.ToResourceItem(False, False,
-                    SetupAction:=
-                    Sub(ItemUi As MyResourceItem)
-                        Dim AllTags As New List(Of String) From {"必需"}
-                        If IsInst Then AllTags.Add("已安装")
-                        AllTags.AddRange(DepProj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)))
-                        ItemUi.Tags = AllTags
-                    End Sub)
-                Stack.Children.Add(Item)
-            Next
-
-            '添加可选推荐前置勾选框
-            If OptionalDeps.Any() Then
-                Dim OptWrap As New WrapPanel With {.Margin = New Thickness(6, 6, 0, 2)}
-                For Each OptDep In OptionalDeps
-                    Dim OptProj = ResourceProject.Cache(OptDep)
-                    Dim IsOptInst = IsDependencyInstalled(OptProj, Installed)
-                    Dim Cb As New MyCheckBox With {
-                        .Text = $"[可选] {OptProj.TranslatedName}" & If(IsOptInst, "（已安装）", ""),
-                        .Height = 22,
-                        .Margin = New Thickness(0, 2, 16, 2),
-                        .Checked = False
-                    }
-                    OptWrap.Children.Add(Cb)
-                    OptionalChecks.Add((OptDep, Cb))
+        Dim EnableAutoDepMode = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
+        If (EnableAutoDepMode AndAlso (Dependences.Any() OrElse OptionalDeps.Any())) OrElse (Not EnableAutoDepMode AndAlso Dependences.Any()) Then
+            If Not EnableAutoDepMode Then
+                '默认保持原版 PCL 简洁前置展示（仅当在设置中开启自动前置/一键下载前置时才展示增强操作栏）
+                Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("前置 Mod"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 2, 0, 5)})
+                For Each Dep In Dependences
+                    Stack.Children.Add(ResourceProject.Cache(Dep).ToResourceItem(False, False))
                 Next
-                Stack.Children.Add(OptWrap)
-            End If
+                Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("版本列表"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 12, 0, 5)})
+            Else
+                Dim Installed = GetSelectedInstanceInstalledMods()
+                Dim DepHeaderGrid As New Grid With {.Margin = New Thickness(6, 2, 0, 6)}
+                DepHeaderGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+                DepHeaderGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                Dim HeaderTb As New TextBlock With {.Text = LocalizationCore.TranslateText("前置资源与推荐依赖"), .FontSize = 14, .VerticalAlignment = VerticalAlignment.Center}
+                Grid.SetColumn(HeaderTb, 0)
+                DepHeaderGrid.Children.Add(HeaderTb)
 
-            Dim CaptureMcVer = If(Not String.IsNullOrEmpty(CardMcVer), CardMcVer, Versions.FirstOrDefault()?.GameVersions?.FirstOrDefault())
-            Dim CaptureLoader = If(CardLoader <> ModLoaders.None, CardLoader, Versions.FirstOrDefault()?.ModLoaders)
-            AddHandler BtnDlAllDeps.Click,
-            Sub()
-                Dim ToFetchIds As New List(Of String)(MissingReqIds)
-                For Each Entry In OptionalChecks
-                    If Entry.Box.Checked AndAlso Not ToFetchIds.Contains(Entry.DepId) Then ToFetchIds.Add(Entry.DepId)
+                Dim OptionalChecks As New List(Of (DepId As String, Box As MyCheckBox))
+                Dim BtnDlAllDeps As New MyButton With {
+                    .Text = LocalizationCore.TranslateText("一键下载全部缺失前置"),
+                    .Height = 26,
+                    .Padding = New Thickness(12, 0, 12, 0),
+                    .ColorType = MyButton.ColorState.Highlight
+                }
+                Grid.SetColumn(BtnDlAllDeps, 1)
+                DepHeaderGrid.Children.Add(BtnDlAllDeps)
+                Stack.Children.Add(DepHeaderGrid)
+
+                '添加必需前置列表
+                Dim MissingReqIds As New List(Of String)
+                For Each Dep In Dependences
+                    Dim DepProj = ResourceProject.Cache(Dep)
+                    Dim IsInst = IsDependencyInstalled(DepProj, Installed)
+                    If Not IsInst Then MissingReqIds.Add(Dep)
+                    Dim Item = DepProj.ToResourceItem(False, False,
+                        SetupAction:=
+                        Sub(ItemUi As MyResourceItem)
+                            Dim AllTags As New List(Of String) From {"必需"}
+                            If IsInst Then AllTags.Add("已安装")
+                            AllTags.AddRange(DepProj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)))
+                            ItemUi.Tags = AllTags
+                        End Sub)
+                    Stack.Children.Add(Item)
                 Next
-                If Not ToFetchIds.Any() Then
-                    Hint("所有必需前置均已在当前实例安装，如需下载可选前置请先勾选！", HintType.Blue)
-                    Return
+
+                '添加可选推荐前置勾选框
+                If OptionalDeps.Any() Then
+                    Dim OptWrap As New WrapPanel With {.Margin = New Thickness(6, 6, 0, 2)}
+                    For Each OptDep In OptionalDeps
+                        Dim OptProj = ResourceProject.Cache(OptDep)
+                        Dim IsOptInst = IsDependencyInstalled(OptProj, Installed)
+                        Dim Cb As New MyCheckBox With {
+                            .Text = $"[可选] {OptProj.TranslatedName}" & If(IsOptInst, "（已安装）", ""),
+                            .Height = 24,
+                            .Margin = New Thickness(0, 2, 16, 2),
+                            .Checked = False
+                        }
+                        OptWrap.Children.Add(Cb)
+                        OptionalChecks.Add((OptDep, Cb))
+                    Next
+                    Stack.Children.Add(OptWrap)
                 End If
-                DownloadDependenciesListAsync(ToFetchIds, CaptureMcVer, CaptureLoader)
-            End Sub
 
-            '添加结尾间隔
-            Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("版本列表"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 12, 0, 5)})
+                Dim CaptureMcVer = If(Not String.IsNullOrEmpty(CardMcVer), CardMcVer, Versions.FirstOrDefault()?.GameVersions?.FirstOrDefault())
+                Dim CaptureLoader = If(CardLoader <> ModLoaders.None, CardLoader, Versions.FirstOrDefault()?.ModLoaders)
+                AddHandler BtnDlAllDeps.Click,
+                Sub()
+                    Dim ToFetchIds As New List(Of String)(MissingReqIds)
+                    For Each Entry In OptionalChecks
+                        If Entry.Box.Checked AndAlso Not ToFetchIds.Contains(Entry.DepId) Then ToFetchIds.Add(Entry.DepId)
+                    Next
+                    If Not ToFetchIds.Any() Then
+                        Hint("所有必需前置均已在当前实例安装，如需下载可选前置请先勾选！", HintType.Blue)
+                        Return
+                    End If
+                    DownloadDependenciesListAsync(ToFetchIds, CaptureMcVer, CaptureLoader)
+                End Sub
+
+                '添加结尾间隔
+                Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("版本列表"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 12, 0, 5)})
+            End If
         End If
         '实例化每个元素
         Dim HasServerDir = IO.Directory.Exists(PageToolsServer.LoadSavedServerDir())
@@ -479,9 +488,13 @@ GroupDone:
 
         _IsSyncingFilterOptions = True
         Try
-            CheckShowLatestOnly.Checked = Settings.Get(Of Boolean)("ToolDownloadShowLatestOnly")
-            CheckAutoDeps.Checked = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
-            CheckAutoDeps.Visibility = If(TargetResourceType = ResourceTypes.Mod OrElse TargetResourceType = ResourceTypes.Any, Visibility.Visible, Visibility.Collapsed)
+            Dim ShowLatestSetting = Settings.Get(Of Boolean)("ToolDownloadShowLatestOnly")
+            Dim AutoDepsSetting = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
+            CheckShowLatestOnly.Checked = ShowLatestSetting
+            CheckShowLatestOnly.Visibility = If(ShowLatestSetting, Visibility.Visible, Visibility.Collapsed)
+            CheckAutoDeps.Checked = AutoDepsSetting
+            CheckAutoDeps.Visibility = If(AutoDepsSetting AndAlso (TargetResourceType = ResourceTypes.Mod OrElse TargetResourceType = ResourceTypes.Any), Visibility.Visible, Visibility.Collapsed)
+            PanFilterOptions.Visibility = If(CheckShowLatestOnly.Visibility = Visibility.Visible OrElse CheckAutoDeps.Visibility = Visibility.Visible, Visibility.Visible, Visibility.Collapsed)
         Finally
             _IsSyncingFilterOptions = False
         End Try
@@ -491,6 +504,10 @@ GroupDone:
 
     Private Sub RefreshIntroCartButton()
         If BtnIntroAddCart Is Nothing OrElse Project Is Nothing Then Return
+        If Not Settings.Get(Of Boolean)("ToolDownloadEnableCart") Then
+            BtnIntroAddCart.Visibility = Visibility.Collapsed
+            Return
+        End If
         Dim InCart = DownloadCartCore.Contains(Project)
         BtnIntroAddCart.Text = LocalizationCore.TranslateText(If(InCart, "已在待装清单", "加入待装清单"))
         BtnIntroAddCart.Visibility = If(TargetResourceType = ResourceTypes.Mod OrElse TargetResourceType = ResourceTypes.ResourcePack OrElse
@@ -1139,7 +1156,7 @@ GroupDone:
                 Dim ExtraDepNetFiles As New List(Of NetFile)
                 Dim ExtraDepRecords As New List(Of (Proj As ResourceProject, Ver As ResourceVersion, PathStr As String))
                 Dim AutoDownloadDeps = False
-                RunInUiWait(Sub() AutoDownloadDeps = (CheckAutoDeps IsNot Nothing AndAlso CheckAutoDeps.Checked))
+                RunInUiWait(Sub() AutoDownloadDeps = (CheckAutoDeps IsNot Nothing AndAlso CheckAutoDeps.Visibility = Visibility.Visible AndAlso CheckAutoDeps.Checked))
                 If AutoDownloadDeps AndAlso File.ResourceType = ResourceTypes.Mod AndAlso File.Dependencies.Any() Then
                     Dim TargetMcVer = If(TargetVersion, File.GameVersions.FirstOrDefault())
                     Dim TargetLdr = If(TargetLoaders <> ModLoaders.None, TargetLoaders, File.ModLoaders)
