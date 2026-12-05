@@ -2,7 +2,7 @@ Public Class PageDownloadServerCore
     Implements IRefreshable
 
     Private IsFirstLoaded As Boolean = False
-    Private IsLoadingVersions As Boolean = False
+    Private LoadVersionSeq As Integer = 0
 
     Private Sub PageDownloadServerCore_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
         PanBack.ScrollToHome()
@@ -46,8 +46,8 @@ Public Class PageDownloadServerCore
     End Function
 
     Private Sub LoadVersionsAsync()
-        If IsLoadingVersions Then Return
-        IsLoadingVersions = True
+        LoadVersionSeq += 1
+        Dim MySeq = LoadVersionSeq
         Dim Core = GetSelectedCoreType()
         LabStatus.Text = $"正在获取 {Core} 支持的 Minecraft 版本…"
         ComboMcVersion.Items.Clear()
@@ -57,19 +57,19 @@ Public Class PageDownloadServerCore
                 Dim Vers = ServerCoreDownloader.GetAvailableVersions(Core)
                 RunInUi(
                 Sub()
+                    If MySeq <> LoadVersionSeq Then Return
                     ComboMcVersion.Items.Clear()
                     For Each V In Vers.Take(50)
                         ComboMcVersion.Items.Add(New MyComboBoxItem With {.Content = V})
                     Next
                     If ComboMcVersion.Items.Count > 0 Then ComboMcVersion.SelectedIndex = 0
                     LabStatus.Text = $"已加载 {Vers.Count} 个可用版本。"
-                    IsLoadingVersions = False
                 End Sub)
             Catch ex As Exception
                 RunInUi(
                 Sub()
+                    If MySeq <> LoadVersionSeq Then Return
                     LabStatus.Text = $"加载版本列表失败：{ex.Message}"
-                    IsLoadingVersions = False
                 End Sub)
             End Try
         End Sub, "Server Core Versions")

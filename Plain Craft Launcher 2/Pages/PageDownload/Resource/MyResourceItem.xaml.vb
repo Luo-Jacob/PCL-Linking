@@ -75,36 +75,43 @@ Public Class MyResourceItem
 
 #Region "点击"
 
-    Public Sub SetupCartButton(Proj As ResourceProject, ResType As ResourceTypes)
-        If BtnQuickCart Is Nothing OrElse Proj Is Nothing OrElse Not CanInteraction Then Return
+    Private _CartProj As ResourceProject = Nothing
+    Private _CartResType As ResourceTypes = ResourceTypes.Mod
+
+    Public Sub RefreshCartButtonState()
+        If BtnQuickCart Is Nothing OrElse _CartProj Is Nothing OrElse Not CanInteraction Then Return
         If Not Settings.Get(Of Boolean)("ToolDownloadEnableCart") Then
             BtnQuickCart.Visibility = Visibility.Collapsed
             Return
         End If
-        If ResType <> ResourceTypes.Mod AndAlso ResType <> ResourceTypes.ResourcePack AndAlso
-           ResType <> ResourceTypes.Shader AndAlso ResType <> ResourceTypes.DataPack AndAlso
-           ResType <> ResourceTypes.ModOrDataPack Then
+        If _CartResType <> ResourceTypes.Mod AndAlso _CartResType <> ResourceTypes.ResourcePack AndAlso
+           _CartResType <> ResourceTypes.Shader AndAlso _CartResType <> ResourceTypes.DataPack AndAlso
+           _CartResType <> ResourceTypes.ModOrDataPack Then
             BtnQuickCart.Visibility = Visibility.Collapsed
             Return
         End If
         BtnQuickCart.Visibility = Visibility.Visible
-        Dim UpdateBtnState =
-        Sub()
-            Dim InCart = DownloadCartCore.Contains(Proj)
-            BtnQuickCart.ToolTip = LocalizationCore.TranslateText(If(InCart, "已在待装清单中（点击移出）", "加入批量待装清单"))
-            BtnQuickCart.Logo = If(InCart,
-                "M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474c-6.1-7.7-15.3-12.2-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z",
-                "M469 469V128a43 43 0 0 1 86 0v341h341a43 43 0 0 1 0 86H555v341a43 43 0 0 1-86 0V555H128a43 43 0 0 1 0-86h341z")
-            BtnQuickCart.LogoScale = If(InCart, 0.85, 0.8)
-        End Sub
-        UpdateBtnState()
+        Dim InCart = DownloadCartCore.Contains(_CartProj)
+        BtnQuickCart.ToolTip = LocalizationCore.TranslateText(If(InCart, "已在待装清单中（点击移出）", "加入批量待装清单"))
+        BtnQuickCart.Logo = If(InCart,
+            "M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474c-6.1-7.7-15.3-12.2-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z",
+            "M469 469V128a43 43 0 0 1 86 0v341h341a43 43 0 0 1 0 86H555v341a43 43 0 0 1-86 0V555H128a43 43 0 0 1 0-86h341z")
+        BtnQuickCart.LogoScale = If(InCart, 0.85, 0.8)
+    End Sub
+
+    Public Sub SetupCartButton(Proj As ResourceProject, ResType As ResourceTypes)
+        If BtnQuickCart Is Nothing OrElse Proj Is Nothing OrElse Not CanInteraction Then Return
+        _CartProj = Proj
+        _CartResType = ResType
+        RefreshCartButtonState()
         If Equals(BtnQuickCart.Tag, "CartWired") Then Return
         BtnQuickCart.Tag = "CartWired"
         AddHandler BtnQuickCart.Click,
         Sub(s As Object, ev As EventArgs)
-            Dim Added = DownloadCartCore.ToggleItem(Proj, ResType)
-            UpdateBtnState()
-            Hint(If(Added, $"已将「{Proj.TranslatedName}」加入批量待装清单！", $"已将「{Proj.TranslatedName}」移出待装清单"), If(Added, HintType.Green, HintType.Blue))
+            If _CartProj Is Nothing Then Return
+            Dim Added = DownloadCartCore.ToggleItem(_CartProj, _CartResType)
+            RefreshCartButtonState()
+            Hint(If(Added, $"已将「{_CartProj.TranslatedName}」加入批量待装清单！", $"已将「{_CartProj.TranslatedName}」移出待装清单"), If(Added, HintType.Green, HintType.Blue))
             Dim MouseEv = TryCast(ev, MouseButtonEventArgs)
             If MouseEv IsNot Nothing Then MouseEv.Handled = True
         End Sub

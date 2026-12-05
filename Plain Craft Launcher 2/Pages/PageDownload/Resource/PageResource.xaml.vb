@@ -131,6 +131,11 @@ Public Class PageResource
     End Sub
 
     Private Sub RefreshCartBar()
+        If PanProjects IsNot Nothing Then
+            For Each ItemUi As MyResourceItem In PanProjects.Children.OfType(Of MyResourceItem)()
+                ItemUi.RefreshCartButtonState()
+            Next
+        End If
         If CardCartBar Is Nothing Then Return
         If Not Settings.Get(Of Boolean)("ToolDownloadEnableCart") Then
             CardCartBar.Visibility = Visibility.Collapsed
@@ -230,10 +235,10 @@ Public Class PageResource
         With Request
             .SearchText = TextSearchName.Text
             .GameVersion = GameVersion
-            .Tag = ComboSearchTag.SelectedItem.Tag
-            .ModLoaders = If(PageType = ResourceTypes.Mod, Val(ComboSearchLoader.SelectedItem.Tag), ModLoaders.None)
-            .PluginLoaders = If(PageType = ResourceTypes.Plugin AndAlso ComboPluginLoader.SelectedItem IsNot Nothing, CStr(CType(ComboPluginLoader.SelectedItem, MyComboBoxItem).Tag), "")
-            .Sources = CType(Val(ComboSearchSource.SelectedItem.Tag), ResourcePlatforms)
+            .Tag = TryCast(ComboSearchTag.SelectedItem, MyComboBoxItem)?.Tag
+            .ModLoaders = If(PageType = ResourceTypes.Mod, Val(TryCast(ComboSearchLoader.SelectedItem, MyComboBoxItem)?.Tag), ModLoaders.None)
+            .PluginLoaders = If(PageType = ResourceTypes.Plugin AndAlso ComboPluginLoader.SelectedItem IsNot Nothing, CStr(TryCast(ComboPluginLoader.SelectedItem, MyComboBoxItem)?.Tag), "")
+            .Sources = CType(Val(If(TryCast(ComboSearchSource.SelectedItem, MyComboBoxItem)?.Tag, 3)), ResourcePlatforms)
         End With
         Return Request
     End Function
@@ -295,7 +300,9 @@ Public Class PageResource
                         Sub(ItemUi As MyResourceItem)
                             If HasUpdate OrElse IsInstalled Then
                                 Dim AllTags As New List(Of String) From {If(HasUpdate, "有新版", "已安装")}
-                                AllTags.AddRange(CaptureProj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)))
+                                If CaptureProj.Tags IsNot Nothing Then
+                                    AllTags.AddRange(CaptureProj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)))
+                                End If
                                 ItemUi.Tags = AllTags
                             End If
                             ItemUi.SetupCartButton(CaptureProj, PageType)

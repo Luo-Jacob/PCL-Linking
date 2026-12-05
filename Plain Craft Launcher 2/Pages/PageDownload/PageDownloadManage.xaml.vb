@@ -59,8 +59,12 @@ Public Class PageDownloadManage
         Dim SelectedIdx As Integer = -1
         For i As Integer = 0 To AllInstances.Count - 1
             Dim Inst = AllInstances(i)
-            If Not Inst.IsLoaded Then Inst.Load()
-            Dim Label = $"{Inst.Name} ({Inst.Version.VanillaName})"
+            Try
+                If Not Inst.IsLoaded Then Inst.Load()
+            Catch
+            End Try
+            Dim McVerText = If(Inst.Version?.VanillaName, "未知")
+            Dim Label = $"{Inst.Name} ({McVerText})"
             ComboCartInstance.Items.Add(New MyComboBoxItem With {.Content = Label, .Tag = Inst})
             If McInstanceSelected IsNot Nothing AndAlso Inst.PathVersion = McInstanceSelected.PathVersion Then
                 SelectedIdx = i
@@ -317,7 +321,7 @@ Public Class PageDownloadManage
                     Hint("暂无可选的游戏实例！", HintType.Red)
                     Return
                 End If
-                Dim Radios = AllInstances.Select(Function(inst) CType(New MyRadioBox With {.Text = $"{inst.Name} ({inst.Version.VanillaName})"}, IMyRadio)).ToArray()
+                Dim Radios = AllInstances.Select(Function(inst) CType(New MyRadioBox With {.Text = $"{inst.Name} ({If(inst.Version?.VanillaName, "未知")})"}, IMyRadio)).ToArray()
                 Dim Sel = MyMsgBoxSelect(Radios, $"选择要将「{LocalEntry.Title}」重装到哪个实例：", "安装到此实例", "取消")
                 If Sel.HasValue Then DownloadHistoryCore.ReinstallToInstance(LocalEntry, AllInstances(Sel.Value))
             End Sub

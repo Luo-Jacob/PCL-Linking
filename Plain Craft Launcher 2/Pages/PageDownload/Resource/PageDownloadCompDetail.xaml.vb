@@ -115,13 +115,11 @@ Public Class PageDownloadResourceDetail
 
     Private Sub CheckShowLatestOnly_Change() Handles CheckShowLatestOnly.Change
         If _IsSyncingFilterOptions Then Return
-        Settings.Set("ToolDownloadShowLatestOnly", CheckShowLatestOnly.Checked)
         If ResourceFileLoader.State = LoadState.Finished Then UpdateFilterResult()
     End Sub
 
     Private Sub CheckAutoDeps_Change() Handles CheckAutoDeps.Change
         If _IsSyncingFilterOptions Then Return
-        Settings.Set("ToolDownloadAutoDeps", CheckAutoDeps.Checked)
     End Sub
     '筛选类型相同的结果（Modrinth 会返回 Mod、服务端插件、数据包混合的列表）
     Private Function GetResults() As List(Of ResourceVersion)
@@ -484,6 +482,8 @@ GroupDone:
         '决定按钮显示
         BtnIntroWeb.Text = LocalizationCore.TranslateText($"转到 {If(Project.Platform = ResourcePlatforms.SpigotMC, "SpigotMC", Project.Platform.ToString)}")
         BtnIntroWiki.Visibility = If(Project.WikiId = 0, Visibility.Collapsed, Visibility.Visible)
+        RemoveHandler DownloadCartCore.CartChanged, AddressOf OnDetailCartChanged
+        AddHandler DownloadCartCore.CartChanged, AddressOf OnDetailCartChanged
         RefreshIntroCartButton()
 
         _IsSyncingFilterOptions = True
@@ -500,6 +500,10 @@ GroupDone:
         End Try
 
         AniControlEnabled -= 1
+    End Sub
+
+    Private Sub OnDetailCartChanged()
+        RunInUi(Sub() RefreshIntroCartButton())
     End Sub
 
     Private Sub RefreshIntroCartButton()
