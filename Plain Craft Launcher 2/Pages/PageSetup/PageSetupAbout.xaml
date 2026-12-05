@@ -62,10 +62,11 @@
                     <Border Height="1" Background="#22000000" Margin="0,2,0,12" />
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
                         <local:MyButton x:Name="BtnCheckUpdate" Text="检查新版本 (GitHub)" Height="28" Padding="12,0" ColorType="Highlight" Margin="0,0,12,6" />
+                        <local:MyCheckBox x:Name="ChkAutoUpdate" Text="自动下载 GitHub 最新版并覆盖重启（默认开启）" VerticalAlignment="Center" Margin="0,0,12,6" />
                         <local:MyCheckBox x:Name="ChkAutoCheckUpdate" local:SettingService.Key="SystemCheckUpdateOnStartup" Text="启动时自动检查 GitHub Releases 更新" VerticalAlignment="Center" Margin="0,0,12,6" />
                     </WrapPanel>
                     <TextBlock x:Name="LabUpdateStatus" FontSize="12" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap"
-                               Text="仓库：Luo-Jacob/PCL-Linking（检查仅连接 GitHub API，不会自动静默下载替换）。" />
+                               Text="仓库：Luo-Jacob/PCL-Linking（默认在检测到 GitHub Releases 新版后自动核验 SHA-256 下载并覆盖重启）。" />
                 </StackPanel>
             </local:MyCard>
 

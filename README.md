@@ -61,7 +61,7 @@
   - `图片转地图画 / .litematic 投影`（支持生存方块限制、Floyd-Steinberg 抖动、材料清单与 Litematica v6 `.litematic` / 原版 `.nbt` 导出）
   - `自定义音频转唱片资源包`（`.ogg` 零依赖打包，MP3/WAV/FLAC 自动调用本机或官方 `ffmpeg` 转码打包）
 - **PCLLK 社区扩展中心**：支持放在 `PCL Linking\Extensions\` 的声明式扩展（支持任意 `kind` 分类标签、下载源、镜像、安全 XAML UI 卡片、`pages` 自定义页面与多种安全动作按钮）及二次确认后加载的 `.NET DLL`（`IPcllkExtension` / `IPcllkExtensionHost`）插件。
-- **便携安全与双语**：全部配置、日志、好友记录与扩展均便携保存于 `PCL Linking\` 目录（凭据全量经 Windows DPAPI 加密）；支持 简体中文 / English 实时切换与「设置 → 关于」检查 GitHub Releases 最新版本；界面主题遵循原版《PCL 分发有限许可》固定使用经典蓝色系（保留浅/深色/跟随系统与背景图片）。
+- **便携安全、双语与自动更新**：全部配置、日志、好友记录与扩展均便携保存于 `PCL Linking\` 目录（凭据全量经 Windows DPAPI 加密）；支持 简体中文 / English 实时切换；默认开启 GitHub Releases **自动更新**（检测到新版后校验 SHA-256 下载并原生覆盖重启，可在「设置 → 关于」经二次确认关闭）；界面主题遵循原版《PCL 分发有限许可》固定使用经典蓝色系（保留浅/深色/跟随系统与背景图片）。
 
 ---
 

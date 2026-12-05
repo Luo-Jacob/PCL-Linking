@@ -275,9 +275,17 @@ Public Class FormMain
             Catch ex As Exception
                 Logger.Error(ex, "初始化加载池运行失败")
             End Try
-            'PCL Linking：仅在用户主动勾选「启动时自动检查 GitHub Releases 更新」时执行一次静默检查（无任何静默下载/遥测）
-            If Settings.Get(Of Boolean)("SystemCheckUpdateOnStartup") Then
-                RunInUi(Sub() PageSetupAbout.CheckGitHubUpdateAsync(SilentIfLatest:=True))
+            'PCL Linking：清理上一次自动覆盖更新残留的 .old 备份
+            Try
+                Dim OldSelfExe = PathExe & ".old"
+                If IO.File.Exists(OldSelfExe) Then IO.File.Delete(OldSelfExe)
+            Catch
+            End Try
+            'PCL Linking：自动更新 / 启动时检查 GitHub Releases 最新版本
+            Dim IsSmokeTestMode = Environment.GetCommandLineArgs().Any(Function(a) a.Equals("--test", StringComparison.OrdinalIgnoreCase))
+            Dim AutoUpdateEnabled = Settings.Get(Of Boolean)("SystemAutoUpdate")
+            If Not IsSmokeTestMode AndAlso (AutoUpdateEnabled OrElse Settings.Get(Of Boolean)("SystemCheckUpdateOnStartup")) Then
+                RunInUi(Sub() PageSetupAbout.CheckGitHubUpdateAsync(SilentIfLatest:=True, AutoDownloadAndApply:=AutoUpdateEnabled))
             End If
             '上报（已禁用）
             Telemetry("启动")

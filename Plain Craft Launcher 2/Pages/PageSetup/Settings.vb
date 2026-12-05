@@ -144,6 +144,7 @@ Public Class Settings
         New Setting("PrecheckWarnBreaks", False),
         New Setting("PrecheckWarnServerOnly", False),
         New Setting("SystemCheckUpdateOnStartup", True),
+        New Setting("SystemAutoUpdate", True),
         New Setting("ToolUpdateRelease", False, Source:=Sources.Registry),
         New Setting("ToolUpdateSnapshot", False, Source:=Sources.Registry),
         New Setting("ToolUpdateReleaseLast", "", Source:=Sources.Registry),
