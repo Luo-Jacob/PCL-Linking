@@ -147,27 +147,37 @@ Public Module WikiAndCommunityCore
     Public Function ResolveLittleSkinTextureUrl(Item As OnlineSkinItem) As String
         If Item Is Nothing OrElse Item.Tid <= 0 Then Return ""
         If Not String.IsNullOrWhiteSpace(Item.TextureUrl) Then Return Item.TextureUrl
-        Dim ShowUrl = $"https://littleskin.cn/skinlib/show/{Item.Tid}"
-        Using Req As New HttpRequestMessage(HttpMethod.Get, ShowUrl)
-            Req.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*")
-            Req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest")
-            Using Resp = SharedHttpClient.SendAsync(Req).GetAwaiter().GetResult()
-                Resp.EnsureSuccessStatusCode()
-                Dim Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                Dim Root = JObject.Parse(Body)
-                Dim Hash = If(Root("hash")?.ToString(), Root("data")?("hash")?.ToString())
-                If Not String.IsNullOrWhiteSpace(Hash) Then
-                    Item.TextureHash = Hash.Trim()
-                    Item.TextureUrl = $"https://littleskin.cn/textures/{Item.TextureHash}"
-                    Return Item.TextureUrl
-                End If
-            End Using
-        End Using
-        Throw New InvalidDataException($"未能解析皮肤 #{Item.Tid} 的贴图哈希。")
+        Dim Endpoints = {
+            $"https://littleskin.cn/skinlib/info/{Item.Tid}",
+            $"https://littleskin.cn/texture/{Item.Tid}"
+        }
+        For Each InfoUrl In Endpoints
+            Try
+                Using Req As New HttpRequestMessage(HttpMethod.Get, InfoUrl)
+                    Req.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*")
+                    Using Resp = SharedHttpClient.SendAsync(Req).GetAwaiter().GetResult()
+                        If Not Resp.IsSuccessStatusCode Then Continue For
+                        Dim Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        If String.IsNullOrWhiteSpace(Body) OrElse Not Body.TrimStart().StartsWith("{") Then Continue For
+                        Dim Root = JObject.Parse(Body)
+                        Dim Hash = If(Root("hash")?.ToString(), Root("data")?("hash")?.ToString())
+                        If Not String.IsNullOrWhiteSpace(Hash) Then
+                            Item.TextureHash = Hash.Trim()
+                            Item.TextureUrl = $"https://littleskin.cn/textures/{Item.TextureHash}"
+                            Return Item.TextureUrl
+                        End If
+                    End Using
+                End Using
+            Catch
+                ' 尝试下一个端点或回退直链
+            End Try
+        Next
+        Item.TextureUrl = $"https://littleskin.cn/raw/{Item.Tid}"
+        Return Item.TextureUrl
     End Function
 
     ''' <summary>
-    ''' 下载在线皮肤贴图字节数组（带大小限制，防止异常文件）。
+    ''' 下载在线皮肤贴图字节数组（带大小限制与 PNG 文件头校验，防止异常文件或 HTML 错误页）。
     ''' </summary>
     Public Function DownloadSkinPngBytes(TextureUrl As String) As Byte()
         If String.IsNullOrWhiteSpace(TextureUrl) Then Throw New ArgumentException("贴图 URL 为空")
@@ -176,6 +186,9 @@ Public Module WikiAndCommunityCore
             Dim Bytes = Resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
             If Bytes Is Nothing OrElse Bytes.Length = 0 OrElse Bytes.Length > 2 * 1024 * 1024 Then
                 Throw New InvalidDataException("皮肤贴图大小异常。")
+            End If
+            If Bytes.Length < 8 OrElse Bytes(0) <> &H89 OrElse Bytes(1) <> &H50 OrElse Bytes(2) <> &H4E OrElse Bytes(3) <> &H47 Then
+                Throw New InvalidDataException("返回的皮肤数据不是有效的 PNG 图片。")
             End If
             Return Bytes
         End Using

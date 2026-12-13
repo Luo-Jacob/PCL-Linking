@@ -231,6 +231,12 @@ Public Module ExtensionManager
             If Not File.Exists(ManifestPath) Then Continue For
             Try
                 Dim Json = JObject.Parse(File.ReadAllText(ManifestPath, Encoding.UTF8))
+                If String.Equals(Json("id")?.ToString(), "sample-ui-theme", StringComparison.OrdinalIgnoreCase) AndAlso
+                   String.Equals(Json("author")?.ToString(), "PCL Linking 示例", StringComparison.Ordinal) AndAlso
+                   String.Equals(Json("version")?.ToString(), "1.0.0", StringComparison.Ordinal) Then
+                    Json = BuildSampleUiThemeManifest()
+                    File.WriteAllText(ManifestPath, Json.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
+                End If
                 Dim Id = If(Json("id")?.ToString(), Path.GetFileName(SubDir)).Trim()
                 Dim Rec As New ExtensionRecord With {
                     .Id = Id,
@@ -526,16 +532,20 @@ Public Module ExtensionManager
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
             Case "skin3d"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                RunInUi(Sub() FrmToolsOther?.ExpandSection("skin3d"))
+                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
+                FrmToolsOther?.ExpandSection("skin3d")
             Case "resourcemerge", "merge"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                RunInUi(Sub() FrmToolsOther?.ExpandSection("resourcemerge"))
+                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
+                FrmToolsOther?.ExpandSection("resourcemerge")
             Case "calc", "mccalc"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                RunInUi(Sub() FrmToolsOther?.ExpandSection("mccalc"))
+                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
+                FrmToolsOther?.ExpandSection("mccalc")
             Case "creative", "mapart"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                RunInUi(Sub() FrmToolsOther?.ExpandSection("creative"))
+                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
+                FrmToolsOther?.ExpandSection("creative")
             Case "extensions", "ext"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsExtensions)
             Case "help"
@@ -578,15 +588,31 @@ Public Module ExtensionManager
                     Hint($"已将社区资源镜像切换为：{Target}", HintType.Green)
                 End If
             Case "apply_theme"
-                Dim Parts = Target.Split(","c)
-                If Parts.Length >= 4 Then
-                    Settings.Set("UiLauncherHue", CInt(Val(Parts(0))))
-                    Settings.Set("UiLauncherSat", CInt(Val(Parts(1))))
-                    Settings.Set("UiLauncherDelta", CInt(Val(Parts(2))))
-                    Settings.Set("UiLauncherLight", CInt(Val(Parts(3))))
-                    ThemeRefresh()
-                    Hint("已应用扩展主题配色！", HintType.Green)
-                End If
+                Select Case Target.ToLowerInvariant()
+                    Case "light", "0"
+                        Settings.Set("UiColorMode", 0)
+                        ThemeRefresh()
+                        Hint("已切换为浅色模式！", HintType.Green)
+                    Case "dark", "1"
+                        Settings.Set("UiColorMode", 1)
+                        ThemeRefresh()
+                        Hint("已切换为深色模式！", HintType.Green)
+                    Case "system", "auto", "2"
+                        Settings.Set("UiColorMode", 2)
+                        ThemeRefresh()
+                        Hint("已切换为跟随系统深浅色！", HintType.Green)
+                    Case "toggle_dark", "toggle"
+                        Dim NextMode = If(Settings.Get(Of Integer)("UiColorMode") = 1, 0, 1)
+                        Settings.Set("UiColorMode", NextMode)
+                        ThemeRefresh()
+                        Hint(If(NextMode = 1, "已切换为深色模式！", "已切换为浅色模式！"), HintType.Green)
+                    Case Else
+                        If Target.Split(","c).Length >= 4 Then
+                            Hint("Windows 端受 PCL 合规约束固定为官方蓝色系，主题按钮请使用 light / dark / system 切换深浅色模式。", HintType.Blue)
+                        Else
+                            Hint($"未知主题动作目标：{Target}", HintType.Blue)
+                        End If
+                End Select
             Case "nav_page", "nav"
                 NavigateByKey(Target)
             Case "open_folder"
@@ -671,31 +697,36 @@ Public Module ExtensionManager
         }
         File.WriteAllText(Path.Combine(DlExtDir, "extension.json"), DlManifest.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
 
-        '2. 示例：UI 扩展（自定义 XAML 卡片 + 主题配色预设）
+        '2. 示例：UI 扩展（自定义 XAML 卡片 + 深浅色模式快捷切换）
         Dim UiExtDir = Path.Combine(ExtensionsRootDir, "sample-ui-theme")
         Directory.CreateDirectory(UiExtDir)
-        Dim UiManifest As New JObject From {
-            {"id", "sample-ui-theme"},
-            {"name", "示例：极光青配色与快捷栏 UI 扩展"},
-            {"version", "1.0.0"},
-            {"author", "PCL Linking 示例"},
-            {"kind", "ui"},
-            {"description", "演示声明式 UI 扩展：向百宝箱与扩展中心注入安全 XAML 卡片及一键切换启动器配色按钮。"},
-            {"uiCards", New JArray From {
-                New JObject From {
-                    {"title", "社区 UI 扩展 · 快捷主题面板"},
-                    {"description", "无需编写 C#/VB 代码即可通过安全 XAML 与动作按钮扩展界面："},
-                    {"xaml", "<Border xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" Padding=""10"" CornerRadius=""6"" Background=""#152563EB""><TextBlock Text=""此面板由社区扩展 sample-ui-theme 声明式 XAML 动态渲染，可在 PCL Linking\Extensions\ 自由修改或卸载。"" TextWrapping=""Wrap"" FontSize=""12.5""/></Border>"},
-                    {"buttons", New JArray From {
-                        New JObject From {{"text", "切换「极光蓝」配色"}, {"actionType", "apply_theme"}, {"actionTarget", "205,85,90,22"}},
-                        New JObject From {{"text", "切换「翡翠绿」配色"}, {"actionType", "apply_theme"}, {"actionTarget", "152,72,85,20"}}
-                    }}
-                }
-            }}
-        }
+        Dim UiManifest = BuildSampleUiThemeManifest()
         File.WriteAllText(Path.Combine(UiExtDir, "extension.json"), UiManifest.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
 
         LoadAllExtensions()
     End Sub
+
+    Private Function BuildSampleUiThemeManifest() As JObject
+        Return New JObject From {
+            {"id", "sample-ui-theme"},
+            {"name", "示例：深浅色快捷切换 UI 扩展"},
+            {"version", "1.1.0"},
+            {"author", "PCL Linking 示例"},
+            {"kind", "ui"},
+            {"description", "演示声明式 UI 扩展：向百宝箱与扩展中心注入安全 XAML 卡片及一键切换深浅色模式按钮。"},
+            {"uiCards", New JArray From {
+                New JObject From {
+                    {"title", "社区 UI 扩展 · 快捷深浅色面板"},
+                    {"description", "无需编写 C#/VB 代码即可通过安全 XAML 与动作按钮扩展界面："},
+                    {"xaml", "<Border xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" Padding=""10"" CornerRadius=""6"" Background=""#152563EB""><TextBlock Text=""此面板由社区扩展 sample-ui-theme 声明式 XAML 动态渲染，可在 PCL Linking\Extensions\ 自由修改或卸载。"" TextWrapping=""Wrap"" FontSize=""12.5""/></Border>"},
+                    {"buttons", New JArray From {
+                        New JObject From {{"text", "切换「浅色模式」"}, {"actionType", "apply_theme"}, {"actionTarget", "light"}},
+                        New JObject From {{"text", "切换「深色模式」"}, {"actionType", "apply_theme"}, {"actionTarget", "dark"}},
+                        New JObject From {{"text", "跟随系统深浅色"}, {"actionType", "apply_theme"}, {"actionTarget", "system"}}
+                    }}
+                }
+            }}
+        }
+    End Function
 
 End Module

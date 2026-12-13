@@ -7,6 +7,7 @@ Public Class PageToolsOther
 
     Private IsFirstLoaded As Boolean = False
     Private IsApplyingFilterOrRestore As Boolean = False
+    Private PendingExpandKey As String = Nothing
 
     Private ReadOnly ToolEntries As (Key As String, CardFunc As Func(Of PageToolsOther, MyCard), Title As String, Keywords As String)() = {
         ("skin3d", Function(p) p.CardOtherSkin3D, "皮肤 3D 预览", "皮肤 3d 预览 披风 动作 模型 skin cape player 3d"),
@@ -24,6 +25,11 @@ Public Class PageToolsOther
         If Not IsFirstLoaded Then
             IsFirstLoaded = True
             RestoreRememberedExpandedCards()
+        End If
+        If Not String.IsNullOrWhiteSpace(PendingExpandKey) Then
+            Dim KeyToExpand = PendingExpandKey
+            PendingExpandKey = Nothing
+            ExpandSection(KeyToExpand)
         End If
     End Sub
 
@@ -271,11 +277,17 @@ Public Class PageToolsOther
                 TargetCard = CardOtherAudioPack
         End Select
         If TargetCard Is Nothing Then Return
+        If Not IsFirstLoaded OrElse Not Me.IsLoaded Then
+            PendingExpandKey = CleanKey
+            Return
+        End If
 
         EnsureSectionMounted(CleanKey)
+        If TargetCard.Visibility <> Visibility.Visible Then TargetCard.Visibility = Visibility.Visible
         TargetCard.IsSwapped = False
         TargetCard.TriggerForceResize()
-        RunInUi(Sub() TargetCard.BringIntoView())
+        SaveExpandedKeys()
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, New Action(Sub() TargetCard.BringIntoView()))
     End Sub
 
     Private Sub CardOtherSkin3D_PreviewSwap(sender As Object, e As RouteEventArgs) Handles CardOtherSkin3D.PreviewSwap
