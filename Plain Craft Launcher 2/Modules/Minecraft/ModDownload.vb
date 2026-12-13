@@ -1167,6 +1167,44 @@ Public Module ModDownload
 
 #End Region
 
+#Region "DlQuiltList | Quilt 列表"
+
+    ''' <summary>
+    ''' Quilt 列表（官方 Meta v3 接口）。
+    ''' </summary>
+    Public DlQuiltListLoader As New LoaderTask(Of Integer, DlFabricListResult)("DlQuiltList Main", AddressOf DlQuiltListMain)
+    Private Sub DlQuiltListMain(Loader As LoaderTask(Of Integer, DlFabricListResult))
+        Dim Result As JObject = NetRequestByClientRetry("https://meta.quiltmc.org/v3/versions",
+            Headers:=New String(,) {{"User-Agent", "PCL-Linking/1.2 (github.com/Luo-Jacob/PCLLK)"}}, RequireJson:=True).DeserializeJson()
+        Try
+            Dim Output = New DlFabricListResult With {.IsOfficial = True, .SourceName = "Quilt 官方源", .Value = Result}
+            If Output.Value("game") Is Nothing OrElse Output.Value("loader") Is Nothing Then Throw New Exception("获取到的列表缺乏必要项")
+            Loader.Output = Output
+        Catch ex As Exception
+            Throw New Exception("Quilt 官方源版本列表解析失败（" & Result.ToString & "）", ex)
+        End Try
+    End Sub
+
+#End Region
+
+#Region "DlCleanroomList | Cleanroom 列表"
+
+    ''' <summary>
+    ''' Cleanroom (1.12.2 现代 Java 运行环境) 发布列表。
+    ''' </summary>
+    Public DlCleanroomListLoader As New LoaderTask(Of Integer, List(Of CleanroomProfileCore.CleanroomReleaseEntry))("DlCleanroomList Main", AddressOf DlCleanroomListMain)
+    Private Sub DlCleanroomListMain(Loader As LoaderTask(Of Integer, List(Of CleanroomProfileCore.CleanroomReleaseEntry)))
+        Dim Raw As String = NetRequestByClientRetry("https://api.github.com/repos/CleanroomMC/Cleanroom/releases?per_page=25",
+            Accept:="application/vnd.github+json",
+            Headers:=New String(,) {{"User-Agent", "PCL-Linking/1.2 (github.com/Luo-Jacob/PCLLK)"}},
+            RequireJson:=True)
+        Dim Entries = CleanroomProfileCore.ParseCleanroomReleasesJson(Raw)
+        If Not Entries.Any() Then Throw New Exception("未获取到可用的 Cleanroom 发布版本")
+        Loader.Output = Entries
+    End Sub
+
+#End Region
+
 #Region "DlMod | Mod 镜像源请求"
 
     ''' <summary>

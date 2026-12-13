@@ -344,7 +344,7 @@
             AvatarChatBorder.Visibility = Visibility.Visible
             LabChatAvatar.Text = DisplayTitle.Substring(0, 1).ToUpperInvariant()
             LabChatTitle.Text = DisplayTitle
-            LabChatSubTitle.Text = LocalizationCore.TranslateText($"好友 ID: {F.Id} · {If(F.VerifiedUtc > 0, "✓ 已验证双向互通 · 端到端加密", "端到端加密 · 等待对方上线完成握手")}")
+            LabChatSubTitle.Text = LocalizationCore.TranslateText($"好友 ID: {F.Id} · {If(F.VerifiedUtc > 0, "✓ 已握手互通 · 端到端加密", "待握手：请让对方也添加你的名片，并确认双方左下角「中继」一致")}")
             PanChatActions.Visibility = Visibility.Visible
             BtnRemark.Visibility = Visibility.Visible
             BtnRemoveFriend.Visibility = Visibility.Visible
@@ -1806,8 +1806,7 @@
             End Sub, "PCL Linking 群发联机邀请")
     End Sub
 
-    Private Sub BtnShareModSync_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnShareModSync.Click
-        If Not BtnShareModSync.IsEnabled Then Return
+    Private Sub SendModDiffChecklistToCurrentChat()
         If CurrentFriendId = "" Then
             Hint("请先选中一位好友或群聊！", HintType.Red)
             Return
@@ -1818,7 +1817,7 @@
         End If
         Dim TargetId = CurrentFriendId, IsGrp = CurrentIsGroup
         Dim InstanceSnap = McInstanceSelected
-        BtnShareModSync.IsEnabled = False
+        BtnInstSyncMenu.IsEnabled = False
         Hint($"正在读取实例「{InstanceSnap.Name}」的 Mod 清单并发送……", HintType.Blue)
         RunInNewThread(
             Sub()
@@ -1840,7 +1839,7 @@
                 Finally
                     RunInUi(
                         Sub()
-                            BtnShareModSync.IsEnabled = True
+                            BtnInstSyncMenu.IsEnabled = True
                             If NoMods Then
                                 Hint("当前实例没有已启用的 Mod！", HintType.Red)
                             ElseIf Err IsNot Nothing Then
@@ -1854,19 +1853,23 @@
     End Sub
 
     Private Sub BtnInstSyncMenu_Click() Handles BtnInstSyncMenu.Click
+        If Not BtnInstSyncMenu.IsEnabled Then Return
         Dim Actions As New List(Of IMyRadio) From {
-            New MyRadioBox With {.Text = "将当前选中实例设为「发布源」并立即推送修订版"},
-            New MyRadioBox With {.Text = "管理全部同步绑定（手动同步 / 开关启动自动同步 / 删除）"},
-            New MyRadioBox With {.Text = "打包整合包环境快照发给好友（可选 mods / config / kubejs / 材质光影）"},
-            New MyRadioBox With {.Text = "发送世界存档给好友 / 群接力开房（轮值主机共享存档）"}
+            New MyRadioBox With {.Text = "发送 Mod 对比清单（一次性核对当前实例与好友差异并在线补装）"},
+            New MyRadioBox With {.Text = "将当前选中实例设为「发布源」（好友订阅后每次启动自动对齐更新）"},
+            New MyRadioBox With {.Text = "管理全部自动同步绑定（手动拉取 / 开关启动自动同步 / 删除）"},
+            New MyRadioBox With {.Text = "打包整合包环境快照发给好友（mods / config / kubejs，可带材质光影）"},
+            New MyRadioBox With {.Text = "发起轮值主机「存档接力」（把当前世界存档安全发给下位房主）"}
         }
-        Dim Picked = MyMsgBoxSelect(Actions.ToArray(), "实例同步、整合包快照与存档接力", "下一步", "取消")
+        Dim Picked = MyMsgBoxSelect(Actions.ToArray(), "联机小队同步与协同工具", "下一步", "取消")
         If Picked Is Nothing Then Return
         If Picked.Value = 0 Then
-            StartPublishInstanceSyncWizard()
+            SendModDiffChecklistToCurrentChat()
         ElseIf Picked.Value = 1 Then
-            ShowManageSyncBindingsDialog()
+            StartPublishInstanceSyncWizard()
         ElseIf Picked.Value = 2 Then
+            ShowManageSyncBindingsDialog()
+        ElseIf Picked.Value = 3 Then
             StartEnvPackSnapshotWizard()
         Else
             PromptAndSendWorldSaveRelay(McInstanceSelected, CurrentFriendId, CurrentIsGroup)
@@ -1950,7 +1953,7 @@
                 RunInUi(
                     Sub()
                         BtnInstSyncMenu.IsEnabled = True
-                        BtnInstSyncMenu.Text = LocalizationCore.TranslateText("实例同步")
+                        BtnInstSyncMenu.Text = LocalizationCore.TranslateText("联机/同步工具")
                         If Err IsNot Nothing Then
                             Hint(Err, HintType.Red)
                         Else

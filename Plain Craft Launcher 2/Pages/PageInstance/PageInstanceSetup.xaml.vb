@@ -71,6 +71,9 @@ Public Class PageInstanceSetup
             '场景预设
             RefreshSceneProfilesUi()
 
+            '通用设置模板与 LWJGL 版本检测
+            RefreshOptionsAndLwjglUi()
+
         Catch ex As Exception
             Logger.Error(ex, "重载版本独立设置时出错")
         Finally
@@ -360,7 +363,7 @@ PreFin:
         Settings.Set("CacheAuthUuid", "")
         Settings.Set("CacheAuthName", "")
         If FrmLaunchLeft IsNot Nothing Then FrmLaunchLeft.RefreshPage(True, False)
-        Hint("已为当前版本填入 LittleSkin 外置登录配置！", HintType.Green)
+        Hint("已为当前实例填入 LittleSkin 外置登录配置！", HintType.Green)
     End Sub
 
     '清空外置登录配置
@@ -379,6 +382,82 @@ PreFin:
     Private Sub TextServerAuthServer_LostFocus() Handles TextServerAuthServer.LostFocus
         Dim Normalized = TextServerAuthServer.Text.Trim().TrimEnd("/"c)
         If Normalized <> TextServerAuthServer.Text Then TextServerAuthServer.Text = Normalized
+    End Sub
+
+    Private Sub BtnServerAuthPresets_Click() Handles BtnServerAuthPresets.Click
+        If PageInstanceLeft.Instance Is Nothing Then Return
+        Dim Presets As New List(Of (Name As String, Server As String, Register As String, IsCustom As Boolean)) From {
+            ("LittleSkin 官方皮肤站", "https://littleskin.cn/api/yggdrasil", "https://littleskin.cn/auth/register", False),
+            ("红石皮肤站 (Redstone Skin)", "https://skin.redstone.cn/api/yggdrasil", "https://skin.redstone.cn/auth/register", False)
+        }
+        Try
+            Dim SavedJson = If(Settings.Get(Of String)("LoginAuthPresets"), "[]")
+            Dim Arr = Newtonsoft.Json.Linq.JArray.Parse(SavedJson)
+            For Each Obj In Arr.OfType(Of Newtonsoft.Json.Linq.JObject)()
+                Dim N = If(Obj("name")?.ToString(), "").Trim()
+                Dim S = If(Obj("server")?.ToString(), "").Trim()
+                Dim R = If(Obj("register")?.ToString(), "").Trim()
+                If N <> "" AndAlso S <> "" Then Presets.Add((N, S, R, True))
+            Next
+        Catch
+        End Try
+
+        Dim Radios As New List(Of IMyRadio)
+        For Each P In Presets
+            Radios.Add(New MyRadioBox With {.Text = $"{P.Name}  ({P.Server}){If(P.IsCustom, " [自定义]", "")}"})
+        Next
+        Dim SaveIdx = Radios.Count
+        Radios.Add(New MyRadioBox With {.Text = "＋ 将当前下方填写的地址保存为自定义预设"})
+        Dim Picked = MyMsgBoxSelect(Radios.ToArray(), "选择皮肤站 / Authlib-Injector 预设：", "应用", "取消")
+        If Picked Is Nothing Then Return
+
+        If Picked.Value = SaveIdx Then
+            Dim CurServer = TextServerAuthServer.Text.Trim().TrimEnd("/"c)
+            If String.IsNullOrWhiteSpace(CurServer) Then
+                Hint("请先在下方填写 Yggdrasil API 地址后再保存！", HintType.Red)
+                Return
+            End If
+            Dim CustomName = MyMsgBoxInput("保存皮肤站预设", "请输入皮肤站名称：", If(String.IsNullOrWhiteSpace(TextServerAuthName.Text), "自定义皮肤站", TextServerAuthName.Text.Trim()))
+            If String.IsNullOrWhiteSpace(CustomName) Then Return
+            Try
+                Dim Arr = Newtonsoft.Json.Linq.JArray.Parse(If(Settings.Get(Of String)("LoginAuthPresets"), "[]"))
+                Arr.Add(New Newtonsoft.Json.Linq.JObject From {
+                    {"name", CustomName.Trim()},
+                    {"server", CurServer},
+                    {"register", TextServerAuthRegister.Text.Trim()}
+                })
+                Settings.Set("LoginAuthPresets", Arr.ToString(Newtonsoft.Json.Formatting.None))
+                Hint($"已保存自定义皮肤站预设「{CustomName.Trim()}」！", HintType.Green)
+            Catch ex As Exception
+                Hint($"保存预设失败：{ex.Message}", HintType.Red)
+            End Try
+            Return
+        End If
+
+        Dim Chosen = Presets(Picked.Value)
+        TextServerAuthServer.Text = Chosen.Server
+        TextServerAuthName.Text = Chosen.Name
+        TextServerAuthRegister.Text = Chosen.Register
+        Settings.Set("VersionServerLogin", 3, Instance:=PageInstanceLeft.Instance)
+        Settings.Set("VersionServerAuthServer", Chosen.Server, Instance:=PageInstanceLeft.Instance)
+        Settings.Set("VersionServerAuthName", Chosen.Name, Instance:=PageInstanceLeft.Instance)
+        Settings.Set("VersionServerAuthRegister", Chosen.Register, Instance:=PageInstanceLeft.Instance)
+        Settings.Set("CacheAuthAccess", "")
+        Settings.Set("CacheAuthUuid", "")
+        Settings.Set("CacheAuthName", "")
+        If FrmLaunchLeft IsNot Nothing Then FrmLaunchLeft.RefreshPage(True, False)
+        Hint($"已应用皮肤站预设「{Chosen.Name}」！", HintType.Green)
+    End Sub
+
+    Private Sub BtnAddJavaAgent_Click() Handles BtnAddJavaAgent.Click
+        Dim SelectedJar = Dialogs.SelectFile("Java Agent 文件 (*.jar)|*.jar", "选择要注入的 Java Agent (.jar)")?.FirstOrDefault()
+        If String.IsNullOrWhiteSpace(SelectedJar) Then Return
+        Dim Existing = If(TextAdvanceJavaAgents.Text, "").Trim()
+        TextAdvanceJavaAgents.Text = If(Existing = "", SelectedJar, Existing & Environment.NewLine & SelectedJar)
+    End Sub
+
+    Private Sub TextAdvanceGroup_LostFocus() Handles TextAdvanceGroup.LostFocus
+        LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\")
     End Sub
 
 #End Region
@@ -406,10 +485,10 @@ PreFin:
                     HintArgumentJava.Theme = MyHint.Themes.Blue
                 ElseIf JavaWorker.LastResult Is Nothing Then
                     If ComboArgumentJava.SelectedIndex = 0 Then
-                        HintArgumentJava.Text = $"你的电脑上没有可供该版本使用的 Java，PCL Linking 会在启动游戏时自动下载。"
+                        HintArgumentJava.Text = $"你的电脑上没有可供该实例使用的 Java，PCL Linking 会在启动游戏时自动下载。"
                         HintArgumentJava.Theme = MyHint.Themes.Yellow
                     Else
-                        HintArgumentJava.Text = $"该版本的版本文件夹中没有发现任何 Java！{vbCrLf}请点击此处打开版本文件夹，然后将 Java 文件夹复制进去。"
+                        HintArgumentJava.Text = $"该实例的实例文件夹中没有发现任何 Java！{vbCrLf}请点击此处打开实例文件夹，然后将 Java 文件夹复制进去。"
                         HintArgumentJava.Theme = MyHint.Themes.Red
                     End If
                 Else
@@ -667,6 +746,112 @@ PreFin:
             LabSceneStatus.Text = "已删除选中的自定义场景方案。"
             LabSceneStatus.Visibility = Visibility.Visible
             Hint("已删除自定义场景方案", HintType.Blue)
+        End If
+    End Sub
+
+    Private Sub RefreshOptionsAndLwjglUi()
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Tpl = If(Settings.Get(Of String)("GlobalOptionsTemplate"), "")
+        Dim TplCount = If(String.IsNullOrWhiteSpace(Tpl), 0, Tpl.Split({vbCrLf, vbLf}, StringSplitOptions.RemoveEmptyEntries).Length)
+        LabOptionsTemplateInfo.Text = LocalizationCore.TranslateText(If(TplCount > 0,
+            $"当前已保存通用玩家设置模板（共 {TplCount} 项键位/FOV/音量/语言设置），可一键同步到此实例。",
+            "尚未保存全局通用模板；先在一台配置好键位和画质的实例上点击「将当前实例设为通用模板」。"))
+
+        Dim JsonPath = IO.Path.Combine(Instance.PathVersion, $"{Instance.Name}.json")
+        If IO.File.Exists(JsonPath) Then
+            Try
+                Dim CurLwjgl = LwjglPatchCore.DetectLwjglVersion(IO.File.ReadAllText(JsonPath, Encoding.UTF8))
+                Dim BakNote = If(LwjglPatchCore.HasLwjglBackup(JsonPath), "（存在 .lwjgl_bak.json 可还原）", "")
+                LabCurrentLwjglInfo.Text = LocalizationCore.TranslateText(If(String.IsNullOrEmpty(CurLwjgl),
+                    "当前实例 JSON 未包含独立的 org.lwjgl 库条目（可能继承自父版本或无需修改）。",
+                    $"当前实例检测到 LWJGL {CurLwjgl}{BakNote}；可在右侧下拉框选择兼容的 3.x 目标版本进行替换。"))
+                BtnRestoreLwjgl.IsEnabled = LwjglPatchCore.HasLwjglBackup(JsonPath)
+            Catch ex As Exception
+                LabCurrentLwjglInfo.Text = LocalizationCore.TranslateText($"读取实例 JSON 失败：{ex.Message}")
+                BtnRestoreLwjgl.IsEnabled = False
+            End Try
+        Else
+            LabCurrentLwjglInfo.Text = LocalizationCore.TranslateText("未找到实例主 JSON 文件。")
+            BtnRestoreLwjgl.IsEnabled = False
+        End If
+    End Sub
+
+    Private Sub BtnViewGlobalOptionsTemplate_Click() Handles BtnViewGlobalOptionsTemplate.Click
+        Dim Tpl = If(Settings.Get(Of String)("GlobalOptionsTemplate"), "").Trim()
+        If String.IsNullOrEmpty(Tpl) Then
+            Hint("全局通用 options.txt 模板当前为空，请先点击「将当前实例设为通用模板」。", HintType.Blue)
+            Return
+        End If
+        Dim Lines = Tpl.Split({vbCrLf, vbLf}, StringSplitOptions.RemoveEmptyEntries)
+        Dim Preview = String.Join(vbCrLf, Lines.Take(22)) & If(Lines.Length > 22, vbCrLf & $"……等共 {Lines.Length} 项", "")
+        MyMsgBox(Preview, $"通用 options.txt 模板 ({Lines.Length} 项)", "关闭")
+    End Sub
+
+    Private Sub BtnGotoAutoApplyOptions_Click() Handles BtnGotoAutoApplyOptions.Click
+        FrmMain.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupLaunch)
+    End Sub
+
+    Private Sub BtnSaveGlobalOptionsTemplate_Click() Handles BtnSaveGlobalOptionsTemplate.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Res = OptionsTemplateCore.ReadInstanceTemplate(Instance.PathIndie)
+        If Res.KeyCount = 0 Then
+            Hint("当前实例目录下还没有 options.txt，或没有可提取的设置项（请先启动一次游戏保存设置）。", HintType.Red)
+            Return
+        End If
+        Settings.Set("GlobalOptionsTemplate", Res.TemplateText)
+        RefreshOptionsAndLwjglUi()
+        Hint($"已提取 {Res.KeyCount} 项玩家常用设置并保存为全局通用模板！", HintType.Green)
+    End Sub
+
+    Private Sub BtnApplyGlobalOptionsTemplate_Click() Handles BtnApplyGlobalOptionsTemplate.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Tpl = If(Settings.Get(Of String)("GlobalOptionsTemplate"), "")
+        If String.IsNullOrWhiteSpace(Tpl) Then
+            Hint("请先从任意实例点击「将当前实例设为通用模板」。", HintType.Blue)
+            Return
+        End If
+        Try
+            Dim Updated = OptionsTemplateCore.ApplyTemplateToInstanceDir(Instance.PathIndie, Tpl)
+            Hint($"已成功将通用设置模板套用到当前实例（共写入/更新 {Updated} 项）！", HintType.Green)
+        Catch ex As Exception
+            Hint($"套用通用模板失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnPatchLwjgl_Click() Handles BtnPatchLwjgl.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim JsonPath = IO.Path.Combine(Instance.PathVersion, $"{Instance.Name}.json")
+        Dim SelItem = TryCast(ComboTargetLwjgl.SelectedItem, MyComboBoxItem)
+        Dim TargetVer = If(SelItem?.Content?.ToString(), "3.3.3").Trim()
+        If MyMsgBox($"确定将实例「{Instance.Name}」的 LWJGL 库切换为 {TargetVer} 吗？{vbCrLf}首次切换时将自动备份原 JSON 为 .lwjgl_bak.json。", "替换 LWJGL 版本", "确认替换", "取消") <> 1 Then Return
+        Try
+            Dim Res = LwjglPatchCore.ApplyLwjglPatchToInstance(JsonPath, TargetVer)
+            If Not String.IsNullOrEmpty(Res.Warning) Then
+                Hint(Res.Warning, HintType.Red)
+            Else
+                Instance.Load()
+                RefreshOptionsAndLwjglUi()
+                Hint($"已将 {Res.ReplacedCount} 条 LWJGL 库记录切换至 {TargetVer}（启动游戏时将自动补全对应依赖）！", HintType.Green)
+            End If
+        Catch ex As Exception
+            Hint($"替换 LWJGL 失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnRestoreLwjgl_Click() Handles BtnRestoreLwjgl.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim JsonPath = IO.Path.Combine(Instance.PathVersion, $"{Instance.Name}.json")
+        If LwjglPatchCore.RestoreLwjglBackup(JsonPath) Then
+            Instance.Load()
+            RefreshOptionsAndLwjglUi()
+            Hint("已从 .lwjgl_bak.json 还原实例原始 LWJGL 配置！", HintType.Green)
+        Else
+            Hint("未找到 .lwjgl_bak.json 备份文件。", HintType.Blue)
         End If
     End Sub
 

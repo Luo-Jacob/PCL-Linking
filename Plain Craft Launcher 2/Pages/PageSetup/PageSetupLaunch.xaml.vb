@@ -403,7 +403,7 @@ Public Class PageSetupLaunch
     '版本隔离提示
     Private Sub ComboArgumentIndie_SelectionChanged(sender As Object, e As SelectionChangedEventArgs) Handles ComboArgumentIndieV2.SelectionChanged
         If AniControlEnabled <> 0 Then Return
-        MyMsgBox("本设置仅会对之后新安装的版本生效。" & vbCrLf & "如果要修改已安装的版本的隔离方式，请在它的版本独立设置中调整。")
+        MyMsgBox("本设置仅会对之后新安装的实例生效。" & vbCrLf & "如果要修改已安装实例的隔离方式，请在它的实例独立设置中调整。")
     End Sub
 
 #End Region
@@ -473,6 +473,38 @@ Public Class PageSetupLaunch
         McInstanceSelected.Load()
         PageInstanceLeft.Instance = McInstanceSelected
         FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceSetup)
+    End Sub
+
+    Private Sub BtnOpenLiveLog_Click() Handles BtnOpenLiveLog.Click
+        WinGameLog.ShowOrActivate()
+    End Sub
+
+    Private Sub BtnClearOptionsTemplate_Click() Handles BtnClearOptionsTemplate.Click
+        Settings.Set("GlobalOptionsTemplate", "")
+        Hint("已清空全局通用 options.txt 模板。", HintType.Blue)
+    End Sub
+
+    Private Sub BtnTestProxy_Click() Handles BtnTestProxy.Click
+        BtnTestProxy.IsEnabled = False
+        ModNet.ReloadProxySettings()
+        Hint("正在通过当前代理配置测试网络连通性...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Res = NetRequestByClient("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json", Timeout:=8000, RequireJson:=True)
+                RunInUi(
+                Sub()
+                    BtnTestProxy.IsEnabled = True
+                    Hint($"代理配置已应用，连通性测试成功（响应 {Res.Length} 字节）！", HintType.Green)
+                End Sub)
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    BtnTestProxy.IsEnabled = True
+                    Hint($"连通性测试失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "Test Network Proxy")
     End Sub
 
 End Class

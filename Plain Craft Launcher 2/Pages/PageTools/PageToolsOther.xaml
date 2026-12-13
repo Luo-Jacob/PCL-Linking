@@ -7,11 +7,33 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
+            <local:MyCard Margin="0,0,0,15">
+                <StackPanel Margin="20,14,20,14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MySearchBox Grid.Column="0" x:Name="SearchToolsBox" HintText="搜索工具关键词（如：坐标、潜影盒、UUID、投影、唱片、皮肤、MOTD…）" Margin="0" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnExpandAllOther" Text="全部展开" Height="30" Padding="12,0" VerticalAlignment="Center" />
+                        <local:MyButton Grid.Column="4" x:Name="BtnCollapseAllOther" Text="全部收起" Height="30" Padding="12,0" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock x:Name="LabToolsFilterStatus" Text="提示：默认折叠全部工具卡片，你也可以展开常用卡片，下次打开会自动记住你的展开习惯。"
+                               FontSize="12" Foreground="{DynamicResource ColorBrushGray2}" TextWrapping="Wrap" Margin="2,8,0,0" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyHint x:Name="LabToolsSearchEmpty" Visibility="Collapsed" Theme="Yellow" Margin="0,0,0,15"
+                          Text="没有找到匹配的工具卡片，请尝试更短或换一个关键词（清空搜索框即可显示全部 8 项工具）。" />
+
             <local:MyCard x:Name="CardOtherSkin3D" Title="皮肤 3D 预览" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
                 <StackPanel x:Name="PanHostSkin3D" Margin="8,36,8,10" />
             </local:MyCard>
 
-            <local:MyCard x:Name="CardOtherResourceMerge" Title="资源包合并" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+            <local:MyCard x:Name="CardOtherResourceMerge" Title="材质包合并" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
                 <StackPanel x:Name="PanHostResourceMerge" Margin="8,36,8,10" />
             </local:MyCard>
 
@@ -35,7 +57,7 @@
                 <StackPanel x:Name="PanHostMapArt" />
             </local:MyCard>
 
-            <local:MyCard x:Name="CardOtherAudioPack" Title="自定义音频转唱片资源包" CanSwap="True" IsSwapped="True" Margin="0,0,0,0">
+            <local:MyCard x:Name="CardOtherAudioPack" Title="自定义音频转唱片材质包" CanSwap="True" IsSwapped="True" Margin="0,0,0,0">
                 <StackPanel x:Name="PanHostAudioPack" />
             </local:MyCard>
 

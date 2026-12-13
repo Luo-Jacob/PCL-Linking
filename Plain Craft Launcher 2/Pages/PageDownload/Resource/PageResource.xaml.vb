@@ -56,6 +56,9 @@ Public Class PageResource
             If _Type = Value Then Return
             _Type = Value
             BtnSearchInstallModPack.Visibility = If(Value = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
+            If BtnSearchThirdPartyPacks IsNot Nothing Then
+                BtnSearchThirdPartyPacks.Visibility = If(Value = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
+            End If
             ConfigureSourceOptions()
         End Set
     End Property
@@ -72,16 +75,32 @@ Public Class PageResource
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Hangar (PaperMC)", .Tag = "4"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "SpigotMC", .Tag = "8"})
-            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth、CurseForge、Hangar (PaperMC) 与 SpigotMC。" & vbCrLf &
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 GitHub）"), .Tag = "47"})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth、CurseForge、Hangar (PaperMC)、SpigotMC 与 GitHub Releases。" & vbCrLf &
                 "可在「设置 → 全局设置 → 下载选项」设置默认列出的社区来源与下载线路。")
         ElseIf PageType = ResourceTypes.Map Then
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1", .IsSelected = True})
-            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("地图资源当前由 CurseForge 提供。")
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Planet Minecraft (PMC)", .Tag = "16"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 PMC / GitHub）"), .Tag = "49"})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持搜索 CurseForge、Planet Minecraft (PMC) 与 GitHub 公开地图仓库。")
+        ElseIf PageType = ResourceTypes.ResourcePack OrElse PageType = ResourceTypes.DataPack OrElse PageType = ResourceTypes.Mod Then
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部"), .Tag = "3", .IsSelected = True})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Modrinth", .Tag = "2"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Planet Minecraft (PMC)", .Tag = "16"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 PMC / GitHub）"), .Tag = "51"})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth、CurseForge，以及扩展来源 Planet Minecraft (PMC) 与 GitHub Releases。" & vbCrLf &
+                "可在「设置 → 全局设置 → 下载选项」设置默认列出的社区来源与下载线路。")
         Else
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部"), .Tag = "3", .IsSelected = True})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Modrinth", .Tag = "2"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
-            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth 与 CurseForge。" & vbCrLf &
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 GitHub）"), .Tag = "35"})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth、CurseForge 与 GitHub Releases。" & vbCrLf &
                 "可在「设置 → 全局设置 → 下载选项」设置默认列出的社区来源与下载线路。")
         End If
     End Sub
@@ -228,6 +247,25 @@ Public Class PageResource
         DownloadCartCore.Clear()
         Hint("已清空批量待装清单", HintType.Blue)
     End Sub
+
+    Private Sub BtnSearchThirdPartyPacks_Click(sender As Object, e As EventArgs) Handles BtnSearchThirdPartyPacks.Click
+        FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadManage)
+        RunInUi(Sub() FrmDownloadManage?.FocusThirdPartyPacksCard())
+    End Sub
+
+    Private Sub BtnOpenPmcWeb_Click(sender As Object, e As EventArgs) Handles BtnOpenPmcWeb.Click
+        Dim Kw = If(TextSearchName.Text, "").Trim()
+        Dim PathSeg As String = "texture-packs"
+        Select Case PageType
+            Case ResourceTypes.Map : PathSeg = "maps"
+            Case ResourceTypes.DataPack : PathSeg = "data-packs"
+            Case ResourceTypes.Mod : PathSeg = "mods"
+        End Select
+        Dim Url = If(String.IsNullOrEmpty(Kw),
+                     $"https://www.planetminecraft.com/{PathSeg}/",
+                     $"https://www.planetminecraft.com/{PathSeg}/?keywords={Uri.EscapeDataString(Kw)}")
+        OpenWebsite(Url)
+    End Sub
     Private Function LoaderInput() As ResourceSearcher.SearchRequest
         Dim Request As New ResourceSearcher.SearchRequest(PageType, Storage, (Page + 1) * PAGE_SIZE)
         Dim GameVersion As String = If(TextSearchVersion.SelectedIndex = 0 OrElse TextSearchVersion.Text = "全部 (也可自行输入)" OrElse TextSearchVersion.Text = LocalizationCore.TranslateText("全部 (也可自行输入)"), Nothing,
@@ -330,9 +368,13 @@ Public Class PageResource
             '错误信息
             If Storage.ErrorMessage Is Nothing Then
                 HintError.Visibility = Visibility.Collapsed
+                If BtnOpenPmcWeb IsNot Nothing Then BtnOpenPmcWeb.Visibility = Visibility.Collapsed
             Else
                 HintError.Visibility = Visibility.Visible
                 HintError.Text = Storage.ErrorMessage
+                If BtnOpenPmcWeb IsNot Nothing Then
+                    BtnOpenPmcWeb.Visibility = If(Storage.ErrorMessage.IndexOf("Planet Minecraft", StringComparison.OrdinalIgnoreCase) >= 0, Visibility.Visible, Visibility.Collapsed)
+                End If
             End If
             '强制返回顶部
             ScrollToTop()

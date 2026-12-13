@@ -90,7 +90,8 @@ Public Class PageDownloadModify
         '等待子列表加载器完成获取
         Dim LoaderList As New Dictionary(Of String, LoaderBase) From {
             {"Minecraft", DlClientListLoader}, {"OptiFine", DlOptiFineListLoader}, {"LiteLoader", DlLiteLoaderListLoader},
-            {"NeoForge", DlNeoForgeListLoader}, {"Fabric", DlFabricListLoader}, {"Fabric API", DlFabricApiLoader}, {"OptiFabric", DlOptiFabricLoader}}
+            {"NeoForge", DlNeoForgeListLoader}, {"Fabric", DlFabricListLoader}, {"Quilt", DlQuiltListLoader},
+            {"Cleanroom", DlCleanroomListLoader}, {"Fabric API", DlFabricApiLoader}, {"OptiFabric", DlOptiFabricLoader}}
         Dim ForgeLoader As LoaderTask(Of String, List(Of DlForgeVersionEntry)) = Nothing
         If McVersion.IsStandardFormat(MinecraftVersion) Then
             ForgeLoader = New LoaderTask(Of String, List(Of DlForgeVersionEntry))("DlForgeVersion " & MinecraftVersion, AddressOf DlForgeVersionMain)
@@ -159,6 +160,23 @@ Public Class PageDownloadModify
                 Throw New Exception($"Fabric 列表中没有已安装的 {Components.ModLoaderVersions(ModLoaders.Fabric)}")
             End If
             SelectedFabric = FabricEntry("version").ToString
+        End If
+        'Quilt
+        If Components.ModLoaderVersions.ContainsKey(ModLoaders.Quilt) Then
+            Dim QuiltEntry = DlQuiltListLoader.Output.Value("loader").OfType(Of JObject).FirstOrDefault(
+                Function(v) v("version").ToString = Components.ModLoaderVersions(ModLoaders.Quilt),
+                Function(v) v("version").ToString.Replace("+build", "") = Components.ModLoaderVersions(ModLoaders.Quilt))
+            If QuiltEntry Is Nothing OrElse Not DlQuiltListLoader.Output.Value("game").OfType(Of JObject).
+                    Any(Function(v) v("version").ToString = MinecraftVersion.Replace("∞", "infinite").Replace("Combat Test 7c", "1.16_combat-3")) Then
+                Throw New Exception($"Quilt 列表中没有已安装的 {Components.ModLoaderVersions(ModLoaders.Quilt)}")
+            End If
+            SelectedQuilt = QuiltEntry("version").ToString
+        End If
+        'Cleanroom
+        If Components.ModLoaderVersions.ContainsKey(ModLoaders.Cleanroom) Then
+            SelectedCleanroom = DlCleanroomListLoader.Output.FirstOrDefault(
+                Function(v) v.VersionName = Components.ModLoaderVersions(ModLoaders.Cleanroom))
+            If SelectedCleanroom Is Nothing Then Throw New Exception($"Cleanroom 列表中没有已安装的 {Components.ModLoaderVersions(ModLoaders.Cleanroom)}")
         End If
         'LiteLoader
         If Components.ModLoaderVersions.ContainsKey(ModLoaders.LiteLoader) Then
@@ -340,6 +358,8 @@ Public Class PageDownloadModify
         BtnForgeRestore.Tag = SelectedForge
         BtnNeoForgeRestore.Tag = SelectedNeoForge
         BtnFabricRestore.Tag = SelectedFabric
+        BtnQuiltRestore.Tag = SelectedQuilt
+        BtnCleanroomRestore.Tag = SelectedCleanroom
         BtnFabricApiRestore.Tag = SelectedFabricApi
         BtnOptiFabricRestore.Tag = SelectedOptiFabric
         BtnLiteLoaderRestore.Tag = SelectedLiteLoader
@@ -350,6 +370,8 @@ Public Class PageDownloadModify
         LabForgeOld.Text = If(SelectedForge Is Nothing, NoneLabel, LabForge.Text)
         LabNeoForgeOld.Text = If(SelectedNeoForge Is Nothing, NoneLabel, LabNeoForge.Text)
         LabFabricOld.Text = If(SelectedFabric Is Nothing, NoneLabel, LabFabric.Text)
+        LabQuiltOld.Text = If(SelectedQuilt Is Nothing, NoneLabel, LabQuilt.Text)
+        LabCleanroomOld.Text = If(SelectedCleanroom Is Nothing, NoneLabel, LabCleanroom.Text)
         LabLiteLoaderOld.Text = If(SelectedLiteLoader Is Nothing, NoneLabel, LabLiteLoader.Text)
         LabFabricApiOld.Text = If(SelectedFabricApi Is Nothing, NoneLabel, LabFabricApi.Text)
         LabOptiFabricOld.Text = If(SelectedOptiFabric Is Nothing, NoneLabel, LabOptiFabric.Text)
@@ -371,6 +393,8 @@ Public Class PageDownloadModify
                 (Loader:=LoadForge, Version:=SelectedForge?.VersionName),
                 (Loader:=LoadNeoForge, Version:=SelectedNeoForge?.VersionName),
                 (Loader:=LoadFabric, Version:=SelectedFabric),
+                (Loader:=LoadQuilt, Version:=SelectedQuilt),
+                (Loader:=LoadCleanroom, Version:=SelectedCleanroom?.VersionName),
                 (Loader:=LoadLiteLoader, Version:=SelectedLiteLoader?.JsonToken?("version").ToString())}
                 '保留尚未加载完成的组件选择
                 If Component.Version IsNot Nothing Then PendingComponents(Component.Loader) = Component.Version
@@ -418,6 +442,16 @@ Public Class PageDownloadModify
                         If SelectedFabric Is Nothing AndAlso LoadFabricGetError() Is Nothing Then
                             Dim Versions = DlFabricListLoader.Output.Value("loader").OfType(Of JObject)
                             SelectedFabric = If(Versions.FirstOrDefault(Function(v) v("version").ToString = Version), Versions.FirstOrDefault())?("version").ToString()
+                        End If
+                    ElseIf LoadingComponent Is LoadQuilt Then
+                        If SelectedQuilt Is Nothing AndAlso LoadQuiltGetError() Is Nothing Then
+                            Dim Versions = DlQuiltListLoader.Output.Value("loader").OfType(Of JObject)
+                            SelectedQuilt = If(Versions.FirstOrDefault(Function(v) v("version").ToString = Version), Versions.FirstOrDefault())?("version").ToString()
+                        End If
+                    ElseIf LoadingComponent Is LoadCleanroom Then
+                        If SelectedCleanroom Is Nothing AndAlso LoadCleanroomGetError() Is Nothing Then
+                            Dim Versions = DlCleanroomListLoader.Output
+                            SelectedCleanroom = If(Versions.FirstOrDefault(Function(v) v.VersionName = Version), Versions.FirstOrDefault())
                         End If
                     ElseIf LoadingComponent Is LoadOptiFine Then
                         If SelectedOptiFine Is Nothing AndAlso LoadOptiFineGetError() Is Nothing Then
@@ -498,6 +532,8 @@ Public Class PageDownloadModify
             (Kind:=ModLoaders.Forge, Card:=CardForge, ComparePanel:=PanForgeCompare, CurrentPanel:=PanForgeInfo, Label:=LabForge, RestoreButton:=BtnForgeRestore, ClearButton:=BtnForgeClear),
             (Kind:=ModLoaders.NeoForge, Card:=CardNeoForge, ComparePanel:=PanNeoForgeCompare, CurrentPanel:=PanNeoForgeInfo, Label:=LabNeoForge, RestoreButton:=BtnNeoForgeRestore, ClearButton:=BtnNeoForgeClear),
             (Kind:=ModLoaders.Fabric, Card:=CardFabric, ComparePanel:=PanFabricCompare, CurrentPanel:=PanFabricInfo, Label:=LabFabric, RestoreButton:=BtnFabricRestore, ClearButton:=BtnFabricClear),
+            (Kind:=ModLoaders.Quilt, Card:=CardQuilt, ComparePanel:=PanQuiltCompare, CurrentPanel:=PanQuiltInfo, Label:=LabQuilt, RestoreButton:=BtnQuiltRestore, ClearButton:=BtnQuiltClear),
+            (Kind:=ModLoaders.Cleanroom, Card:=CardCleanroom, ComparePanel:=PanCleanroomCompare, CurrentPanel:=PanCleanroomInfo, Label:=LabCleanroom, RestoreButton:=BtnCleanroomRestore, ClearButton:=BtnCleanroomClear),
             (Kind:=ModLoaders.LiteLoader, Card:=CardLiteLoader, ComparePanel:=PanLiteLoaderCompare, CurrentPanel:=PanLiteLoaderInfo, Label:=LabLiteLoader, RestoreButton:=BtnLiteLoaderRestore, ClearButton:=BtnLiteLoaderClear)}
             Dim OldVersion As String = Nothing, NewVersion As String = Nothing
             InitialTarget.ModLoaderVersions.TryGetValue(Loader.Kind, OldVersion)
@@ -512,6 +548,16 @@ Public Class PageDownloadModify
                 CanRestore = CardFabric.Visibility = Visibility.Visible AndAlso CardFabric.MainSwap.Visibility = Visibility.Visible AndAlso
                     DlFabricListLoader.Output.Value("loader").OfType(Of JObject).Any(Function(v) v("version").ToString = OldVersion) AndAlso
                     DlFabricListLoader.Output.Value("game").OfType(Of JObject).Any(Function(v) v("version").ToString = TargetVersion)
+            End If
+            If Loader.Kind = ModLoaders.Quilt AndAlso OldVersion IsNot Nothing Then
+                Dim TargetVersion = VanillaName.Replace("∞", "infinite").Replace("Combat Test 7c", "1.16_combat-3")
+                CanRestore = CardQuilt.Visibility = Visibility.Visible AndAlso CardQuilt.MainSwap.Visibility = Visibility.Visible AndAlso
+                    DlQuiltListLoader.Output.Value("loader").OfType(Of JObject).Any(Function(v) v("version").ToString = OldVersion) AndAlso
+                    DlQuiltListLoader.Output.Value("game").OfType(Of JObject).Any(Function(v) v("version").ToString = TargetVersion)
+            End If
+            If Loader.Kind = ModLoaders.Cleanroom AndAlso OldVersion IsNot Nothing Then
+                CanRestore = CardCleanroom.Visibility = Visibility.Visible AndAlso CardCleanroom.MainSwap.Visibility = Visibility.Visible AndAlso
+                    DlCleanroomListLoader.Output.Any(Function(v) v.VersionName = OldVersion)
             End If
             ShowComparison(Loader.ComparePanel, Loader.CurrentPanel, OldVersion, NewVersion, Loader.Label.Text,
                            Loader.RestoreButton, CanRestore, Loader.ClearButton)
@@ -532,6 +578,10 @@ Public Class PageDownloadModify
                 UnavailableReason = If(CardNeoForge.Visibility = Visibility.Collapsed, "无", LoadNeoForgeGetError())
             ElseIf RestoreButton Is BtnFabricRestore Then
                 UnavailableReason = If(CardFabric.Visibility = Visibility.Collapsed, "无", LoadFabricGetError())
+            ElseIf RestoreButton Is BtnQuiltRestore Then
+                UnavailableReason = If(CardQuilt.Visibility = Visibility.Collapsed, "无", LoadQuiltGetError())
+            ElseIf RestoreButton Is BtnCleanroomRestore Then
+                UnavailableReason = If(CardCleanroom.Visibility = Visibility.Collapsed, "无", LoadCleanroomGetError())
             ElseIf RestoreButton Is BtnLiteLoaderRestore Then
                 UnavailableReason = If(CardLiteLoader.Visibility = Visibility.Collapsed, "无", LoadLiteLoaderGetError())
             ElseIf RestoreButton Is BtnFabricApiRestore Then
@@ -579,7 +629,7 @@ Public Class PageDownloadModify
     End Sub
 
     Private Sub RestoreComponent(sender As Object, e As EventArgs) Handles BtnMinecraftRestore.Click, BtnOptiFineRestore.Click, BtnForgeRestore.Click,
-                BtnNeoForgeRestore.Click, BtnFabricRestore.Click, BtnFabricApiRestore.Click, BtnOptiFabricRestore.Click, BtnLiteLoaderRestore.Click
+                BtnNeoForgeRestore.Click, BtnFabricRestore.Click, BtnQuiltRestore.Click, BtnCleanroomRestore.Click, BtnFabricApiRestore.Click, BtnOptiFabricRestore.Click, BtnLiteLoaderRestore.Click
         Dim Button = DirectCast(sender, MyIconButton)
         '恢复初始选择
         If Button Is BtnMinecraftRestore Then
@@ -593,6 +643,8 @@ Public Class PageDownloadModify
                 SelectedForge = TryCast(BtnForgeRestore.Tag, DlForgeVersionEntry)
                 SelectedNeoForge = TryCast(BtnNeoForgeRestore.Tag, DlNeoForgeListEntry)
                 SelectedFabric = TryCast(BtnFabricRestore.Tag, String)
+                SelectedQuilt = TryCast(BtnQuiltRestore.Tag, String)
+                SelectedCleanroom = TryCast(BtnCleanroomRestore.Tag, CleanroomProfileCore.CleanroomReleaseEntry)
                 SelectedLiteLoader = TryCast(BtnLiteLoaderRestore.Tag, DlLiteLoaderListEntry)
                 SelectedFabricApi = TryCast(BtnFabricApiRestore.Tag, ResourceVersion)
                 SelectedOptiFabric = TryCast(BtnOptiFabricRestore.Tag, ResourceVersion)
@@ -619,6 +671,10 @@ Public Class PageDownloadModify
                 SelectedFabricApi = Nothing
                 SelectedOptiFabric = Nothing
             End If
+        ElseIf Button Is BtnQuiltRestore Then
+            SelectedQuilt = TryCast(Button.Tag, String)
+        ElseIf Button Is BtnCleanroomRestore Then
+            SelectedCleanroom = TryCast(Button.Tag, CleanroomProfileCore.CleanroomReleaseEntry)
         ElseIf Button Is BtnFabricApiRestore Then
             SelectedFabricApi = TryCast(Button.Tag, ResourceVersion)
             AutoSelectedFabricApi = True
@@ -677,7 +733,7 @@ Public Class PageDownloadModify
         Request.InstanceFolder = TargetInstance.PathVersion
         '警告
         Dim Warnings As New List(Of String)
-        If (SelectedForge IsNot Nothing OrElse SelectedNeoForge IsNot Nothing OrElse SelectedFabric IsNot Nothing) AndAlso
+        If (SelectedForge IsNot Nothing OrElse SelectedNeoForge IsNot Nothing OrElse SelectedFabric IsNot Nothing OrElse SelectedQuilt IsNot Nothing OrElse SelectedCleanroom IsNot Nothing) AndAlso
            Not PathUtils.IsSame(TargetInstance.PathIndie, TargetInstance.PathVersion) Then
             Warnings.Add("该版本尚未开启版本隔离，可能与别的 MC 版本共用同一个 Mod 和存档文件夹。" & vbCrLf &
                          "修改版本后，已有的 Mod、存档等需要手动迁移到新的游戏目录。")
@@ -700,7 +756,7 @@ Public Class PageDownloadModify
             End If
         Next
         If (IsModLoaderChanged OrElse IsMinecraftVersionChanged) AndAlso InitialTarget.ModLoaderVersions.Any Then
-            Warnings.Add("现有的 Mod、资源包等在修改后可能会不兼容！")
+            Warnings.Add("现有的 Mod、材质包等在修改后可能会不兼容！")
         End If
         If Warnings.Any() Then
             If MyMsgBox("请注意：" & vbCrLf & "• " & Warnings.Join(vbCrLf & "• "), "修改确认", "开始修改", "取消", IsWarn:=True) <> 1 Then Return

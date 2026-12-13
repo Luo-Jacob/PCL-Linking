@@ -147,39 +147,31 @@ Public Module ModLink
             If Result.Count >= LinkMaxPeers Then Exit For
             If Not Result.Contains(Peer) Then Result.Add(Peer)
         Next
+        '4. 开房/建连前自动并发测速并按低延迟择优排序
+        If Result.Count > 1 Then
+            Try
+                Dim TcpCandidates = Result.Where(Function(p) Not p.StartsWith("udp://", StringComparison.OrdinalIgnoreCase)).ToList()
+                If TcpCandidates.Count > 1 Then
+                    Dim Probed = EasyTierNetworkCore.ProbeTcpPeersConcurrent(TcpCandidates, 1200)
+                    Dim Reordered As New List(Of String)
+                    For Each Item In Probed.Where(Function(r) r.Reachable)
+                        If Not Reordered.Contains(Item.Peer) Then Reordered.Add(Item.Peer)
+                    Next
+                    For Each Peer In Result
+                        If Not Reordered.Contains(Peer) Then Reordered.Add(Peer)
+                    Next
+                    Dim Fastest = Probed.FirstOrDefault(Function(r) r.Reachable)
+                    If Fastest.Reachable Then
+                        Logger.Info($"节点自动测速完成，最优节点 {Fastest.Peer}（{Fastest.LatencyMs} ms）")
+                    End If
+                    Result = Reordered
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "联机节点自动测速择优失败，使用默认节点顺序")
+            End Try
+        End If
         Logger.Info($"本次联机使用 {Result.Count} 个节点：{Result.Join("，")}")
         Return Result
-    End Function
-
-    ''' <summary>
-    ''' 对候选联机节点执行并发 TCP 握手测速，按连通性优先、延迟从低到高排序返回。
-    ''' </summary>
-    Public Function TestPeersLatency(Optional IncludeCommunity As Boolean = True, Optional TimeoutMs As Integer = 1500) As List(Of (Peer As String, LatencyMs As Integer, Reachable As Boolean))
-        Dim Candidates As New List(Of String)
-        Dim Seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-        Dim AddTcpCandidate =
-        Sub(Norm As String)
-            If String.IsNullOrEmpty(Norm) Then Return
-            If Norm.StartsWith("udp://", StringComparison.OrdinalIgnoreCase) Then Return
-            If Seen.Add(Norm) Then Candidates.Add(Norm)
-        End Sub
-        Dim CustomPeers As String = Settings.Get(Of String)("LinkCustomPeer")
-        If Not String.IsNullOrWhiteSpace(CustomPeers) Then
-            For Each Raw In CustomPeers.Replace(vbCr, ",").Replace(vbLf, ",").Split("，,;；".ToCharArray)
-                AddTcpCandidate(NormalizePeer(Raw))
-            Next
-        End If
-        For Each Raw In LinkPeers
-            AddTcpCandidate(NormalizePeer(Raw))
-        Next
-        If IncludeCommunity Then
-            For Each Raw In GetCommunityPeers()
-                If Candidates.Count >= 12 Then Exit For
-                AddTcpCandidate(Raw)
-            Next
-        End If
-
-        Return EasyTierNetworkCore.ProbeTcpPeersConcurrent(Candidates, TimeoutMs)
     End Function
 
 #End Region

@@ -286,7 +286,7 @@ Public Class CustomEvent
                                 Return
                             End If
                             If McInstanceLock.IsLocked(McInstanceSelected) Then
-                                Hint("该版本正在被修改，暂时无法进入版本设置！", HintType.Red)
+                                Hint("该实例正在被修改，暂时无法进入实例设置！", HintType.Red)
                                 Return
                             End If
                             PageInstanceLeft.Instance = McInstanceSelected

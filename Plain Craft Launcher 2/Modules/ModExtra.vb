@@ -17,9 +17,6 @@ Public Module ModExtra
     Public Sub MemoryOptimize(ShowHint As Boolean)
     End Sub
 
-    Public Sub MemoryOptimizeInternal(ShowHint As Boolean)
-    End Sub
-
     Public Function ComputeDailyLuck() As (Score As Integer, Label As String, Advice As String)
         Dim Seed = $"{Date.Today:yyyy-MM-dd}|{Environment.UserName}|{Environment.MachineName}|PCL-Linking-JRRP"
         Dim Score As Integer
@@ -164,9 +161,9 @@ Public Module ModExtra
         "你知道吗：本分支为 Plain Craft Launcher (PCL Linking 联机修改版)，由 PCL 2.14.0.0 开源版二次开发而来",
         "你知道吗：上游原版 PCL 作者为龙腾猫跃 (LTCat)，日常使用官方正版功能也推荐使用原版 PCL",
         "你知道吗：本修改版开源仓库为 https://github.com/Luo-Jacob/PCL-Linking",
-        "你可以：在「版本设置 → Mod 管理」点「从文件安装」或「下载新 Mod」添加 Mod，也可以直接把 .jar 放进 mods 文件夹",
-        "你可以：在「版本设置 → 版本概览」点「补全文件」修复损坏或缺失文件的版本，游戏没了音效也可以试试它",
-        "你可以：在「版本设置 → 版本概览」修改版本名与版本描述，给整合包写点备注",
+        "你可以：在「实例设置 → Mod 管理」点「从文件安装」或「下载新 Mod」添加 Mod，也可以直接把 .jar 放进 mods 文件夹",
+        "你可以：在「实例设置 → 概览」点「补全文件」修复损坏或缺失文件的实例，游戏没了音效也可以试试它",
+        "你可以：在「实例设置 → 概览」修改实例名与实例描述，给整合包写点备注",
         "你可以：在「下载」页安装原版、Forge、Fabric 或整合包，启动器会自动补齐依赖文件",
         "你可以：在「联机」页创建房间，把邀请码和验证码一起发给朋友，对方就能加入你的局域网游戏",
         "你可以：在「设置 → 个性化」切换浅色 / 深色 / 跟随系统与自定义背景图片",

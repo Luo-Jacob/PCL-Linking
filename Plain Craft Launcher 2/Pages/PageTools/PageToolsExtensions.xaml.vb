@@ -68,6 +68,48 @@ Public Class PageToolsExtensions
         Hint("已在 PCL Linking\Extensions\ 生成示例扩展（包含下载源、自定义页面、快捷工作流与 UI 主题面板）！", HintType.Green)
     End Sub
 
+    Private Sub BtnCreateBlankExt_Click() Handles BtnCreateBlankExt.Click
+        Dim TemplateDir = Path.Combine(ExtensionManager.ExtensionsRootDir, "my-custom-extension")
+        Dim ManifestPath = Path.Combine(TemplateDir, "extension.json")
+        If File.Exists(ManifestPath) Then
+            OpenExplorer(TemplateDir & "\")
+            Hint("模板扩展已存在，已打开其文件夹供你编辑（修改后点「重新加载全部」即可生效）。", HintType.Blue)
+            Return
+        End If
+        Directory.CreateDirectory(TemplateDir)
+        Dim TemplateJson = "{" & vbCrLf &
+            "  ""id"": ""my-custom-extension""," & vbCrLf &
+            "  ""name"": ""我的第一个自定义扩展""," & vbCrLf &
+            "  ""version"": ""1.0.0""," & vbCrLf &
+            "  ""author"": ""玩家自定义""," & vbCrLf &
+            "  ""kind"": ""常用工具""," & vbCrLf &
+            "  ""description"": ""你可以自由修改此 extension.json 来添加常用资源链接、快捷按钮或界面卡片。""," & vbCrLf &
+            "  ""downloadItems"": [" & vbCrLf &
+            "    {" & vbCrLf &
+            "      ""title"": ""Sodium 钠（Modrinth 示例条目）""," & vbCrLf &
+            "      ""description"": ""修改 projectUrl 或改为 https://... 直链 url 即可添加你的常用资源""," & vbCrLf &
+            "      ""category"": ""性能优化""," & vbCrLf &
+            "      ""version"": ""1.21.x""," & vbCrLf &
+            "      ""projectUrl"": ""https://modrinth.com/mod/sodium""" & vbCrLf &
+            "    }" & vbCrLf &
+            "  ]," & vbCrLf &
+            "  ""pages"": [" & vbCrLf &
+            "    {" & vbCrLf &
+            "      ""title"": ""自定义快捷面板""," & vbCrLf &
+            "      ""description"": ""在下方自定义按钮动作（改完记得点扩展中心「重新加载全部」）：""," & vbCrLf &
+            "      ""buttons"": [" & vbCrLf &
+            "        { ""text"": ""打开当前实例目录"", ""actionType"": ""open_folder"", ""actionTarget"": ""instance"" }," & vbCrLf &
+            "        { ""text"": ""复制服务器常用指令"", ""actionType"": ""copy_text"", ""actionTarget"": ""/gamerule keepInventory true"" }" & vbCrLf &
+            "      ]" & vbCrLf &
+            "    }" & vbCrLf &
+            "  ]" & vbCrLf &
+            "}"
+        File.WriteAllText(ManifestPath, TemplateJson, New System.Text.UTF8Encoding(False))
+        ExtensionManager.LoadAllExtensions()
+        OpenExplorer(TemplateDir & "\")
+        Hint("已新建空白扩展模板 my-custom-extension 并加载！可直接编辑 extension.json。", HintType.Green)
+    End Sub
+
     Private Sub BtnReloadExts_Click() Handles BtnReloadExts.Click
         ExtensionManager.LoadAllExtensions()
         Hint("已重新加载全部扩展！", HintType.Green)

@@ -386,13 +386,6 @@ Friend Module ModSecret
         End Try
     End Function
 
-    ''' <summary>
-    ''' 「颜色模式」设置变化时刷新主题（供 Settings.OnChanged 调用）。
-    ''' </summary>
-    Public Sub UiColorModeChanged()
-        ThemeRefresh()
-    End Sub
-
 #End Region
 
     ''' <summary>

@@ -62,6 +62,8 @@
             <Button x:Name="BtnRefreshProcs" Content="刷新进程列表" Height="26" Padding="10,0" Margin="0,0,8,4" />
             <Button x:Name="BtnCopyLog" Content="复制全部过滤日志" Height="26" Padding="10,0" Margin="0,0,8,4" />
             <Button x:Name="BtnExportLog" Content="导出 .log" Height="26" Padding="10,0" Margin="0,0,8,4" />
+            <Button x:Name="BtnUploadMcloGs" Content="上传 mclo.gs" Height="26" Padding="10,0" Margin="0,0,8,4"
+                    ToolTip="自动脱敏 AccessToken 与本地用户名路径并上传到 mclo.gs 获取分享链接" />
             <Button x:Name="BtnClearLog" Content="清空视图" Height="26" Padding="10,0" Margin="0,0,0,4" />
         </WrapPanel>
 

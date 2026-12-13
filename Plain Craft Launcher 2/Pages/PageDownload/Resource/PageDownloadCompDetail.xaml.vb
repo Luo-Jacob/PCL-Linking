@@ -128,7 +128,7 @@ Public Class PageDownloadResourceDetail
             Case ResourceTypes.Any
                 Results = Results.Where(Function(r) r.ResourceType <> ResourceTypes.Plugin).ToList
             Case ResourceTypes.Shader, ResourceTypes.ResourcePack
-                '不筛选光影和资源包，否则原版光影会因为是资源包格式而被过滤（#6473）
+                '不筛选光影和材质包，否则原版光影会因为是材质包格式而被过滤（#6473）
             Case Else
                 Results = Results.Where(Function(r) r.ResourceType.HasFlagF(TargetResourceType)).ToList
         End Select
@@ -480,7 +480,7 @@ GroupDone:
         PanIntro.Children.Insert(0, ResourceItem)
 
         '决定按钮显示
-        BtnIntroWeb.Text = LocalizationCore.TranslateText($"转到 {If(Project.Platform = ResourcePlatforms.SpigotMC, "SpigotMC", Project.Platform.ToString)}")
+        BtnIntroWeb.Text = LocalizationCore.TranslateText($"转到 {If(Project.Platform = ResourcePlatforms.SpigotMC, "SpigotMC", If(Project.Platform = ResourcePlatforms.PlanetMinecraft, "PMC", Project.Platform.ToString))}")
         BtnIntroWiki.Visibility = If(Project.WikiId = 0, Visibility.Collapsed, Visibility.Visible)
         RemoveHandler DownloadCartCore.CartChanged, AddressOf OnDetailCartChanged
         AddHandler DownloadCartCore.CartChanged, AddressOf OnDetailCartChanged
@@ -986,7 +986,7 @@ GroupDone:
                 Select Case File.ResourceType
                     Case ResourceTypes.ModPack : Desc = "整合包"
                     Case ResourceTypes.Mod : Desc = "Mod "
-                    Case ResourceTypes.ResourcePack : Desc = "资源包"
+                    Case ResourceTypes.ResourcePack : Desc = "材质包"
                     Case ResourceTypes.Shader : Desc = "光影包"
                     Case ResourceTypes.DataPack : Desc = "数据包"
                     Case ResourceTypes.Plugin : Desc = "服务端插件"

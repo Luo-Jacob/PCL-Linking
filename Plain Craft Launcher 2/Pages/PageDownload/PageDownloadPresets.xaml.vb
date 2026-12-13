@@ -787,6 +787,11 @@ Public Class PageDownloadPresets
                     SummaryMsg &= $"（另有 {Res.UnmatchedCount} 个未在平台匹配的本地文件已跳过）"
                 End If
                 Hint(SummaryMsg, HintType.Green)
+                If Res.UnmatchedNames IsNot Nothing AndAlso Res.UnmatchedNames.Any() Then
+                    Dim PreviewList = String.Join(vbCrLf & "• ", Res.UnmatchedNames.Take(15))
+                    Dim ExtraTail = If(Res.UnmatchedNames.Count > 15, vbCrLf & $"……等共 {Res.UnmatchedNames.Count} 个文件", "")
+                    MyMsgBox($"清单「{Res.Pack.Name}」已创建！{vbCrLf}{vbCrLf}以下 {Res.UnmatchedNames.Count} 个文件为本地自制、旧版或改名文件（未在 Modrinth / CurseForge 匹配到对应工程 ID），已自动跳过：{vbCrLf}• {PreviewList}{ExtraTail}{vbCrLf}{vbCrLf}如需补充这些资源，可在下方搜索框按名称手动搜入清单。", "提取清单完成（部分本地文件未匹配）", "知道了")
+                End If
             End Sub)
         End Sub, "Extract Instance Preset")
     End Sub

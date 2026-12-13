@@ -27,7 +27,9 @@
                                 <local:MyButton x:Name="BtnManageUpdateAll" Height="28" Text="一键更新可升级 Mod" Padding="12,0" Margin="0,0,10,4" />
                                 <local:MyButton x:Name="BtnManageStaticPrecheck" Height="28" Text="冲突与依赖体检" Padding="12,0" Margin="0,0,10,4" ColorType="Highlight" />
                                 <local:MyButton x:Name="BtnManageCompatPrecheck" Height="28" Text="跨版本兼容预检" Padding="12,0" Margin="0,0,10,4" />
-                                <local:MyButton x:Name="BtnManageExtractPreset" Height="28" Text="提取为常用清单" Padding="12,0" Margin="0,0,14,4" />
+                                <local:MyButton x:Name="BtnManageExtractPreset" Height="28" Text="提取为常用清单" Padding="12,0" Margin="0,0,10,4" />
+                                <local:MyButton x:Name="BtnManageRollback" Height="28" Text="回滚更新" Padding="12,0" Margin="0,0,10,4" />
+                                <local:MyButton x:Name="BtnManageConfigEditor" Height="28" Text="编辑 Mod 配置" Padding="12,0" Margin="0,0,14,4" />
                                 <local:MyCheckBox x:Name="ChkAutoUpdateMods" Height="28" Text="启动前自动更新 Mod" VerticalAlignment="Center" Margin="0,0,12,4" />
                                 <local:MyCheckBox x:Name="ChkPrelaunchModCheck" Height="28" Text="启动前自动体检冲突" VerticalAlignment="Center" Margin="0,0,8,4" />
                                 <local:MyButton x:Name="BtnManagePrecheckSettings" Height="26" Text="报错选项" Padding="10,0" Margin="0,0,0,4"
@@ -50,7 +52,7 @@
                 <StackPanel Margin="20,17">
                     <TextBlock Margin="0,0,0,9" HorizontalAlignment="Center" Text="尚未安装 Mod" FontSize="19" UseLayoutRounding="True" SnapsToDevicePixels="True" Foreground="{DynamicResource ColorBrush3}" />
                     <Rectangle HorizontalAlignment="Stretch" Height="2" Fill="{DynamicResource ColorBrush3}" />
-                    <TextBlock Margin="10,10,10,0" Text="你可以下载新的 Mod，或者从已经下载好的文件安装 Mod。&#xa;如果你已经安装了 Mod，可能是版本隔离设置有误，请在设置中调整版本隔离选项。" TextWrapping="Wrap" />
+                    <TextBlock Margin="10,10,10,0" Text="你可以下载新的 Mod，或者从已经下载好的文件安装 Mod。&#xa;如果你已经安装了 Mod，可能是实例隔离设置有误，请在设置中调整实例隔离选项。" TextWrapping="Wrap" />
                     <Grid Margin="15,20,0,5" Height="35" HorizontalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />

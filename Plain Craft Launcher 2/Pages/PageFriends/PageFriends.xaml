@@ -178,10 +178,8 @@
                                         ToolTip="选择仅移除或删除并拉黑该好友" />
                         <local:MyButton x:Name="BtnLeaveGroup" Text="退群" Height="27" Padding="8,0" Margin="0,2,5,2" ColorType="Red" Visibility="Collapsed"
                                         ToolTip="退出并删除本地群聊记录" />
-                        <local:MyButton x:Name="BtnShareModSync" Text="同步 Mod" Height="27" Padding="8,0" Margin="0,2,5,2"
-                                        ToolTip="向当前会话发送实例的 Mod 清单，方便一键对比与补齐差异" />
-                        <local:MyButton x:Name="BtnInstSyncMenu" Text="实例同步" Height="27" Padding="8,0" Margin="0,2,5,2"
-                                        ToolTip="设置启动 PCL Linking 自动实例同步、推送当前实例修订版或手动同步" />
+                        <local:MyButton x:Name="BtnInstSyncMenu" Text="联机/同步工具" Height="27" Padding="9,0" Margin="0,2,5,2"
+                                        ToolTip="包含：发送 Mod 对比清单、设置启动自动实例同步、打包环境快照与轮值存档接力" />
                         <local:MyButton x:Name="BtnSendInvite" Text="发联机邀请" Height="27" Padding="10,0" Margin="0,2,0,2" ColorType="Highlight" />
                     </WrapPanel>
                 </Grid>

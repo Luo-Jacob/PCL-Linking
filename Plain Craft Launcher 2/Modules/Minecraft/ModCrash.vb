@@ -354,7 +354,7 @@ Extracted:
         AMD驱动不兼容导致EXCEPTION_ACCESS_VIOLATION 'https://bugs.mojang.com/browse/MC-31618
         Nvidia驱动不兼容导致EXCEPTION_ACCESS_VIOLATION
         玩家手动触发调试崩溃
-        光影或资源包导致OpenGL1282错误
+        光影或材质包导致OpenGL1282错误
         文件或内容校验失败
         确定Mod导致游戏崩溃
         怀疑Mod导致游戏崩溃
@@ -510,7 +510,7 @@ Done:
             If LogMc.Contains("java.lang.OutOfMemoryError") OrElse LogMc.Contains("an out of memory error") Then AppendReason(CrashReason.内存不足)
             If LogMc.Contains("java.lang.RuntimeException: Shaders Mod detected. Please remove it, OptiFine has built-in support for shaders.") Then AppendReason(CrashReason.ShadersMod与OptiFine同时安装)
             If LogMc.Contains("java.lang.NoSuchMethodError: sun.security.util.ManifestEntryVerifier") OrElse LogMc.Contains("java.lang.NoSuchMethodError: 'void sun.security.util.ManifestEntryVerifier") Then AppendReason(CrashReason.低版本Forge与高版本Java不兼容)
-            If LogMc.Contains("1282: Invalid operation") Then AppendReason(CrashReason.光影或资源包导致OpenGL1282错误)
+            If LogMc.Contains("1282: Invalid operation") Then AppendReason(CrashReason.光影或材质包导致OpenGL1282错误)
             If LogMc.Contains("signer information does not match signer information of other classes in the same package") Then AppendReason(CrashReason.文件或内容校验失败, If(LogMc.RegexSeek("(?<=class "")[^']+(?=""'s signer information)"), "").TrimEnd(vbCrLf))
             If LogMc.Contains("Maybe try a lower resolution resourcepack?") Then AppendReason(CrashReason.材质过大或显卡配置不足)
             If LogMc.Contains("java.lang.NoSuchMethodError: net.minecraft.world.server.ChunkManager$ProxyTicketManager.shouldForceTicks(J)Z") AndAlso LogMc.Contains("OptiFine") Then AppendReason(CrashReason.OptiFine导致无法加载世界)
@@ -984,13 +984,13 @@ NextStack:
                 Case CrashReason.内存不足
                     Results.Add("Minecraft 内存不足，导致其无法继续运行。\n这很可能是因为电脑内存不足、游戏分配的内存不足，或是配置要求过高。\n\n你可以尝试在启动前关闭其他占用内存的软件，然后再启动游戏。\n如果还是不行，请在启动设置中增加为游戏分配的内存，并删除配置要求较高的材质、Mod、光影。\n如果依然不奏效，请在开始游戏前尽量关闭其他软件，或者……换台电脑？\h")
                 Case CrashReason.使用OpenJ9
-                    Results.Add("游戏因为使用 OpenJ9 而崩溃了。\n请在版本设置的 Java 选项中改用非 OpenJ9 的 Java，然后再启动游戏。")
+                    Results.Add("游戏因为使用 OpenJ9 而崩溃了。\n请在实例设置的 Java 选项中改用非 OpenJ9 的 Java，然后再启动游戏。")
                 Case CrashReason.使用JDK
-                    Results.Add("游戏似乎因为使用 JDK，或 Java 版本过高而崩溃了。\n请在版本设置的 Java 选项中改用 Java 8，然后再启动游戏。\n如果你没有安装 Java 8，可以从网络中下载、安装一个。")
+                    Results.Add("游戏似乎因为使用 JDK，或 Java 版本过高而崩溃了。\n请在实例设置的 Java 选项中改用 Java 8，然后再启动游戏。\n如果你没有安装 Java 8，可以从网络中下载、安装一个。")
                 Case CrashReason.Java版本过高
-                    Results.Add("游戏似乎因为你所使用的 Java 版本过高而崩溃了。\n请在版本设置的 Java 选项中改用较低版本的 Java，然后再启动游戏。\n如果没有，可以从网络中下载、安装一个。")
+                    Results.Add("游戏似乎因为你所使用的 Java 版本过高而崩溃了。\n请在实例设置的 Java 选项中改用较低版本的 Java，然后再启动游戏。\n如果没有，可以从网络中下载、安装一个。")
                 Case CrashReason.Java版本不兼容
-                    Results.Add("游戏不兼容你当前使用的 Java。\n请在版本设置的 Java 选项中改用合适版本的 Java，然后再启动游戏。\n如果你没有安装任何 Mod 并且因此崩溃，请向 PCL Linking 提交反馈。")
+                    Results.Add("游戏不兼容你当前使用的 Java。\n请在实例设置的 Java 选项中改用合适版本的 Java，然后再启动游戏。\n如果你没有安装任何 Mod 并且因此崩溃，请向 PCL Linking 提交反馈。")
                 Case CrashReason.Mod名称包含特殊字符
                     Results.Add("由于有 Mod 的名称包含特殊字符，导致游戏崩溃。\n请尝试修改 Mod 文件名，让它只包含英文字母、数字、减号（-）、下划线（_）和小数点，然后再启动游戏。")
                 Case CrashReason.MixinBootstrap缺失
@@ -1097,7 +1097,7 @@ NextStack:
                     Results.Add("你所使用的材质分辨率过高，或显卡配置不足，导致游戏无法继续运行。\n\n如果你正在使用高清材质，请将它移除。\n如果你没有使用材质，那么你可能需要更新显卡驱动，或者换个更好的显卡……\h")
                 Case CrashReason.NightConfig的Bug
                     Results.Add("由于 Night Config 存在问题，导致了游戏崩溃。\n你可以尝试安装 Night Config Fixes 模组，这或许能解决此问题。\h")
-                Case CrashReason.光影或资源包导致OpenGL1282错误
+                Case CrashReason.光影或材质包导致OpenGL1282错误
                     Results.Add("你所使用的光影或材质导致游戏出现了一些问题……\n\n请尝试删除你所添加的这些额外资源。\h")
                 Case CrashReason.Mod过多导致超出ID限制
                     Results.Add("你所安装的 Mod 过多，超出了游戏的 ID 限制，导致了游戏崩溃。\n请尝试安装 JEID 等修复 Mod，或删除部分大型 Mod。")
@@ -1199,6 +1199,76 @@ NextStack:
     End Function
 
     Public LastSuspiciousLines As List(Of String) = New List(Of String)
+
+    ''' <summary>
+    ''' 根据当前崩溃分析结果与异常文本，推断可跨页联动的修复方向键（java / mod_download / mod_manage / memory）。
+    ''' </summary>
+    Public Function GetRecommendedFixKinds(Optional DiagnosisText As String = "") As List(Of String)
+        Dim Kinds As New List(Of String)
+        Dim AddUnique = Sub(Key As String)
+                            If Not Kinds.Contains(Key) Then Kinds.Add(Key)
+                        End Sub
+        For Each ReasonKey In CrashReasons.Keys
+            Select Case ReasonKey
+                Case CrashReason.Java虚拟机参数有误, CrashReason.使用JDK, CrashReason.使用OpenJ9,
+                     CrashReason.Java版本过高, CrashReason.Java版本不兼容, CrashReason.低版本Forge与高版本Java不兼容,
+                     CrashReason.Mod需要Java11
+                    AddUnique("java")
+                Case CrashReason.使用32位Java导致JVM无法分配足够多的内存
+                    AddUnique("java")
+                    AddUnique("memory")
+                Case CrashReason.内存不足
+                    AddUnique("memory")
+                Case CrashReason.MixinBootstrap缺失, CrashReason.Mod缺少前置或MC版本错误,
+                     CrashReason.Fabric报错, CrashReason.Fabric报错并给出解决方案
+                    AddUnique("mod_download")
+                    AddUnique("mod_manage")
+                Case CrashReason.Mod重复安装, CrashReason.Mod互不兼容, CrashReason.OptiFine与Forge不兼容,
+                     CrashReason.OptiFine导致无法加载世界, CrashReason.ShadersMod与OptiFine同时安装,
+                     CrashReason.确定Mod导致游戏崩溃, CrashReason.怀疑Mod导致游戏崩溃, CrashReason.Mod配置文件导致游戏崩溃,
+                     CrashReason.ModMixin失败, CrashReason.Mod加载器报错, CrashReason.Mod初始化失败,
+                     CrashReason.Mod文件被解压, CrashReason.Mod名称包含特殊字符, CrashReason.Mod过多导致超出ID限制
+                    AddUnique("mod_manage")
+            End Select
+        Next
+        For Each K In DetectFixKindsFromText(DiagnosisText, LastSuspiciousLines)
+            AddUnique(K)
+        Next
+        Return Kinds
+    End Function
+
+    ''' <summary>
+    ''' 从崩溃诊断文案及可疑日志行提取修复建议类别（供 UI 跨页修复联动与单元测试使用）。
+    ''' </summary>
+    Public Shared Function DetectFixKindsFromText(DiagnosisText As String, Optional SuspiciousLines As IEnumerable(Of String) = Nothing) As List(Of String)
+        Dim Result As New List(Of String)
+        Dim Combined = (If(DiagnosisText, "") & vbLf &
+                        If(SuspiciousLines IsNot Nothing, String.Join(vbLf, SuspiciousLines), "")).ToLowerInvariant()
+        If String.IsNullOrWhiteSpace(Combined) Then Return Result
+
+        If Combined.Contains("unsupportedclassversionerror") OrElse Combined.Contains("class file version") OrElse
+           Combined.Contains("openj9") OrElse Combined.Contains("使用 jdk") OrElse
+           Combined.Contains("java 版本") OrElse Combined.Contains("java11") OrElse
+           Combined.Contains("java 17") OrElse Combined.Contains("java 21") OrElse Combined.Contains("32 位 java") Then
+            Result.Add("java")
+        End If
+        If Combined.Contains("outofmemoryerror") OrElse Combined.Contains("内存不足") OrElse
+           Combined.Contains("java heap space") OrElse Combined.Contains("could not reserve enough space") Then
+            Result.Add("memory")
+        End If
+        If Combined.Contains("missing dependencies") OrElse Combined.Contains("requires any version") OrElse
+           Combined.Contains("mixinbootstrap") OrElse Combined.Contains("缺少前置") OrElse
+           Combined.Contains("未安装前置") OrElse Combined.Contains("modresolutionexception") Then
+            Result.Add("mod_download")
+        End If
+        If Combined.Contains("optifine") OrElse Combined.Contains("mod 重复") OrElse
+           Combined.Contains("不兼容") OrElse Combined.Contains("mixin") OrElse
+           Combined.Contains("mod 文件") OrElse Combined.Contains("mod 报错") OrElse
+           Combined.Contains("modresolutionexception") OrElse Result.Contains("mod_download") Then
+            Result.Add("mod_manage")
+        End If
+        Return Result
+    End Function
 
     ''' <summary>
     ''' 扫描指定实例的最新 crash-reports、hs_err 与 latest.log（不受 3 分钟时间窗限制），用于百宝箱主动诊断。

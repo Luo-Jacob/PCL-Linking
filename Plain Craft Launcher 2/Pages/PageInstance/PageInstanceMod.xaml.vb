@@ -576,7 +576,9 @@ Install:
     End Function
 
     Public Shared Sub ApplyDownloadedModUpdates(ModList As IEnumerable(Of LocalResourceFile), FileCopyList As Dictionary(Of String, String), Optional FinishedFileNames As List(Of String) = Nothing)
-        For Each Entry As LocalResourceFile In ModList
+        Dim ModsList = ModList.ToList()
+        BackupModsBeforeUpdate(ModsList, FileCopyList)
+        For Each Entry As LocalResourceFile In ModsList
             If FileUtils.Exists(Entry.File.FullName) Then
                 FileUtils.Delete(Entry.File.FullName, True)
             Else
@@ -593,19 +595,140 @@ Install:
         Next
     End Sub
 
+    Private Shared Sub BackupModsBeforeUpdate(ModList As List(Of LocalResourceFile), FileCopyList As Dictionary(Of String, String))
+        Try
+            Dim FirstMod = ModList.FirstOrDefault(Function(m) m.File IsNot Nothing AndAlso IO.File.Exists(m.File.FullName))
+            If FirstMod Is Nothing Then Return
+            Dim ModsDir = IO.Path.GetDirectoryName(FirstMod.File.FullName)
+            If String.IsNullOrEmpty(ModsDir) Then Return
+            Dim RollbackDir = IO.Path.Combine(ModsDir, ".pcl_rollback")
+            IO.Directory.CreateDirectory(RollbackDir)
+            Dim ManifestPath = IO.Path.Combine(RollbackDir, "rollback_index.json")
+            Dim Records As JArray = If(IO.File.Exists(ManifestPath), CType(JArray.Parse(IO.File.ReadAllText(ManifestPath, Encoding.UTF8)), JArray), New JArray())
+
+            Dim Stamp = DateTime.Now.ToString("yyyyMMddHHmmss")
+            For Each Entry In ModList
+                If Entry.File Is Nothing OrElse Not IO.File.Exists(Entry.File.FullName) Then Continue For
+                Dim OldFileName = Entry.File.Name
+                Dim SafeName = OldFileName.Replace(" ", "_")
+                Dim BakFileName = $"{SafeName}.{Stamp}.bak"
+                Dim BakPath = IO.Path.Combine(RollbackDir, BakFileName)
+                IO.File.Copy(Entry.File.FullName, BakPath, True)
+                Dim MatchedNewPath = FileCopyList.Values.FirstOrDefault(Function(p) IO.Path.GetFileName(p).StartsWith(IO.Path.GetFileNameWithoutExtension(OldFileName).Split("-"c)(0), StringComparison.OrdinalIgnoreCase))
+                If String.IsNullOrEmpty(MatchedNewPath) AndAlso Entry.UpdateFile IsNot Nothing Then
+                    MatchedNewPath = Entry.UpdateFile.FileName
+                End If
+                Records.Insert(0, New JObject From {
+                    {"oldFileName", OldFileName},
+                    {"newFileName", If(String.IsNullOrEmpty(MatchedNewPath), "", IO.Path.GetFileName(MatchedNewPath))},
+                    {"backupFileName", BakFileName},
+                    {"displayName", If(Entry.Display, OldFileName)},
+                    {"updatedAt", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")}
+                })
+            Next
+
+            While Records.Count > 30
+                Dim Tail = CType(Records(Records.Count - 1), JObject)
+                Dim TailBak = Tail("backupFileName")?.ToString()
+                If Not String.IsNullOrEmpty(TailBak) Then
+                    Dim P = IO.Path.Combine(RollbackDir, TailBak)
+                    If IO.File.Exists(P) Then
+                        Try
+                            IO.File.Delete(P)
+                        Catch
+                        End Try
+                    End If
+                End If
+                Records.RemoveAt(Records.Count - 1)
+            End While
+            IO.File.WriteAllText(ManifestPath, Records.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
+        Catch ex As Exception
+            Logger.Warn(ex, "备份 Mod 更新前文件失败")
+        End Try
+    End Sub
+
+    Private Shared Function FetchModUpdateChangelogSummary(ModList As List(Of LocalResourceFile)) As String
+        Dim Sb As New StringBuilder()
+        For Each Entry In ModList.Take(3)
+            If Entry.Project Is Nothing OrElse Entry.UpdateFile Is Nothing Then Continue For
+            Try
+                Dim LogText As String = ""
+                If Entry.Project.Platform = ResourcePlatforms.Modrinth Then
+                    Dim VerJson = CType(DlModRequest($"https://api.modrinth.com/v2/version/{Entry.UpdateFile.Id}"), JObject)
+                    LogText = If(VerJson("changelog")?.ToString(), "")
+                ElseIf Entry.Project.Platform = ResourcePlatforms.CurseForge Then
+                    Dim CfJson = CType(DlModRequest($"https://api.curseforge.com/v1/mods/{Entry.Project.Id}/files/{Entry.UpdateFile.Id}/changelog"), JObject)
+                    LogText = If(CfJson("data")?.ToString(), "")
+                    If Not String.IsNullOrEmpty(LogText) Then
+                        LogText = System.Text.RegularExpressions.Regex.Replace(LogText, "<[^>]+>", " ")
+                        LogText = Net.WebUtility.HtmlDecode(LogText)
+                    End If
+                End If
+                LogText = If(LogText, "").Replace(vbCr, " ").Replace(vbLf, " ").Trim()
+                If LogText.Length > 220 Then LogText = LogText.Substring(0, 217) & "..."
+                If Not String.IsNullOrEmpty(LogText) Then
+                    Sb.AppendLine($"• {Entry.Project.TranslatedName} → {Entry.UpdateFile.Display}:")
+                    Sb.AppendLine($"  {LogText}")
+                End If
+            Catch
+            End Try
+        Next
+        Return Sb.ToString().TrimEnd()
+    End Function
+
     ''' <summary>
     ''' 记录正在进行 Mod 更新的 mods 文件夹路径。
     ''' </summary>
+    Private Shared IsFetchingModChangelog As Boolean = False
     Public Shared UpdatingInstanceModFolders As New List(Of String)
     Public Sub UpdateMods(ModList As IEnumerable(Of LocalResourceFile))
-        '更新前警告
-        If Not Settings.Get(Of Boolean)("HintUpdateMod") OrElse ModList.Count >= 15 Then
-            If MyMsgBox($"新版本 Mod 可能不兼容旧存档或者其他 Mod，这可能导致游戏崩溃，甚至永久损坏存档！{vbCrLf}如果你在游玩整合包，请千万不要自行更新 Mod！{vbCrLf}{vbCrLf}在更新前，请先备份存档，并检查 Mod 的更新日志。{vbCrLf}如果更新后出现问题，你也可以在回收站找回更新前的 Mod。", "Mod 更新警告", "我已了解风险，继续更新", "取消", IsWarn:=True) = 1 Then
-                Settings.Set("HintUpdateMod", True)
-            Else
-                Return
-            End If
+        ModList = ModList.ToList() '防止刷新影响迭代器
+        If Not ModList.Any() Then Return
+        Dim NeedWarning = (Not Settings.Get(Of Boolean)("HintUpdateMod")) OrElse ModList.Count >= 15
+        Dim ShouldFetchChangelog = NeedWarning OrElse ModList.Count = 1
+        If Not ShouldFetchChangelog Then
+            StartUpdateModsInternal(ModList)
+            Return
         End If
+        If IsFetchingModChangelog Then
+            Hint("正在获取更新日志预览，请稍候…", HintType.Blue)
+            Return
+        End If
+        IsFetchingModChangelog = True
+        BtnManageUpdateAll.IsEnabled = False
+        Hint("正在获取新版 Mod 更新日志预览……", HintType.Blue)
+        RunInNewThread(
+        Sub()
+            Dim ChangelogPreview As String = ""
+            Try
+                ChangelogPreview = FetchModUpdateChangelogSummary(ModList.ToList())
+            Finally
+                RunInUi(
+                Sub()
+                    IsFetchingModChangelog = False
+                    BtnManageUpdateAll.IsEnabled = True
+                    If NeedWarning OrElse Not String.IsNullOrEmpty(ChangelogPreview) Then
+                        Dim MsgSb As New StringBuilder()
+                        If Not String.IsNullOrEmpty(ChangelogPreview) Then
+                            MsgSb.AppendLine("【更新日志预览】")
+                            MsgSb.AppendLine(ChangelogPreview)
+                            MsgSb.AppendLine()
+                        End If
+                        MsgSb.AppendLine("新版本 Mod 可能不兼容旧存档或其他 Mod；更新前系统将自动备份旧版到 mods\.pcl_rollback\，随时可一键回滚。")
+                        Dim ConfirmText = If(Not Settings.Get(Of Boolean)("HintUpdateMod"), "我已了解风险，继续更新", "确认更新")
+                        If MyMsgBox(MsgSb.ToString().TrimEnd(), $"Mod 更新确认 ({ModList.Count} 个)", ConfirmText, "取消", IsWarn:=Not Settings.Get(Of Boolean)("HintUpdateMod")) = 1 Then
+                            Settings.Set("HintUpdateMod", True)
+                        Else
+                            Return
+                        End If
+                    End If
+                    StartUpdateModsInternal(ModList)
+                End Sub)
+            End Try
+        End Sub, "Mod Changelog Fetch")
+    End Sub
+
+    Private Sub StartUpdateModsInternal(ModList As IEnumerable(Of LocalResourceFile))
         Try
             '构造下载信息
             ModList = ModList.ToList() '防止刷新影响迭代器
@@ -1041,39 +1164,43 @@ Install:
                 Dim UncompatInfos As New ConcurrentBag(Of String)
                 Dim UnknownInfos As New ConcurrentBag(Of String)
                 Dim Threads As New List(Of Thread)
-
-                For Each Entry In EnabledMods
-                    Dim LocalEntry = Entry
-                    If LocalEntry.Project Is Nothing Then
-                        UnknownInfos.Add($"• {LocalEntry.File.Name}（未关联 Modrinth / CurseForge 项目）")
-                        Continue For
-                    End If
-                    Dim T = RunInNewThread(
-                    Sub()
-                        Try
-                            Dim Versions = ResourceVersion.FromProjectId(LocalEntry.Project.Id, LocalEntry.Project.Platform, LoadDependencies:=False)
-                            Dim ExactMatch = Versions.Any(Function(v) v.DownloadAvailable AndAlso v.ResourceType.HasFlagF(ResourceTypes.Mod) AndAlso v.ModLoaders.HasFlagF(TargetLoader) AndAlso v.GameVersions IsNot Nothing AndAlso v.GameVersions.Any(Function(gv) gv.Equals(TargetMcVer, StringComparison.OrdinalIgnoreCase)))
-                            If ExactMatch Then
-                                CompatMods.Add(LocalEntry)
-                            Else
-                                Dim OtherMatch = Versions.Where(Function(v) v.DownloadAvailable AndAlso v.ResourceType.HasFlagF(ResourceTypes.Mod) AndAlso v.GameVersions IsNot Nothing AndAlso v.GameVersions.Any(Function(gv) gv.Equals(TargetMcVer, StringComparison.OrdinalIgnoreCase))).ToList()
-                                If OtherMatch.Any() Then
-                                    Dim AltLoaders = OtherMatch.Select(Function(v) v.ModLoaders).Aggregate(ModLoaders.None, Function(acc, cur) acc Or cur)
-                                    OtherLoaderInfos.Add($"• {LocalEntry.Project.TranslatedName}（有 {TargetMcVer} 版，但仅支持 {AltLoaders}）")
+                Using Gate As New SemaphoreSlim(6, 6)
+                    For Each Entry In EnabledMods
+                        Dim LocalEntry = Entry
+                        If LocalEntry.Project Is Nothing Then
+                            UnknownInfos.Add($"• {LocalEntry.File.Name}（未关联 Modrinth / CurseForge 项目）")
+                            Continue For
+                        End If
+                        Dim T = RunInNewThread(
+                        Sub()
+                            Gate.Wait()
+                            Try
+                                Dim Versions = ResourceVersion.FromProjectId(LocalEntry.Project.Id, LocalEntry.Project.Platform, LoadDependencies:=False)
+                                Dim ExactMatch = Versions.Any(Function(v) v.DownloadAvailable AndAlso v.ResourceType.HasFlagF(ResourceTypes.Mod) AndAlso v.ModLoaders.HasFlagF(TargetLoader) AndAlso v.GameVersions IsNot Nothing AndAlso v.GameVersions.Any(Function(gv) gv.Equals(TargetMcVer, StringComparison.OrdinalIgnoreCase)))
+                                If ExactMatch Then
+                                    CompatMods.Add(LocalEntry)
                                 Else
-                                    UncompatInfos.Add($"• {LocalEntry.Project.TranslatedName}")
+                                    Dim OtherMatch = Versions.Where(Function(v) v.DownloadAvailable AndAlso v.ResourceType.HasFlagF(ResourceTypes.Mod) AndAlso v.GameVersions IsNot Nothing AndAlso v.GameVersions.Any(Function(gv) gv.Equals(TargetMcVer, StringComparison.OrdinalIgnoreCase))).ToList()
+                                    If OtherMatch.Any() Then
+                                        Dim AltLoaders = OtherMatch.Select(Function(v) v.ModLoaders).Aggregate(ModLoaders.None, Function(acc, cur) acc Or cur)
+                                        OtherLoaderInfos.Add($"• {LocalEntry.Project.TranslatedName}（有 {TargetMcVer} 版，但仅支持 {AltLoaders}）")
+                                    Else
+                                        UncompatInfos.Add($"• {LocalEntry.Project.TranslatedName}")
+                                    End If
                                 End If
-                            End If
-                        Catch ex As Exception
-                            UnknownInfos.Add($"• {LocalEntry.Project.TranslatedName}（查询失败：{ex.Message}）")
-                        End Try
-                    End Sub, $"Compat Check {LocalEntry.File.Name}")
-                    Threads.Add(T)
-                Next
+                            Catch ex As Exception
+                                UnknownInfos.Add($"• {LocalEntry.Project.TranslatedName}（查询失败：{ex.Message}）")
+                            Finally
+                                Gate.Release()
+                            End Try
+                        End Sub, $"Compat Check {LocalEntry.File.Name}")
+                        Threads.Add(T)
+                    Next
 
-                For Each T In Threads
-                    T.Join()
-                Next
+                    For Each T In Threads
+                        T.Join()
+                    Next
+                End Using
 
                 Dim CompatList = CompatMods.OrderBy(Function(m) m.Display).ToList()
                 Dim OtherList = OtherLoaderInfos.OrderBy(Function(s) s).ToList()
@@ -1123,6 +1250,69 @@ Install:
                 End Sub)
             End Try
         End Sub, "Mod Compat Precheck")
+    End Sub
+
+    Private Sub BtnManageConfigEditor_Click() Handles BtnManageConfigEditor.Click
+        FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceAssets)
+        RunInUi(Sub() FrmInstanceAssets?.OpenConfigEditorSection())
+    End Sub
+
+    Private Sub BtnManageRollback_Click() Handles BtnManageRollback.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim ModsDir = IO.Path.Combine(Instance.PathIndie, "mods")
+        Dim RollbackDir = IO.Path.Combine(ModsDir, ".pcl_rollback")
+        Dim ManifestPath = IO.Path.Combine(RollbackDir, "rollback_index.json")
+        If Not IO.File.Exists(ManifestPath) Then
+            Hint("当前实例还没有 Mod 更新回滚备份记录（每次更新 Mod 时会自动创建）。", HintType.Blue)
+            Return
+        End If
+        Dim Records As JArray
+        Try
+            Records = JArray.Parse(IO.File.ReadAllText(ManifestPath, Encoding.UTF8))
+        Catch
+            Hint("读取回滚索引失败。", HintType.Red)
+            Return
+        End Try
+        Dim ValidItems As New List(Of (Idx As Integer, Obj As JObject, OldName As String, NewName As String, BakPath As String, Display As String, TimeText As String))
+        For i = 0 To Records.Count - 1
+            Dim Obj = TryCast(Records(i), JObject)
+            If Obj Is Nothing Then Continue For
+            Dim BakName = Obj("backupFileName")?.ToString()
+            Dim BakPath = IO.Path.Combine(RollbackDir, If(BakName, ""))
+            If String.IsNullOrEmpty(BakName) OrElse Not IO.File.Exists(BakPath) Then Continue For
+            ValidItems.Add((i, Obj, If(Obj("oldFileName")?.ToString(), ""), If(Obj("newFileName")?.ToString(), ""), BakPath, If(Obj("displayName")?.ToString(), ""), If(Obj("updatedAt")?.ToString(), "")))
+        Next
+        If Not ValidItems.Any() Then
+            Hint("没有可用的 Mod 回滚备份文件。", HintType.Blue)
+            Return
+        End If
+
+        Dim Radios As New List(Of IMyRadio)
+        Dim Candidates = ValidItems.Take(12).ToList()
+        For Each V In Candidates
+            Radios.Add(New MyRadioBox With {.Text = $"{V.OldName}  （更新于 {V.TimeText}）"})
+        Next
+        Dim Picked = MyMsgBoxSelect(Radios.ToArray(), "选择要回滚的更新前 Mod 备份：", "立即回滚", "取消")
+        If Picked Is Nothing OrElse Picked.Value < 0 OrElse Picked.Value >= Candidates.Count Then Return
+        Dim Chosen = Candidates(Picked.Value)
+        Try
+            If Not String.IsNullOrWhiteSpace(Chosen.NewName) Then
+                Dim NewPath = IO.Path.Combine(ModsDir, Chosen.NewName)
+                If IO.File.Exists(NewPath) Then IO.File.Delete(NewPath)
+                If IO.File.Exists(NewPath & ".disabled") Then IO.File.Delete(NewPath & ".disabled")
+            End If
+            Dim RestorePath = IO.Path.Combine(ModsDir, Chosen.OldName)
+            IO.File.Copy(Chosen.BakPath, RestorePath, True)
+            IO.File.Delete(Chosen.BakPath)
+            Records.RemoveAt(Chosen.Idx)
+            IO.File.WriteAllText(ManifestPath, Records.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
+            Hint($"已成功回滚 Mod：{Chosen.OldName}", HintType.Green)
+            ReloadModList(True)
+        Catch ex As Exception
+            Logger.Warn(ex, "回滚 Mod 失败")
+            Hint($"回滚失败：{ex.Message}", HintType.Red)
+        End Try
     End Sub
 
 #End Region

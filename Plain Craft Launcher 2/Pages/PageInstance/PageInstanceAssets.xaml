@@ -9,27 +9,27 @@
 
             <local:MyCard Title="已知资源自动更新" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
-                    <local:MyCheckBox x:Name="ChkAutoUpdateAssets" Text="启动游戏前自动检查并更新来自 Modrinth / CurseForge 的已知资源包与光影" Margin="0,0,0,10" />
+                    <local:MyCheckBox x:Name="ChkAutoUpdateAssets" Text="启动游戏前自动检查并更新来自 Modrinth / CurseForge 的已知材质包与光影" Margin="0,0,0,10" />
                     <WrapPanel VerticalAlignment="Center" Margin="0,0,0,6">
                         <local:MyButton x:Name="BtnCheckAssetUpdates" Text="检查已知资源更新" MinWidth="138" Height="30" Padding="12,0" ColorType="Highlight" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnUpdateAllAssets" Text="一键更新全部" MinWidth="124" Height="30" Padding="12,0" ColorType="Highlight" Margin="0,0,8,4" Visibility="Collapsed" />
                         <local:MyButton x:Name="BtnRefreshAssets" Text="重新扫描" MinWidth="88" Height="30" Padding="10,0" Margin="0,0,0,4" />
                     </WrapPanel>
                     <TextBlock x:Name="LabAssetUpdateStatus" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap"
-                               Text="开启后，每次启动实例前将自动校验本地 .zip 资源包与光影包 Hash，发现新兼容版本即自动升级。" />
+                               Text="开启后，每次启动实例前将自动校验本地 .zip 材质包与光影包 Hash，发现新兼容版本即自动升级。" />
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard Title="资源包管理 (resourcepacks)" Margin="0,0,0,15">
+            <local:MyCard Title="材质包管理 (resourcepacks)" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock x:Name="LabRpSummary" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,8"
                                Text="正在扫描当前实例的 resourcepacks 目录..." />
                     <WrapPanel Margin="0,0,0,12">
-                        <local:MyButton x:Name="BtnImportRp" Text="导入资源包 (.zip)" MinWidth="126" Height="30" Padding="10,0" ColorType="Highlight" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnImportRp" Text="导入材质包 (.zip)" MinWidth="126" Height="30" Padding="10,0" ColorType="Highlight" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnOpenRpDir" Text="打开目录" MinWidth="88" Height="30" Padding="10,0" Margin="0,0,8,4" />
                     </WrapPanel>
                     <local:MyHint x:Name="HintNoRp" Visibility="Collapsed" Theme="Blue" Margin="0,0,0,6"
-                                  Text="当前实例的 resourcepacks 目录中还没有资源包（可点击上方按钮直接导入 .zip）。" />
+                                  Text="当前实例的 resourcepacks 目录中还没有材质包（可点击上方按钮直接导入 .zip）。" />
                     <StackPanel x:Name="PanRpList" />
                 </StackPanel>
             </local:MyCard>
@@ -47,6 +47,81 @@
                     <local:MyHint x:Name="HintNoSp" Visibility="Collapsed" Theme="Blue" Margin="0,0,0,6"
                                   Text="当前实例的 shaderpacks 目录中还没有光影包（可点击上方按钮导入 .zip）。" />
                     <StackPanel x:Name="PanSpList" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardSchematics" Title="投影蓝图管理 (schematics)" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock x:Name="LabSchemSummary" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="展开后将扫描当前实例 schematics 目录的 .litematic / .schem / .schematic 投影文件。" />
+                    <WrapPanel Margin="0,0,0,10">
+                        <local:MyButton x:Name="BtnImportSchem" Text="导入投影 (.litematic / .schem)" MinWidth="168" Height="30" Padding="10,0" ColorType="Highlight" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnOpenSchemDir" Text="打开投影目录" MinWidth="104" Height="30" Padding="10,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnRefreshSchem" Text="刷新列表" MinWidth="84" Height="30" Padding="10,0" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <StackPanel x:Name="PanSchemList" Margin="0,0,0,12" />
+                    <TextBlock Text="在线蓝图资源检索 (GitHub / PMC / Litematics)" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Margin="0,4,0,6" />
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyTextBox Grid.Column="0" x:Name="TextSearchSchem" HintText="输入建筑或红石蓝图英文关键词（如：iron farm / castle / sorting）" Height="30" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnSearchOnlineSchem" Text="搜索在线蓝图" Height="30" Padding="12,0" ColorType="Highlight" />
+                    </Grid>
+                    <StackPanel x:Name="PanOnlineSchemList" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardConfigEditor" Title="Mod 配置文件图形化编辑器 (config)" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock x:Name="LabConfigSummary" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="支持可视化修改 .toml / .json / .json5 / .cfg / .properties 配置文件，保存前自动备份 .bak。" />
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyTextBox Grid.Column="0" x:Name="TextSearchConfigFile" HintText="筛选配置文件名（例如：sodium / create / jei）" Height="30" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnScanConfigs" Text="重新扫描" Height="30" Padding="12,0" />
+                    </Grid>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="选择文件" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <local:MyComboBox Grid.Column="1" x:Name="ComboConfigFiles" Height="30" />
+                    </Grid>
+                    <local:MyTextBox x:Name="TextSearchConfigEntry" HintText="按配置项名称或注释关键词筛选当前文件内部设置项" Height="30" Margin="0,0,0,10" />
+                    <WrapPanel Margin="0,0,0,10">
+                        <local:MyButton x:Name="BtnSaveConfig" Text="保存修改 (自动备份 .bak)" Height="30" Padding="12,0" ColorType="Highlight" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnRestoreConfigBak" Text="从 .bak 还原" Height="30" Padding="10,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnOpenConfigFile" Text="外部打开文件" Height="30" Padding="10,0" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <StackPanel x:Name="PanConfigEntries" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardScreenshots" Title="实例截图相册 (screenshots)" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock x:Name="LabScreenshotsSummary" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="点击刷新即可预览当前实例 screenshots 目录中的全部游戏截图。" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyTextBox Grid.Column="0" x:Name="TextFilterScreenshots" HintText="按截图文件名筛选（如：2026-12）" Height="30" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnRefreshScreenshots" Text="扫描截图" Height="30" Padding="12,0" ColorType="Highlight" />
+                        <local:MyButton Grid.Column="4" x:Name="BtnOpenScreenshotsDir" Text="打开截图目录" Height="30" Padding="10,0" />
+                    </Grid>
+                    <WrapPanel x:Name="PanScreenshotsGrid" />
                 </StackPanel>
             </local:MyCard>
 

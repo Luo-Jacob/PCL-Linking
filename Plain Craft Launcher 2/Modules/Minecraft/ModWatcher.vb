@@ -40,12 +40,18 @@ Public Module ModWatcher
         HasRunningMinecraft = True
         FrmMain.BtnExtraShutdown.ShowRefresh()
         FrmMain.BtnExtraGameLog?.ShowRefresh()
+        If Settings.Get(Of Boolean)("LaunchDiscordRpc") Then
+            Dim FirstWatcher = GetWatchersSnapshot().FirstOrDefault()
+            Dim Inst = FirstWatcher?.Instance
+            DiscordRpcCore.UpdatePlayingActivityAsync(If(Inst?.Name, "Minecraft"), If(Inst?.Version?.VanillaName, ""), If(Inst?.Version?.ToString(), ""))
+        End If
     End Sub
     Private Sub MinecraftStop(TriggerLauncherShutdown As Boolean)
         McLaunchLog("[全局] 已无运行中的 Minecraft")
         HasRunningMinecraft = False
         FrmMain.BtnExtraShutdown.ShowRefresh()
         FrmMain.BtnExtraGameLog?.ShowRefresh()
+        DiscordRpcCore.ClearActivityAsync()
         '音乐播放
         If Settings.Get(Of Boolean)("UiMusicStop") Then
             RunInUi(Sub() If MusicResume() Then Logger.Info("已根据设置，在结束后开始音乐播放"))
@@ -334,7 +340,7 @@ Public Module ModWatcher
                                 '如果最大化导致屏幕渲染大小不对，那是 MC 的 Bug，不是我的 Bug
                                 '……虽然我很想这样说，但总有人反馈，算了
                                 Thread.Sleep(2000)
-                                ShowWindow(WindowHandle, 3)
+                                Win32BorderlessCore.MaximizeWindow(WindowHandle)
                                 WatcherLog($"已最大化 Minecraft 窗口：{MinecraftWindowHandle.ToInt64}")
                             Catch ex As Exception
                                 Logger.Warn(ex, "最大化 Minecraft 窗口时出现错误")
@@ -397,9 +403,6 @@ Public Module ModWatcher
         Private Declare Function GetClassName Lib "user32" Alias "GetClassNameA" (hWnd As IntPtr, str As StringBuilder, maxCount As Integer) As Integer
         Private Declare Function GetWindowText Lib "user32" Alias "GetWindowTextA" (hWnd As IntPtr, str As StringBuilder, maxCount As Integer) As Integer
         Private Declare Function SetWindowText Lib "user32" Alias "SetWindowTextA" (hWnd As IntPtr, str As String) As Boolean
-        Private Declare Function ShowWindow Lib "user32" (hWnd As IntPtr, cmdWindow As UInteger) As Boolean
-        Private Declare Function IsIconic Lib "user32" (hWnd As IntPtr) As Boolean
-        Private Declare Function IsWindow Lib "user32" (hWnd As IntPtr) As Boolean
         Private Declare Function GetWindowThreadProcessId Lib "user32" (hWnd As IntPtr, ByRef lpdwProcessId As Integer) As Integer
 
         Public Sub FlushPlaytimeOnce()
@@ -480,6 +483,34 @@ Public Module ModWatcher
             Catch ex As Exception
                 Logger.Warn(ex, "触发退出自动存档检查失败")
             End Try
+
+            '游戏退出后自定义命令钩子（全局 + 实例级）
+            Try
+                Dim GlobalPostExit = If(Settings.Get(Of String)("LaunchAdvancePostExit"), "").Trim()
+                Dim InstancePostExit = If(Settings.Get(Of String)("VersionAdvancePostExit", Instance:=TargetInst), "").Trim()
+                For Each HookPair In {("全局退出后", GlobalPostExit), ("实例退出后", InstancePostExit)}
+                    If HookPair.Item2 = "" Then Continue For
+                    Dim ExpandedCmd = HookPair.Item2 _
+                        .Replace("{verpath}", TargetInst.PathVersion) _
+                        .Replace("{verindie}", TargetInst.PathIndie) _
+                        .Replace("{name}", TargetInst.Name) _
+                        .Replace("{minecraft}", McFolderSelected)
+                    Dim KindLabel = HookPair.Item1
+                    RunInNewThread(
+                    Sub()
+                        Try
+                            Logger.Info($"正在执行{KindLabel}命令：{ExpandedCmd}")
+                            Using P = Process.Start(Win32BorderlessCore.CreateUserCommandStartInfo(ExpandedCmd, McFolderSelected))
+                                P?.WaitForExit(30000)
+                            End Using
+                        Catch hookEx As Exception
+                            Logger.Warn(hookEx, $"执行{KindLabel}命令失败")
+                        End Try
+                    End Sub, "PostExit Hook")
+                Next
+            Catch ex As Exception
+                Logger.Warn(ex, "处理退出后命令钩子失败")
+            End Try
         End Sub
 
         Private Shared Function HasSavesChangedSinceStart(TargetInst As McInstance, StartUtc As DateTime) As Boolean
@@ -510,7 +541,7 @@ Public Module ModWatcher
                 End Try
                 If W.State <> MinecraftState.Loading AndAlso W.State <> MinecraftState.Running Then Continue For
                 Dim Candidate = W.WindowHandle
-                If Candidate = IntPtr.Zero OrElse Not IsWindow(Candidate) Then
+                If Not Win32BorderlessCore.IsValidWindowHandle(Candidate) Then
                     Try
                         W.GameProcess.Refresh()
                         Candidate = W.GameProcess.MainWindowHandle
@@ -518,7 +549,7 @@ Public Module ModWatcher
                         Candidate = IntPtr.Zero
                     End Try
                 End If
-                If Candidate <> IntPtr.Zero AndAlso IsWindow(Candidate) Then W.WindowHandle = Candidate
+                If Win32BorderlessCore.IsValidWindowHandle(Candidate) Then W.WindowHandle = Candidate
                 OutHwnd = Candidate
                 Return W
             Next

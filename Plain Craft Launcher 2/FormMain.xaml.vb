@@ -589,7 +589,10 @@ Public Class FormMain
         '标题栏文本
         LabTitleLogo.Text = Settings.Get(Of String)("UiLogoText")
         '标题栏文本是否居左
-        PanTitleMain.ColumnDefinitions(0).Width = New GridLength(If(Settings.Get(Of Boolean)("UiLogoLeft") AndAlso Settings.Get(Of Integer)("UiLogoType") = 0, 0, 1), GridUnitType.Star)
+        Dim LogoFlushLeft = Settings.Get(Of Boolean)("UiLogoLeft") AndAlso Settings.Get(Of Integer)("UiLogoType") = 0
+        PanTitleMain.ColumnDefinitions(0).MinWidth = If(LogoFlushLeft, 0, 128)
+        PanTitleMain.ColumnDefinitions(0).Width = If(LogoFlushLeft, New GridLength(0), GridLength.Auto)
+        PanTitleMain.ColumnDefinitions(1).Width = New GridLength(If(LogoFlushLeft, 0, 1), GridUnitType.Star)
     End Sub
 
 #End Region
@@ -1008,8 +1011,8 @@ Public Class FormMain
         DownloadShader = 6
         DownloadPlugin = 7
         DownloadMap = 8
-        DownloadPresets = 9
-        DownloadServerCore = 11
+        DownloadServerCore = 9
+        DownloadPresets = 11
         DownloadManage = 12
         LinkMain = 0 'PCL Linking：联机页自身没有子页，仅用于页面切换接口
         '设置页的四个子页面，顺序与左侧导航一致
@@ -1040,12 +1043,12 @@ Public Class FormMain
     Private Function PageNameGet(Stack As PageStackData) As String
         Select Case Stack.Page
             Case PageType.InstanceSelect
-                Return LocalizationCore.TranslateText("版本选择")
+                Return LocalizationCore.TranslateText("实例选择")
             Case PageType.TaskManager
                 Return LocalizationCore.TranslateText("任务管理")
             Case PageType.InstanceSetup
-                Dim InstName = If(PageInstanceLeft.Instance Is Nothing, LocalizationCore.TranslateText("未知版本"), PageInstanceLeft.Instance.Name)
-                Return LocalizationCore.TranslateText("版本设置 - ") & InstName
+                Dim InstName = If(PageInstanceLeft.Instance Is Nothing, LocalizationCore.TranslateText("未知实例"), PageInstanceLeft.Instance.Name)
+                Return LocalizationCore.TranslateText("实例设置 - ") & InstName
             Case PageType.ResourceDetail
                 Return CType(Stack.Additional(0), ResourceProject).TranslatedName
             Case Else
@@ -1198,7 +1201,7 @@ Public Class FormMain
     Private Sub PageChangeActual(Stack As PageStackData, Optional SubType As PageSubType = -1)
         If PageCurrent = Stack AndAlso (PageCurrentSub = SubType OrElse SubType = -1) Then Return
         If Stack.Page = PageType.InstanceSetup AndAlso PageInstanceLeft.Instance IsNot Nothing AndAlso McInstanceLock.IsLocked(PageInstanceLeft.Instance) Then
-            Hint("该版本正在被修改，暂时无法进入版本设置！", HintType.Red)
+            Hint("该实例正在被修改，暂时无法进入实例设置！", HintType.Red)
             Return
         End If
         AniControlEnabled += 1

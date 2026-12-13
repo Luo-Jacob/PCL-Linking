@@ -75,6 +75,14 @@ Public Class PageDownloadServerCore
         End Sub, "Server Core Versions")
     End Sub
 
+    Private Sub BtnGoToServerMgr_Click() Handles BtnGoToServerMgr.Click
+        Dim TargetDir = TextTargetDir.Text.Trim()
+        If CheckSetDefaultServer.Checked AndAlso Not String.IsNullOrWhiteSpace(TargetDir) AndAlso IO.Directory.Exists(TargetDir) Then
+            PageToolsServer.SaveServerDir(TargetDir)
+        End If
+        FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsServer)
+    End Sub
+
     Private Sub BtnDownloadCore_Click() Handles BtnDownloadCore.Click
         Dim Core = GetSelectedCoreType()
         Dim McVer = ComboMcVersion.Text.Trim()

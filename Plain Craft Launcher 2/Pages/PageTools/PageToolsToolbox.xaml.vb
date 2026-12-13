@@ -398,9 +398,30 @@ Public Class PageToolsToolbox
 
 #Region "崩溃与日志智能分析"
 
-    Private Sub ShowCrashAnalysisDialog(InstSnap As McInstance, DiagnosisText As String, SummaryText As String, SourceDesc As String)
-        LabCrashStatus.Text = $"已完成分析（{SourceDesc}）。"
-        Dim DisplayText = $"{DiagnosisText}{vbCrLf}{vbCrLf}--- 群报障精简摘要预览（已脱敏） ---{vbCrLf}{SummaryText}"
+    Private LastAnalyzedInstance As McInstance = Nothing
+
+    Private Sub UpdateCrashFixActions(InstSnap As McInstance, FixKinds As IEnumerable(Of String))
+        LastAnalyzedInstance = InstSnap
+        Dim KindSet As New HashSet(Of String)(If(FixKinds, Enumerable.Empty(Of String)()), StringComparer.OrdinalIgnoreCase)
+        Dim TargetInst = If(InstSnap, McInstanceSelected)
+        BtnCrashFixJava.Visibility = If(KindSet.Contains("java"), Visibility.Visible, Visibility.Collapsed)
+        BtnCrashFixDownloadMod.Visibility = If(KindSet.Contains("mod_download"), Visibility.Visible, Visibility.Collapsed)
+        BtnCrashFixInstanceMod.Visibility = If(KindSet.Contains("mod_manage") AndAlso TargetInst IsNot Nothing, Visibility.Visible, Visibility.Collapsed)
+        BtnCrashFixMemory.Visibility = If(KindSet.Contains("memory") AndAlso TargetInst IsNot Nothing, Visibility.Visible, Visibility.Collapsed)
+        Dim AnyVisible = BtnCrashFixJava.Visibility = Visibility.Visible OrElse
+                         BtnCrashFixDownloadMod.Visibility = Visibility.Visible OrElse
+                         BtnCrashFixInstanceMod.Visibility = Visibility.Visible OrElse
+                         BtnCrashFixMemory.Visibility = Visibility.Visible
+        PanCrashActions.Visibility = If(AnyVisible, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Sub ShowCrashAnalysisDialog(InstSnap As McInstance, DiagnosisText As String, SummaryText As String, SourceDesc As String, FixKinds As List(Of String))
+        UpdateCrashFixActions(InstSnap, FixKinds)
+        LabCrashStatus.Text = LocalizationCore.TranslateText($"已完成分析（{SourceDesc}）。")
+        Dim ActionTip = If(FixKinds IsNot Nothing AndAlso FixKinds.Any(),
+                           vbCrLf & vbCrLf & LocalizationCore.TranslateText("💡 弹窗关闭后，可在「崩溃与日志智能分析」卡片下方直接点击快捷按钮跳转到对应修复页面。"),
+                           "")
+        Dim DisplayText = $"{DiagnosisText}{ActionTip}{vbCrLf}{vbCrLf}--- 群报障精简摘要预览（已脱敏） ---{vbCrLf}{SummaryText}"
         Dim Choice = MyMsgBox(DisplayText, $"Minecraft 崩溃与日志分析 · {SourceDesc}", "复制群报障精简摘要", "复制完整分析结论", "关闭")
         If Choice = 1 Then
             ClipboardSet(SummaryText, False)
@@ -409,6 +430,34 @@ Public Class PageToolsToolbox
             ClipboardSet(SecurityGuard.RedactUserPathAndSecrets(DiagnosisText), False)
             Hint("已复制完整分析结论！", HintType.Green)
         End If
+    End Sub
+
+    Private Sub BtnCrashFixJava_Click() Handles BtnCrashFixJava.Click
+        FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsJava)
+    End Sub
+
+    Private Sub BtnCrashFixDownloadMod_Click() Handles BtnCrashFixDownloadMod.Click
+        FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadMod)
+    End Sub
+
+    Private Sub BtnCrashFixInstanceMod_Click() Handles BtnCrashFixInstanceMod.Click
+        Dim TargetInst = If(LastAnalyzedInstance, McInstanceSelected)
+        If TargetInst Is Nothing Then
+            Hint("当前未选中具体实例，请先在首页选择实例后再管理 Mod！", HintType.Blue)
+            Return
+        End If
+        PageInstanceLeft.Instance = TargetInst
+        FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceMod)
+    End Sub
+
+    Private Sub BtnCrashFixMemory_Click() Handles BtnCrashFixMemory.Click
+        Dim TargetInst = If(LastAnalyzedInstance, McInstanceSelected)
+        If TargetInst Is Nothing Then
+            Hint("当前未选中具体实例，请先在首页选择实例后再调整内存！", HintType.Blue)
+            Return
+        End If
+        PageInstanceLeft.Instance = TargetInst
+        FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceSetup)
     End Sub
 
     Private Sub BtnCrashAnalyzeInstance_Click() Handles BtnCrashAnalyzeInstance.Click
@@ -426,9 +475,10 @@ Public Class PageToolsToolbox
                 Dim Analyzer As New CrashAnalyzer(InstSnap)
                 Dim Diag = Analyzer.AnalyzeInstanceOfflineOrRecent(MatchedFiles)
                 Dim Suspicious = Analyzer.LastSuspiciousLines
+                Dim FixKinds = Analyzer.GetRecommendedFixKinds(Diag)
                 Dim Summary = CrashAnalyzer.BuildRedactedBugSummary(InstSnap, Diag, Suspicious)
                 Dim SourceLabel = If(MatchedFiles.Any(), String.Join("、", MatchedFiles.Take(3)), InstSnap.Name)
-                RunInUi(Sub() ShowCrashAnalysisDialog(InstSnap, Diag, Summary, SourceLabel))
+                RunInUi(Sub() ShowCrashAnalysisDialog(InstSnap, Diag, Summary, SourceLabel, FixKinds))
             Catch ex As Exception
                 RunInUi(
                 Sub()
@@ -456,8 +506,9 @@ Public Class PageToolsToolbox
             Try
                 Dim Analyzer As New CrashAnalyzer(InstSnap)
                 Dim Diag = Analyzer.AnalyzeImportedFile(TargetPath)
+                Dim FixKinds = Analyzer.GetRecommendedFixKinds(Diag)
                 Dim Summary = CrashAnalyzer.BuildRedactedBugSummary(InstSnap, Diag, Analyzer.LastSuspiciousLines)
-                RunInUi(Sub() ShowCrashAnalysisDialog(InstSnap, Diag, Summary, Path.GetFileName(TargetPath)))
+                RunInUi(Sub() ShowCrashAnalysisDialog(InstSnap, Diag, Summary, Path.GetFileName(TargetPath), FixKinds))
             Catch ex As Exception
                 RunInUi(
                 Sub()

@@ -41,7 +41,7 @@
                         <TextBlock x:Name="LabSoftwareName" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="PCL Linking修改版" />
 
                         <TextBlock Grid.Row="1" VerticalAlignment="Center" Opacity="0.75" Text="当前版本" Margin="0,0,18,0" />
-                        <TextBlock x:Name="LabVersion" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Text="v 1.2.0" />
+                        <TextBlock x:Name="LabVersion" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Text="v 1.3.0" />
 
                         <TextBlock Grid.Row="2" VerticalAlignment="Top" Margin="0,4,18,0" Opacity="0.75" Text="开源衍生" />
                         <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4,0,6" TextWrapping="Wrap" LineHeight="20"
@@ -67,6 +67,17 @@
                     </WrapPanel>
                     <TextBlock x:Name="LabUpdateStatus" FontSize="12" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap"
                                Text="仓库：Luo-Jacob/PCL-Linking（默认在检测到 GitHub Releases 新版后自动核验 SHA-256 下载并覆盖重启）。" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardMigration" Margin="0,0,0,15" Title="换机一键迁移包 (.pcllk-migrate.zip)" IsSwapped="True" CanSwap="True">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock x:Name="LabMigrationStatus" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="将启动器设置、皮肤站预设、常用配置清单、全局快捷键、好友名单与通用 options.txt 模板一键打包导出，换电脑时安全导入恢复（默认自动脱敏登录令牌与密码）。" />
+                    <WrapPanel>
+                        <local:MyButton x:Name="BtnExportMigration" Text="导出迁移包 (已脱敏凭证)" MinWidth="172" Height="32" Padding="12,0" ColorType="Highlight" Margin="0,0,12,4" />
+                        <local:MyButton x:Name="BtnImportMigration" Text="导入迁移包并恢复" MinWidth="148" Height="32" Padding="12,0" Margin="0,0,0,4" />
+                    </WrapPanel>
                 </StackPanel>
             </local:MyCard>
 
@@ -132,7 +143,7 @@
             </local:MyCard>
 
             <TextBlock x:Name="LabFooterVersion" HorizontalAlignment="Center" Margin="0,-5,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.2.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.3.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

@@ -44,6 +44,11 @@ Public Class MySkin
     Public Sub BtnSkinSave_Click() Handles BtnSkinSave.Click
         Save(Loader)
     End Sub
+
+    Private Sub BtnSkin3DOpen_Click() Handles BtnSkin3DOpen.Click
+        FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
+        RunInUi(Sub() FrmToolsOther?.ExpandSection("skin3d"))
+    End Sub
     Public Shared Sub Save(Loader As LoaderTask(Of (String, String), String))
         Dim Address = Loader.Output
         If Not Loader.State = LoadState.Finished Then

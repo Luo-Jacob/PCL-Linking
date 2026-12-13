@@ -54,12 +54,15 @@ public record McComponents(string MinecraftVersion, Dictionary<ModLoaders, strin
     [JsonIgnore]
     public string? OptiFineVersion => OptiFineEntry?["InstanceName"]?.Value<string>()?.AfterLast("-OptiFine_");
     public McComponents(string minecraftVersion, JObject? optiFineEntry, string? forgeVersion,
-        string? neoForgeVersion, string? fabricVersion, string? fabricApiVersion, string? optiFabricVersion, string? liteLoaderVersion)
+        string? neoForgeVersion, string? fabricVersion, string? fabricApiVersion, string? optiFabricVersion, string? liteLoaderVersion,
+        string? quiltVersion = null, string? cleanroomVersion = null)
         : this(minecraftVersion, [], optiFineEntry, fabricApiVersion, optiFabricVersion) {
         if (forgeVersion is not null) ModLoaderVersions[ModLoaders.Forge] = forgeVersion;
         if (neoForgeVersion is not null) ModLoaderVersions[ModLoaders.NeoForge] = neoForgeVersion;
         if (fabricVersion is not null) ModLoaderVersions[ModLoaders.Fabric] = fabricVersion;
         if (liteLoaderVersion is not null) ModLoaderVersions[ModLoaders.LiteLoader] = liteLoaderVersion;
+        if (quiltVersion is not null) ModLoaderVersions[ModLoaders.Quilt] = quiltVersion;
+        if (cleanroomVersion is not null) ModLoaderVersions[ModLoaders.Cleanroom] = cleanroomVersion;
     }
     public bool IsEquivalentTo(McComponents other) =>
         MinecraftVersion == other.MinecraftVersion &&

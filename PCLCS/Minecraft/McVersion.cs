@@ -136,10 +136,17 @@ public sealed class McVersion {
         if (jsonText.ContainsIgnoreCase("liteloader")) {
             ModLoaderVersions[ModLoaders.LiteLoader] = jsonText.RegexSeek(@"(?<=com\.mumfrey:liteloader:)[^\"":/]+") ?? "未知版本";
         }
-        // Fabric、Forge、NeoForge
-        if (jsonText.ContainsIgnoreCase("net.fabricmc:fabric-loader") || jsonText.ContainsIgnoreCase("org.quiltmc:quilt-loader")) {
-            ModLoaderVersions[ModLoaders.Fabric] = jsonText.RegexSeek(@"(?<=(net\.fabricmc:fabric-loader:|org\.quiltmc:quilt-loader:))[0-9\.]+(\+build.[0-9]+)?")?
+        // Quilt、Fabric、Cleanroom、NeoForge、Forge
+        if (jsonText.ContainsIgnoreCase("org.quiltmc:quilt-loader")) {
+            ModLoaderVersions[ModLoaders.Quilt] = jsonText.RegexSeek(@"(?<=org\.quiltmc:quilt-loader:)[0-9\.]+(\+build.[0-9]+)?")?
+                                                       .Replace("+build", "") ?? "未知版本";
+        } else if (jsonText.ContainsIgnoreCase("net.fabricmc:fabric-loader")) {
+            ModLoaderVersions[ModLoaders.Fabric] = jsonText.RegexSeek(@"(?<=net\.fabricmc:fabric-loader:)[0-9\.]+(\+build.[0-9]+)?")?
                                                         .Replace("+build", "") ?? "未知版本";
+        } else if (jsonText.ContainsIgnoreCase("com.cleanroommc:cleanroom") || jsonText.ContainsIgnoreCase("cleanroommc")) {
+            ModLoaderVersions[ModLoaders.Cleanroom] = jsonText.RegexSeek(@"(?<=com\.cleanroommc:cleanroom:)[^\"":/]+")
+                                                           ?? jsonText.RegexSeek(@"(?<=cleanroom-)[^\"":/]+")
+                                                           ?? "未知版本";
         } else if (jsonText.ContainsIgnoreCase("net.neoforge")) {
             // 1.20.1 JSON 范例："--fml.forgeVersion", "47.1.99"
             // 1.20.2+ JSON 范例："--fml.neoForgeVersion", "20.6.119-beta"

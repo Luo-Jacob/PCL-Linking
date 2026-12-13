@@ -260,7 +260,7 @@ Public Class ResourceProject
                         Case 4480 : Tags.Add("基于地图")
                         Case 4481 : Tags.Add("轻量")
                         Case 4482 : Tags.Add("大型")
-                            '资源包
+                            '材质包
                         Case 403 : Tags.Add("原版风")
                         Case 400 : Tags.Add("写实风")
                         Case 401 : Tags.Add("现代风")
@@ -275,7 +275,7 @@ Public Class ResourceProject
                         Case 396 : Tags.Add("128x")
                         Case 397 : Tags.Add("256x")
                         Case 398 : Tags.Add("超高清")
-                        Case 5193 : Tags.Add("数据包") '有这个 Tag 的项会从资源包请求中被移除
+                        Case 5193 : Tags.Add("数据包") '有这个 Tag 的项会从材质包请求中被移除
                             '光影包
                         Case 6553 : Tags.Add("写实风")
                         Case 6554 : Tags.Add("幻想风")
@@ -363,6 +363,52 @@ Public Class ResourceProject
                     Case "world_management" : Tags.Add("世界管理")
                     Case "misc" : Tags.Add("实用工具")
                 End Select
+#End Region
+                ElseIf Platform = ResourcePlatforms.PlanetMinecraft Then
+#Region "PlanetMinecraft"
+                Id = If(Data("id")?.ToString(), "")
+                Slug = Id
+                RawName = If(Data("title")?.ToString(), Id)
+                Description = If(Data("description")?.ToString(), "")
+                Website = If(Data("link")?.ToString(), "https://www.planetminecraft.com/")
+                Types = If(Data("resType") IsNot Nothing, CType(Data("resType").ToObject(Of Integer)(), ResourceTypes), ResourceTypes.ResourcePack)
+                ModLoaders = ModLoaders.None
+                DownloadCount = 0
+                Dim Dt As DateTime
+                If DateTime.TryParse(Data("pubDate")?.ToString(), Dt) Then
+                    LastUpdate = Dt
+                Else
+                    LastUpdate = Date.Now
+                End If
+                Dim Thumb = Data("thumb")?.ToString()
+                LogoUrl = If(String.IsNullOrWhiteSpace(Thumb), Nothing, Thumb)
+                Drops = New List(Of Integer)
+                Tags = New List(Of String) From {"PMC"}
+#End Region
+            ElseIf Platform = ResourcePlatforms.GitHub Then
+#Region "GitHub"
+                Dim FullName = If(Data("full_name")?.ToString(), If(Data("name")?.ToString(), ""))
+                Id = "gh:" & FullName
+                Slug = FullName
+                RawName = If(Data("name")?.ToString(), FullName)
+                Description = If(Data("description")?.ToString(), "")
+                Website = If(Data("html_url")?.ToString(), $"https://github.com/{FullName}")
+                Types = If(Data("_resType") IsNot Nothing, CType(Data("_resType").ToObject(Of Integer)(), ResourceTypes), ResourceTypes.Mod)
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("stargazers_count")?.ToObject(Of Integer)(), 0)
+                Dim PushedRaw = If(Data("pushed_at")?.ToString(), Data("updated_at")?.ToString())
+                Dim Dt As DateTime
+                If DateTime.TryParse(PushedRaw, Dt) Then
+                    LastUpdate = Dt.ToLocalTime()
+                Else
+                    LastUpdate = Date.Now
+                End If
+                Dim Avatar = Data("owner")?("avatar_url")?.ToString()
+                LogoUrl = If(String.IsNullOrWhiteSpace(Avatar), Nothing, Avatar)
+                Drops = New List(Of Integer)
+                Tags = New List(Of String) From {"GitHub"}
+                Dim Lang = Data("language")?.ToString()
+                If Not String.IsNullOrWhiteSpace(Lang) Then Tags.Add(Lang)
 #End Region
             ElseIf Platform = ResourcePlatforms.SpigotMC Then
 #Region "SpigotMC"
@@ -492,7 +538,7 @@ Public Class ResourceProject
                         Case "quests" : Tags.Add("任务")
                         Case "kitchen-sink" : Tags.Add("水槽包")
                         Case "lightweight" : Tags.Add("轻量")
-                            '资源包
+                            '材质包
                         Case "simplistic" : Tags.Add("简洁")
                         Case "combat" : Tags.Add("战斗")
                         Case "tweaks" : Tags.Add("改良")
@@ -572,6 +618,17 @@ Public Class ResourceProject
         ElseIf Platform = ResourcePlatforms.SpigotMC Then 'SpigotMC
             Dim RawId = If(ProjectId.StartsWith("spigot:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(7), ProjectId)
             Return New ResourceProject(DlModRequest("https://api.spiget.org/v2/resources/" & RawId), ResourcePlatforms.SpigotMC)
+        ElseIf Platform = ResourcePlatforms.GitHub Then 'GitHub
+            Dim FullName = If(ProjectId.StartsWith("gh:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(3), ProjectId)
+            Return New ResourceProject(CType(WikiAndCommunityCore.FetchGitHubJson("https://api.github.com/repos/" & FullName), JObject), ResourcePlatforms.GitHub)
+        ElseIf Platform = ResourcePlatforms.PlanetMinecraft Then 'PlanetMinecraft
+            Dim FallbackObj As New JObject From {
+                {"id", ProjectId},
+                {"title", "Planet Minecraft 资源"},
+                {"description", "请在浏览器中打开 Planet Minecraft 查看详情与下载。"},
+                {"link", "https://www.planetminecraft.com/"}
+            }
+            Return New ResourceProject(FallbackObj, ResourcePlatforms.PlanetMinecraft)
         Else 'Modrinth
             Return New ResourceProject(DlModRequest("https://api.modrinth.com/v2/project/" & ProjectId), ResourcePlatforms.Modrinth)
         End If
@@ -592,7 +649,8 @@ Public Class ResourceProject
         Next
         If Not MissingProjectIds.Any() Then Return
         '联网获取剩余的工程对象
-        If Platform = ResourcePlatforms.Hangar OrElse Platform = ResourcePlatforms.SpigotMC Then
+        If Platform = ResourcePlatforms.Hangar OrElse Platform = ResourcePlatforms.SpigotMC OrElse
+           Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft Then
             For Each MissingId In MissingProjectIds
                 Yield FromProjectId(MissingId, Platform)
             Next
@@ -640,7 +698,7 @@ Public Class ResourceProject
         '获取版本描述
         Dim GameVersionDescription As String
         If Drops Is Nothing OrElse Not Drops.Any() Then
-            GameVersionDescription = LocalizationCore.TranslateText("仅快照版本") '#5412
+            GameVersionDescription = LocalizationCore.TranslateText(If(Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft, "见发布详情", "仅快照版本")) '#5412
         Else
             Dim Segments As New List(Of String)
             Dim IsOld As Boolean = False
@@ -737,7 +795,8 @@ Public Class ResourceProject
                 '仅显示 Mod 加载器
                 NewItem.LabVersion.Text = ModLoaderDescriptionFull
             End If
-            NewItem.LabSource.Text = If(Platform = ResourcePlatforms.SpigotMC, "SpigotMC", Platform.ToString)
+            NewItem.LabSource.Text = If(Platform = ResourcePlatforms.SpigotMC, "SpigotMC",
+                                        If(Platform = ResourcePlatforms.PlanetMinecraft, "PMC", Platform.ToString))
             NewItem.LabTime.Text = LocalizationCore.TranslateText(StringUtils.FormatTimeSpan(LastUpdate - Date.Now, True))
             NewItem.LabDownload.Text = FormatCompactDownloadCount(DownloadCount)
             SetupAction?.Invoke(NewItem)
@@ -758,7 +817,9 @@ Public Class ResourceProject
     Public Sub ApplyLogoToMyImage(Img As MyImage)
         If String.IsNullOrEmpty(LogoUrl) Then
             Img.Source = PathImage & "Icons/NoIcon.png"
-        ElseIf Platform = ResourcePlatforms.Hangar OrElse Platform = ResourcePlatforms.SpigotMC OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then
+        ElseIf Platform = ResourcePlatforms.Hangar OrElse Platform = ResourcePlatforms.SpigotMC OrElse
+               Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft OrElse
+               Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then
             Img.Source = LogoUrl
             Img.FallbackSource = PathImage & "Icons/NoIcon.png"
         Else

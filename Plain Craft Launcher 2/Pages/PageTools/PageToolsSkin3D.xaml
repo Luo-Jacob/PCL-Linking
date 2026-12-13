@@ -19,7 +19,11 @@
                             <local:MyComboBoxItem Content="96×96" Tag="96" />
                             <local:MyComboBoxItem Content="128×128" Tag="128" />
                         </local:MyComboBox>
-                        <local:MyButton x:Name="BtnExportAvatar" Text="导出头像 (.png)" MinWidth="118" Height="32" Padding="12,0" Margin="0,0,0,6" />
+                        <local:MyButton x:Name="BtnExportAvatar" Text="导出头像 (.png)" MinWidth="118" Height="32" Padding="12,0" Margin="0,0,10,6" />
+                        <local:MyButton x:Name="BtnUploadMsSkin" Text="上传为正版皮肤" MinWidth="128" Height="32" Padding="12,0" Margin="0,0,10,6"
+                                        ToolTip="将当前预览的皮肤及手臂模型 (classic/slim) 上传到已登录的微软正版账号" />
+                        <local:MyButton x:Name="BtnManageMsCapes" Text="正版披风管理" MinWidth="116" Height="32" Padding="12,0" Margin="0,0,0,6"
+                                        ToolTip="查看并切换或隐藏当前微软正版账号已拥有的披风" />
                     </WrapPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -31,6 +35,17 @@
                         <local:MyTextBox Grid.Column="1" x:Name="TextLookupName" HintText="输入正版玩家名" Margin="0,0,8,0" />
                         <local:MyButton Grid.Column="2" x:Name="BtnLookupMojang" Text="在线获取" MinWidth="92" Height="28" Padding="10,0" />
                     </Grid>
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="在线皮肤库" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <local:MyTextBox Grid.Column="1" x:Name="TextSearchOnlineSkin" HintText="搜索 LittleSkin 公开皮肤库关键词（留空列出热门皮肤）" Margin="0,0,8,0" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnSearchOnlineSkin" Text="搜索皮肤库" MinWidth="92" Height="28" Padding="10,0" ColorType="Highlight" />
+                    </Grid>
+                    <StackPanel x:Name="PanOnlineSkinResults" Margin="0,8,0,0" Visibility="Collapsed" />
                     <TextBlock x:Name="LabSkinInfo" Margin="0,10,0,0" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Text="默认 Steve" />
                 </StackPanel>
             </local:MyCard>
@@ -39,25 +54,25 @@
                 <StackPanel Margin="25,40,25,18">
                     <WrapPanel Margin="0,0,0,12">
                         <TextBlock Text="手臂模型" VerticalAlignment="Center" Margin="0,0,10,6" />
-                        <local:MyComboBox x:Name="ComboArmModel" Width="130" Margin="0,0,18,6">
+                        <local:MyComboBox x:Name="ComboArmModel" MinWidth="136" Margin="0,0,18,6">
                             <local:MyComboBoxItem Content="经典 (Steve)" IsSelected="True" Tag="0" />
                             <local:MyComboBoxItem Content="纤细 (Alex)" Tag="1" />
                         </local:MyComboBox>
                         <TextBlock Text="动作姿态" VerticalAlignment="Center" Margin="0,0,10,6" />
-                        <local:MyComboBox x:Name="ComboPoseMode" Width="116" Margin="0,0,18,6">
+                        <local:MyComboBox x:Name="ComboPoseMode" MinWidth="126" Margin="0,0,18,6">
                             <local:MyComboBoxItem Content="行走摆臂" IsSelected="True" Tag="0" />
                             <local:MyComboBoxItem Content="轻微呼吸" Tag="1" />
                             <local:MyComboBoxItem Content="静态站姿" Tag="2" />
                         </local:MyComboBox>
                         <TextBlock Text="背部饰品" VerticalAlignment="Center" Margin="0,0,10,6" />
-                        <local:MyComboBox x:Name="ComboBackAccessory" Width="154" Margin="0,0,18,6">
+                        <local:MyComboBox x:Name="ComboBackAccessory" MinWidth="180" Margin="0,0,18,6">
                             <local:MyComboBoxItem Content="自动 (有披风时显示)" IsSelected="True" Tag="Auto" />
                             <local:MyComboBoxItem Content="披风 (Cape)" Tag="Cape" />
                             <local:MyComboBoxItem Content="鞘翅 (Elytra)" Tag="Elytra" />
                             <local:MyComboBoxItem Content="不显示" Tag="None" />
                         </local:MyComboBox>
                         <TextBlock Text="预览背景" VerticalAlignment="Center" Margin="0,0,10,6" />
-                        <local:MyComboBox x:Name="ComboPreviewBg" Width="130" Margin="0,0,18,6">
+                        <local:MyComboBox x:Name="ComboPreviewBg" MinWidth="148" Margin="0,0,18,6">
                             <local:MyComboBoxItem Content="透明棋盘" IsSelected="True" Tag="Checker" />
                             <local:MyComboBoxItem Content="纯白背景" Tag="White" />
                             <local:MyComboBoxItem Content="暗夜深灰" Tag="Dark" />
@@ -68,7 +83,7 @@
                         <local:MyButton x:Name="BtnResetCamera" Text="重置视角" MinWidth="88" Height="28" Padding="10,0" Margin="0,0,0,6" />
                     </WrapPanel>
 
-                    <Border x:Name="ViewportHost" Height="420" CornerRadius="8" BorderThickness="1" BorderBrush="#1A000000" Background="#12000000" ClipToBounds="True" Cursor="SizeAll">
+                    <Border x:Name="ViewportHost" Height="340" CornerRadius="8" BorderThickness="1" BorderBrush="#1A000000" Background="#12000000" ClipToBounds="True" Cursor="SizeAll">
                         <Viewport3D x:Name="SkinViewport" RenderOptions.BitmapScalingMode="NearestNeighbor">
                             <Viewport3D.Camera>
                                 <PerspectiveCamera x:Name="MainCamera" Position="0,0.4,7.2" LookDirection="0,-0.05,-1" UpDirection="0,1,0" FieldOfView="40" />
@@ -88,7 +103,7 @@
                 </StackPanel>
             </local:MyCard>
             <TextBlock HorizontalAlignment="Center" Margin="0,-5,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.2.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.3.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
 
         </StackPanel>
     </local:MyScrollViewer>

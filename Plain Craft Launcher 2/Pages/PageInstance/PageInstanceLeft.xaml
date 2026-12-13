@@ -43,7 +43,7 @@
                           LogoScale="0.93" Logo="M768 128H256c-70.4 0-128 57.6-128 128v512c0 70.4 57.6 128 128 128h512c70.4 0 128-57.6 128-128V256c0-70.4-57.6-128-128-128zM256 213.333h512c23.467 0 42.667 19.2 42.667 42.667v170.667H213.333V256c0-23.467 19.2-42.667 42.667-42.667zM768 810.667H256c-23.467 0-42.667-19.2-42.667-42.667V512h597.334v256c0 23.467-19.2 42.667-42.667 42.667z" />
         <local:MyListItem x:Name="ItemSnapshot" IsScaleAnimationEnabled="False" Type="RadioBox" Tag="7" MinPaddingRight="35" Height="36" VerticalAlignment="Top" Title="实例快照"
                           LogoScale="0.95" Logo="M512 128c-211.2 0-384 172.8-384 384H42.667l128 149.333 128-149.333H213.333c0-166.4 132.267-298.667 298.667-298.667S810.667 345.6 810.667 512 678.4 810.667 512 810.667c-81.067 0-157.867-32-213.333-89.6l-59.734 59.733C309.333 853.333 405.333 896 512 896c211.2 0 384-172.8 384-384S723.2 128 512 128z m-42.667 213.333v213.334l183.467 106.666 42.667-70.4-140.8-83.2V341.333h-85.334z" />
-        <local:MyListItem x:Name="ItemAssets" IsScaleAnimationEnabled="False" Type="RadioBox" Tag="8" MinPaddingRight="35" Height="36" VerticalAlignment="Top" Title="资源与光影"
+        <local:MyListItem x:Name="ItemAssets" IsScaleAnimationEnabled="False" Type="RadioBox" Tag="8" MinPaddingRight="35" Height="36" VerticalAlignment="Top" Title="资源与文件"
                           LogoScale="0.92" Logo="M160 192h704a64 64 0 0 1 64 64v512a64 64 0 0 1-64 64H160a64 64 0 0 1-64-64V256a64 64 0 0 1 64-64z m0 64v512h704V256H160z m96 384l144-160 112 128 160-192 144 224H256z m96-288a48 48 0 1 1 0 96 48 48 0 0 1 0-96z" />
     </StackPanel>
 </local:MyPageLeft>

@@ -3,6 +3,9 @@ Public Class PageDownloadManage
 
     Private IsFirstLoaded As Boolean = False
     Private IsSyncingHistoryToggle As Boolean = False
+    Private IsSyncingQuickToggles As Boolean = False
+    Private IsSyncingCasToggle As Boolean = False
+    Private LastCasSummary As ModHardlinkPoolCore.CasScanSummary = Nothing
     Private AllInstances As New List(Of McInstance)
     Private UpdatablePacks As New List(Of (Instance As McInstance, Meta As ModpackUpdater.ModpackMeta))
     Private LastSpeedResults As List(Of DownloadHistoryCore.SourceSpeedResult) = Nothing
@@ -20,6 +23,13 @@ Public Class PageDownloadManage
         Finally
             IsSyncingHistoryToggle = False
         End Try
+        IsSyncingCasToggle = True
+        Try
+            CheckEnableCasPool.Checked = Settings.Get(Of Boolean)("ToolModCasPool")
+        Finally
+            IsSyncingCasToggle = False
+        End Try
+        SyncQuickDownloadToggles()
 
         If Not IsFirstLoaded Then
             IsFirstLoaded = True
@@ -28,8 +38,16 @@ Public Class PageDownloadManage
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
+        SyncQuickDownloadToggles()
         RefreshAllSections()
         Hint("已刷新下载管理与工具面板", Log:=False)
+    End Sub
+
+    Public Sub FocusThirdPartyPacksCard()
+        If CardThirdPartyPacks Is Nothing Then Return
+        CardThirdPartyPacks.IsSwapped = False
+        CardThirdPartyPacks.TriggerForceResize()
+        RunInUi(Sub() CardThirdPartyPacks.BringIntoView())
     End Sub
 
     Private Sub RefreshAllSections()
@@ -79,11 +97,42 @@ Public Class PageDownloadManage
         BtnCartInstallAll.IsEnabled = AllInstances.Any() AndAlso DownloadCartCore.Count() > 0
     End Sub
 
+    Private Sub SyncQuickDownloadToggles()
+        IsSyncingQuickToggles = True
+        Try
+            CheckQuickEnableCart.Checked = Settings.Get(Of Boolean)("ToolDownloadEnableCart")
+            CheckQuickShowLatest.Checked = Settings.Get(Of Boolean)("ToolDownloadShowLatestOnly")
+            CheckQuickAutoDeps.Checked = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
+        Finally
+            IsSyncingQuickToggles = False
+        End Try
+    End Sub
+
+    Private Sub QuickDownloadToggle_Change() Handles CheckQuickEnableCart.Change, CheckQuickShowLatest.Change, CheckQuickAutoDeps.Change
+        If IsSyncingQuickToggles Then Return
+        Settings.Set("ToolDownloadEnableCart", CheckQuickEnableCart.Checked)
+        Settings.Set("ToolDownloadShowLatestOnly", CheckQuickShowLatest.Checked)
+        Settings.Set("ToolDownloadAutoDeps", CheckQuickAutoDeps.Checked)
+        RefreshCartList()
+        Hint("下载便捷开关已保存！", HintType.Green)
+    End Sub
+
+    Private Sub BtnEnableCartFeature_Click() Handles BtnEnableCartFeature.Click
+        Settings.Set("ToolDownloadEnableCart", True)
+        SyncQuickDownloadToggles()
+        RefreshCartList()
+        Hint("已启用「添加到待装清单」！现在去 Mod / 光影 / 材质包页面即可看到「+」加购按钮。", HintType.Green)
+    End Sub
+
     Private Sub RefreshCartList()
         PanCartItems.Children.Clear()
         Dim Items = DownloadCartCore.GetItems()
+        Dim CartEnabled = Settings.Get(Of Boolean)("ToolDownloadEnableCart")
         CardCart.Title = LocalizationCore.TranslateText($"批量待装队列（{Items.Count} 项）")
-        HintCartEmpty.Visibility = If(Items.Any(), Visibility.Collapsed, Visibility.Visible)
+        If PanCartDisabledBanner IsNot Nothing Then
+            PanCartDisabledBanner.Visibility = If(Not CartEnabled, Visibility.Visible, Visibility.Collapsed)
+        End If
+        HintCartEmpty.Visibility = If(CartEnabled AndAlso Not Items.Any(), Visibility.Visible, Visibility.Collapsed)
         BtnCartInstallAll.IsEnabled = Items.Any() AndAlso AllInstances.Any()
         BtnCartClearAll.IsEnabled = Items.Any()
 
@@ -92,7 +141,7 @@ Public Class PageDownloadManage
             Dim PlatLabel = If(LocalEntry.Project.Platform = ResourcePlatforms.CurseForge, "CurseForge", "Modrinth")
             Dim TypeLabel = "Mod"
             Select Case LocalEntry.ResourceType
-                Case ResourceTypes.ResourcePack : TypeLabel = "资源包"
+                Case ResourceTypes.ResourcePack : TypeLabel = "材质包"
                 Case ResourceTypes.Shader : TypeLabel = "光影包"
                 Case ResourceTypes.DataPack : TypeLabel = "数据包"
             End Select
@@ -332,6 +381,301 @@ Public Class PageDownloadManage
             Row.Buttons = {BtnRetry, BtnReinstall, BtnDel}
             PanHistoryItems.Children.Add(Row)
         Next
+    End Sub
+
+#End Region
+
+#Region "6. 跨实例 Mod 硬链接去重池 (CAS)"
+
+    Private Function GetCasPoolDir() As String
+        Return IO.Path.Combine(McFolderSelected.TrimEnd("\"c), "PCL_ModPool")
+    End Function
+
+    Private Sub CheckEnableCasPool_Change() Handles CheckEnableCasPool.Change
+        If IsSyncingCasToggle Then Return
+        Settings.Set("ToolModCasPool", CheckEnableCasPool.Checked)
+        Hint(If(CheckEnableCasPool.Checked, "已启用跨实例 Mod 硬链接去重池（复用或安装 Mod 时自动硬链接节省磁盘空间）", "已关闭跨实例 Mod 硬链接去重池（默认仅复制独立文件）"), HintType.Blue)
+    End Sub
+
+    Private Sub BtnCasScan_Click() Handles BtnCasScan.Click
+        If String.IsNullOrWhiteSpace(McFolderSelected) Then
+            Hint("请先选择一个 Minecraft 文件夹！", HintType.Red)
+            Return
+        End If
+        BtnCasScan.IsEnabled = False
+        LabCasSummary.Text = "正在计算跨实例 Mod SHA-256..."
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Summary = ModHardlinkPoolCore.ScanAllInstancesMods(McFolderSelected, GetCasPoolDir())
+                RunInUi(
+                Sub()
+                    BtnCasScan.IsEnabled = True
+                    LastCasSummary = Summary
+                    RenderCasModList()
+                End Sub)
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    BtnCasScan.IsEnabled = True
+                    LabCasSummary.Text = "扫描失败"
+                    Hint($"扫描跨实例 Mod 库失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "CAS Mod Scan")
+    End Sub
+
+    Private Sub TextCasSearch_TextChanged() Handles TextCasSearch.TextChanged
+        RenderCasModList()
+    End Sub
+
+    Private Sub RenderCasModList()
+        PanCasModList.Children.Clear()
+        If LastCasSummary Is Nothing Then Return
+        Dim ReclaimMb = LastCasSummary.ReclaimableBytes / (1024.0 * 1024.0)
+        LabCasSummary.Text = $"共 {LastCasSummary.TotalModFiles} 个文件，去重后 {LastCasSummary.UniqueModCount} 个独立 Mod，可节省 {ReclaimMb:F1} MB（重复 {LastCasSummary.DuplicateFileCount} 份）"
+
+        Dim Filter = If(TextCasSearch.Text, "").Trim()
+        Dim Filtered = LastCasSummary.Entries.Where(Function(e) Filter = "" OrElse e.FileName.IndexOf(Filter, StringComparison.OrdinalIgnoreCase) >= 0).Take(60).ToList()
+        For Each Entry In Filtered
+            Dim LocalEntry = Entry
+            Dim SizeMb = LocalEntry.SizeBytes / (1024.0 * 1024.0)
+            Dim Row As New MyListItem With {
+                .Title = LocalEntry.FileName,
+                .Info = $"{SizeMb:F2} MB · 实例 ({LocalEntry.InstanceNames.Count})：{String.Join(", ", LocalEntry.InstanceNames.Take(4))}{If(LocalEntry.InstanceNames.Count > 4, " 等", "")}",
+                .Height = 42,
+                .Type = MyListItem.CheckType.Clickable,
+                .Logo = "pack://application:,,,/images/Blocks/Anvil.png"
+            }
+            Dim BtnInstallToInst As New MyIconButton With {
+                .ToolTip = "安装此 Mod 到目标实例" & If(Settings.Get(Of Boolean)("ToolModCasPool"), "（硬链接池）", "（独立副本）"),
+                .Logo = "M469 469V128a43 43 0 0 1 86 0v341h341a43 43 0 0 1 0 86H555v341a43 43 0 0 1-86 0V555H128a43 43 0 0 1 0-86h341z"
+            }
+            AddHandler BtnInstallToInst.Click,
+            Sub()
+                If Not AllInstances.Any() Then
+                    Hint("暂无可用的游戏实例！", HintType.Red)
+                    Return
+                End If
+                Dim Radios = AllInstances.Select(Function(inst) CType(New MyRadioBox With {.Text = inst.Name}, IMyRadio)).ToArray()
+                Dim Picked = MyMsgBoxSelect(Radios, $"将「{LocalEntry.FileName}」安装到哪个实例？", "安装", "取消")
+                If Picked Is Nothing Then Return
+                Dim TargetInst = AllInstances(Picked.Value)
+                Try
+                    Dim UseCas = Settings.Get(Of Boolean)("ToolModCasPool")
+                    Dim Dest = ModHardlinkPoolCore.InstallModFromLibrary(LocalEntry.SamplePath, TargetInst.PathIndie & "mods\", UseCas, GetCasPoolDir())
+                    Hint($"已安装 {IO.Path.GetFileName(Dest)} 到「{TargetInst.Name}」" & If(UseCas, "（硬链接模式）", ""), HintType.Green)
+                Catch ex As Exception
+                    Hint($"安装 Mod 失败：{ex.Message}", HintType.Red)
+                End Try
+            End Sub
+            Row.Buttons = {BtnInstallToInst}
+            PanCasModList.Children.Add(Row)
+        Next
+    End Sub
+
+    Private Sub BtnCasDeduplicate_Click() Handles BtnCasDeduplicate.Click
+        If Not Settings.Get(Of Boolean)("ToolModCasPool") Then
+            If MyMsgBox("跨实例 Mod 硬链接去重池当前处于关闭状态。是否立即开启并对当前所有重复 Mod 执行 NTFS 硬链接去重？", "启用并去重", "开启并去重", "取消") <> 1 Then Return
+            Settings.Set("ToolModCasPool", True)
+            IsSyncingCasToggle = True
+            CheckEnableCasPool.Checked = True
+            IsSyncingCasToggle = False
+        End If
+        BtnCasDeduplicate.IsEnabled = False
+        LabCasSummary.Text = "正在创建 NTFS 硬链接去重池..."
+        RunInNewThread(
+        Sub()
+            Try
+                Dim PoolDir = GetCasPoolDir()
+                Dim Res = ModHardlinkPoolCore.DeduplicateToPool(McFolderSelected, PoolDir)
+                Dim Updated = ModHardlinkPoolCore.ScanAllInstancesMods(McFolderSelected, PoolDir)
+                RunInUi(
+                Sub()
+                    BtnCasDeduplicate.IsEnabled = True
+                    LastCasSummary = Updated
+                    RenderCasModList()
+                    Dim SavedMb = Res.SavedBytes / (1024.0 * 1024.0)
+                    Hint($"硬链接去重完成：已合并 {Res.HardlinkedCount} 份重复 Mod，节省约 {SavedMb:F1} MB！", HintType.Green)
+                End Sub)
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    BtnCasDeduplicate.IsEnabled = True
+                    Hint($"硬链接去重失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "CAS Deduplicate")
+    End Sub
+
+    Private Sub BtnCasRestore_Click() Handles BtnCasRestore.Click
+        BtnCasRestore.IsEnabled = False
+        LabCasSummary.Text = "正在还原独立文件副本..."
+        RunInNewThread(
+        Sub()
+            Try
+                Dim PoolDir = GetCasPoolDir()
+                Dim Res = ModHardlinkPoolCore.RestoreIndependentCopies(McFolderSelected, PoolDir)
+                Dim Updated = ModHardlinkPoolCore.ScanAllInstancesMods(McFolderSelected, PoolDir)
+                RunInUi(
+                Sub()
+                    BtnCasRestore.IsEnabled = True
+                    LastCasSummary = Updated
+                    RenderCasModList()
+                    Hint($"已还原 {Res.RestoredCount} 个 Mod 为物理独立副本。", HintType.Green)
+                End Sub)
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    BtnCasRestore.IsEnabled = True
+                    Hint($"还原失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "CAS Restore")
+    End Sub
+
+#End Region
+
+#Region "7. 第三方整合包源 (FTB / ATLauncher / Technic)"
+
+    Private Sub BtnThirdPackSearch_Click() Handles BtnThirdPackSearch.Click
+        Dim Platform = CType(Math.Max(0, ComboThirdPackPlatform.SelectedIndex), ThirdPartyModpackCore.ThirdPartyPackPlatform)
+        Dim Query = If(TextThirdPackSearch.Text, "").Trim()
+        BtnThirdPackSearch.IsEnabled = False
+        LabThirdPackStatus.Visibility = Visibility.Visible
+        LabThirdPackStatus.Text = $"正在从 {Platform} 搜索整合包..."
+        PanThirdPackResults.Children.Clear()
+
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Results As List(Of ThirdPartyModpackCore.ThirdPartyPackSummary)
+                Select Case Platform
+                    Case ThirdPartyModpackCore.ThirdPartyPackPlatform.FTB
+                        Results = ThirdPartyModpackCore.SearchFtb(Query, 12)
+                    Case ThirdPartyModpackCore.ThirdPartyPackPlatform.ATLauncher
+                        Results = ThirdPartyModpackCore.SearchAtLauncher(Query, 20)
+                    Case Else
+                        Results = ThirdPartyModpackCore.SearchTechnic(Query, 12)
+                End Select
+                RunInUi(
+                Sub()
+                    BtnThirdPackSearch.IsEnabled = True
+                    LabThirdPackStatus.Text = $"共找到 {Results.Count} 个 {Platform} 整合包"
+                    PanThirdPackResults.Children.Clear()
+                    For Each Pack In Results
+                        Dim LocalPack = Pack
+                        Dim VerInfo = If(String.IsNullOrEmpty(LocalPack.McVersion), "", $"MC {LocalPack.McVersion} · ") &
+                                      If(String.IsNullOrEmpty(LocalPack.LatestVersionName), "", $"v{LocalPack.LatestVersionName} · ")
+                        Dim Row As New MyListItem With {
+                            .Title = $"{LocalPack.Name}  [{LocalPack.Platform}]",
+                            .Info = $"{VerInfo}{If(LocalPack.Summary, "").Replace(vbCr, " ").Replace(vbLf, " ").Trim()}",
+                            .Height = 44,
+                            .Type = MyListItem.CheckType.Clickable,
+                            .Logo = "pack://application:,,,/images/Blocks/Grass.png"
+                        }
+                        Dim BtnInstallPack As New MyIconButton With {
+                            .ToolTip = "下载并安装此整合包",
+                            .Logo = "M469 469V128a43 43 0 0 1 86 0v341h341a43 43 0 0 1 0 86H555v341a43 43 0 0 1-86 0V555H128a43 43 0 0 1 0-86h341z"
+                        }
+                        AddHandler BtnInstallPack.Click, Sub() StartThirdPartyPackInstall(LocalPack)
+                        Row.Buttons = {BtnInstallPack}
+                        PanThirdPackResults.Children.Add(Row)
+                    Next
+                End Sub)
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    BtnThirdPackSearch.IsEnabled = True
+                    LabThirdPackStatus.Text = $"搜索失败：{ex.Message}"
+                    Hint($"搜索 {Platform} 整合包失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "Search ThirdParty Packs")
+    End Sub
+
+    Private Sub StartThirdPartyPackInstall(Pack As ThirdPartyModpackCore.ThirdPartyPackSummary)
+        Dim DefaultName = Pack.Name.Trim()
+        For Each Ch In IO.Path.GetInvalidFileNameChars()
+            DefaultName = DefaultName.Replace(Ch, "_"c)
+        Next
+        Dim InstanceName = MyMsgBoxInput($"安装 {Pack.Platform} 整合包",
+            $"整合包：{Pack.Name}{If(String.IsNullOrEmpty(Pack.McVersion), "", $" (MC {Pack.McVersion})")}{vbCrLf}请输入新实例文件夹名称：",
+            DefaultInput:=DefaultName,
+            ValidateRules:=New ObjectModel.Collection(Of Validate) From {New ValidateFolderName(McFolderSelected & "versions")})
+        If String.IsNullOrWhiteSpace(InstanceName) Then Return
+
+        If Pack.Platform = ThirdPartyModpackCore.ThirdPartyPackPlatform.Technic Then
+            If String.IsNullOrWhiteSpace(Pack.DownloadUrl) Then
+                Hint("该 Technic 整合包未提供直链压缩包（可能使用 Solder 分片格式），请检查作者发布页。", HintType.Red)
+                Return
+            End If
+            Dim ZipDest = IO.Path.Combine(PathTemp, "Cache", $"technic_{GetUuid()}.zip")
+            IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(ZipDest))
+            Dim DlLoader As New LoaderCombo(Of String)($"下载 Technic 整合包 {Pack.Name}", New List(Of LoaderBase) From {
+                New LoaderDownload("下载整合包压缩包", New List(Of NetFile) From {New NetFile({Pack.DownloadUrl}, ZipDest)}) With {.ProgressWeight = 90},
+                New LoaderTask(Of String, String)("启动整合包安装", Sub() RunInUi(Sub() ModpackInstall(ZipDest, InstanceName))) With {.ProgressWeight = 10}
+            })
+            DlLoader.Start()
+            LoaderTaskbarAdd(DlLoader)
+            FrmMain.BtnExtraDownload.ShowRefresh()
+            FrmMain.BtnExtraDownload.Ribble()
+            Hint($"已加入下载队列：{Pack.Name}", HintType.Green)
+            Return
+        End If
+
+        Hint($"正在解析 {Pack.Platform} 整合包「{Pack.Name}」文件清单...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Manifest As ThirdPartyModpackCore.ThirdPartyPackVersionManifest
+                If Pack.Platform = ThirdPartyModpackCore.ThirdPartyPackPlatform.FTB Then
+                    Manifest = ThirdPartyModpackCore.FetchFtbVersionManifest(Pack.Id, Pack.LatestVersionId, Pack.Name)
+                Else
+                    Manifest = ThirdPartyModpackCore.FetchAtLauncherManifest(Pack.Id, Pack.LatestVersionId, Pack.Name)
+                End If
+                If String.IsNullOrWhiteSpace(Manifest.McVersion) Then Throw New Exception("整合包清单未包含 Minecraft 版本号。")
+
+                Dim VersionFolder = $"{McFolderSelected}versions\{InstanceName}\"
+                Dim LoaderTypeLower = If(Manifest.LoaderType, "").ToLowerInvariant()
+                Dim ForgeVer As String = If(LoaderTypeLower = "forge", Manifest.LoaderVersion, Nothing)
+                Dim NeoVer As String = If(LoaderTypeLower = "neoforge", Manifest.LoaderVersion, Nothing)
+                Dim FabricVer As String = If(LoaderTypeLower = "fabric", Manifest.LoaderVersion, Nothing)
+                Dim QuiltVer As String = If(LoaderTypeLower = "quilt", Manifest.LoaderVersion, Nothing)
+
+                Dim Request As New McInstallRequest With {
+                    .NewInstanceName = InstanceName,
+                    .InstanceFolder = VersionFolder,
+                    .Components = New McComponents(Manifest.McVersion, Nothing, ForgeVer, NeoVer, FabricVer, Nothing, Nothing, Nothing, QuiltVer, Nothing)
+                }
+                Dim SubLoaders = McInstallLoadersGet(Request)
+                '强迫隔离并下载整合包清单文件到实例目录
+                Dim NetFiles As New List(Of NetFile)
+                Dim VersionFolderFull = IO.Path.GetFullPath(VersionFolder).TrimEnd("\"c) & "\"
+                For Each Entry In Manifest.Files
+                    Dim RelWin = Entry.RelativePath.Replace("/"c, "\"c).TrimStart("\"c)
+                    Dim DestFull = IO.Path.GetFullPath(IO.Path.Combine(VersionFolderFull, RelWin))
+                    If Not DestFull.StartsWith(VersionFolderFull, StringComparison.OrdinalIgnoreCase) Then Continue For
+                    NetFiles.Add(New NetFile({Entry.DownloadUrl}, DestFull))
+                Next
+                If NetFiles.Any() Then
+                    SubLoaders.Add(New LoaderTask(Of String, String)("开启实例隔离", Sub() Settings.Set("VersionArgumentIndieV2", True, Instance:=New McInstance(VersionFolder))) With {.Show = False})
+                    SubLoaders.Add(New LoaderDownload($"下载整合包资源（{NetFiles.Count} 项）", NetFiles) With {.ProgressWeight = 40})
+                End If
+                RunInUi(
+                Sub()
+                    Dim Master As New LoaderCombo(Of String)($"{Pack.Name} 安装", SubLoaders) With {.OnStateChanged = AddressOf McInstallState}
+                    Master.Start(VersionFolder)
+                    LoaderTaskbarAdd(Master)
+                    FrmMain.BtnExtraDownload.ShowRefresh()
+                    FrmMain.BtnExtraDownload.Ribble()
+                    Hint($"已开始下载并安装 {Pack.Platform} 整合包「{Pack.Name}」！", HintType.Green)
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "安装第三方整合包失败")
+                RunInUi(Sub() Hint($"安装 {Pack.Platform} 整合包失败：{ex.Message}", HintType.Red))
+            End Try
+        End Sub, "Install ThirdParty Pack")
     End Sub
 
 #End Region

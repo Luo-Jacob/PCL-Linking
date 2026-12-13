@@ -34,8 +34,11 @@ public enum ResourcePlatforms {
     Modrinth = 2,
     Hangar = 4,
     SpigotMC = 8,
+    PlanetMinecraft = 16,
+    GitHub = 32,
     Any = CurseForge | Modrinth,
     AllPlugins = CurseForge | Modrinth | Hangar | SpigotMC,
+    AllExpanded = CurseForge | Modrinth | PlanetMinecraft | GitHub,
 }
 
 /// <summary>
@@ -47,8 +50,10 @@ public enum ModLoaders {
     Forge = 1,
     LiteLoader = 2,
     Fabric = 4,
+    Quilt = 8,
     NeoForge = 16,
-    All = Forge | LiteLoader | Fabric | NeoForge,
+    Cleanroom = 32,
+    All = Forge | LiteLoader | Fabric | Quilt | NeoForge | Cleanroom,
 }
 
 /// <summary>

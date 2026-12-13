@@ -632,12 +632,107 @@ Public Class PageInstanceSaves
             Try
                 If File.Exists(OutZip) Then File.Delete(OutZip)
                 ZipFile.CreateFromDirectory(Entry.FolderPath.TrimEnd("\"c), OutZip, CompressionLevel.Optimal, True)
-                RunInUi(Sub() Hint($"已备份世界到 {Path.GetFileName(OutZip)}", HintType.Green))
+                RunInUi(Sub() Hint($"已导出世界到 {Path.GetFileName(OutZip)}", HintType.Green))
             Catch ex As Exception
                 Logger.Error(ex, "备份世界存档失败")
-                RunInUi(Sub() Hint($"备份失败：{ex.Message}", HintType.Red))
+                RunInUi(Sub() Hint($"导出失败：{ex.Message}", HintType.Red))
             End Try
         End Sub, "World Backup Zip")
+    End Sub
+
+    Private Sub BtnImportWorld_Click() Handles BtnImportWorld.Click
+        Dim Instance = If(PageInstanceLeft.Instance, McInstanceSelected)
+        If Instance Is Nothing Then Return
+        Dim ZipPath = Dialogs.SelectFile("ZIP 存档压缩包 (*.zip)|*.zip", "选择要导入的 Minecraft 世界压缩包")?.FirstOrDefault()
+        If String.IsNullOrEmpty(ZipPath) OrElse Not File.Exists(ZipPath) Then Return
+
+        Dim SavesRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(Instance.PathIndie), "saves")
+        Directory.CreateDirectory(SavesRoot)
+        Hint($"正在校验并导入存档 {Path.GetFileName(ZipPath)}...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Dim TempDir = Path.Combine(PathTemp, "WorldImport_" & Guid.NewGuid().ToString("N").Substring(0, 8))
+            Try
+                Directory.CreateDirectory(TempDir)
+                ZipSafetyCore.ExtractZipFileSafely(ZipPath, TempDir, 50000, 4L * 1024 * 1024 * 1024)
+                Dim SourceWorldDir As String = Nothing
+                If File.Exists(Path.Combine(TempDir, "level.dat")) Then
+                    SourceWorldDir = TempDir
+                Else
+                    SourceWorldDir = Directory.EnumerateDirectories(TempDir, "*", SearchOption.AllDirectories) _
+                        .FirstOrDefault(Function(d) File.Exists(Path.Combine(d, "level.dat")))
+                End If
+                If String.IsNullOrEmpty(SourceWorldDir) Then
+                    Throw New InvalidDataException("压缩包内未找到 level.dat，可能不是有效的 Minecraft 世界存档。")
+                End If
+                Dim BaseName = If(SourceWorldDir = TempDir, Path.GetFileNameWithoutExtension(ZipPath), Path.GetFileName(SourceWorldDir))
+                If String.IsNullOrWhiteSpace(BaseName) Then BaseName = "ImportedWorld"
+                For Each Ch In Path.GetInvalidFileNameChars()
+                    BaseName = BaseName.Replace(Ch, "_"c)
+                Next
+                Dim DestName = BaseName
+                Dim Suffix = 1
+                While Directory.Exists(Path.Combine(SavesRoot, DestName))
+                    Suffix += 1
+                    DestName = $"{BaseName}_{Suffix}"
+                End While
+                Dim DestDir = Path.Combine(SavesRoot, DestName)
+                DirectoryUtils.Copy(SourceWorldDir, DestDir)
+                RunInUi(
+                Sub()
+                    SelectedFolderPath = DestDir
+                    Hint($"已成功导入世界到「{DestName}」！", HintType.Green)
+                    LoadWorldsAsync()
+                End Sub)
+            Catch ex As Exception
+                Logger.Error(ex, "导入世界存档失败")
+                RunInUi(Sub() Hint($"导入世界失败：{ex.Message}", HintType.Red))
+            Finally
+                Try
+                    If Directory.Exists(TempDir) Then Directory.Delete(TempDir, True)
+                Catch
+                End Try
+            End Try
+        End Sub, "World Import Zip")
+    End Sub
+
+    Private Sub BtnCloneWorld_Click() Handles BtnCloneWorld.Click
+        If Not EnsureSelectedWorldWritable() Then Return
+        Dim Entry = GetSelectedWorld()
+        If Entry Is Nothing Then Return
+        Dim ParentSaves = Path.GetDirectoryName(Entry.FolderPath.TrimEnd("\"c))
+        If String.IsNullOrEmpty(ParentSaves) Then Return
+        Dim BaseName = Entry.FolderName & "_副本"
+        Dim DestName = BaseName
+        Dim Idx = 1
+        While Directory.Exists(Path.Combine(ParentSaves, DestName))
+            Idx += 1
+            DestName = $"{BaseName}_{Idx}"
+        End While
+        Dim DestDir = Path.Combine(ParentSaves, DestName)
+
+        Hint($"正在复制世界「{Entry.LevelName}」...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Try
+                DirectoryUtils.Copy(Entry.FolderPath.TrimEnd("\"c), DestDir)
+                Dim LockFile = Path.Combine(DestDir, "session.lock")
+                If File.Exists(LockFile) Then File.Delete(LockFile)
+                Dim LevelDat = Path.Combine(DestDir, "level.dat")
+                If File.Exists(LevelDat) Then
+                    ModNbt.UpdateLevelDatFieldsAndRules(LevelDat, Sub(DataTag) DataTag.SetString("LevelName", $"{Entry.LevelName} (副本)"))
+                End If
+                RunInUi(
+                Sub()
+                    SelectedFolderPath = DestDir
+                    Hint($"已复制世界为「{DestName}」！", HintType.Green)
+                    LoadWorldsAsync()
+                End Sub)
+            Catch ex As Exception
+                Logger.Error(ex, "复制世界失败")
+                RunInUi(Sub() Hint($"复制世界失败：{ex.Message}", HintType.Red))
+            End Try
+        End Sub, "World Clone")
     End Sub
 
     Private Sub BtnDeleteWorld_Click() Handles BtnDeleteWorld.Click

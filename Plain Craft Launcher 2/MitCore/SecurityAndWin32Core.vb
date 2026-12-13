@@ -57,6 +57,56 @@ Public Module Win32BorderlessCore
         Return Hwnd <> IntPtr.Zero AndAlso IsWindow(Hwnd)
     End Function
 
+    Public Sub MaximizeWindow(Hwnd As IntPtr)
+        If Hwnd <> IntPtr.Zero Then ShowWindow(Hwnd, 3)
+    End Sub
+
+    Public Function CreateUserCommandStartInfo(Command As String, WorkingDirectory As String) As ProcessStartInfo
+        Dim Raw = If(Command, "").Trim()
+        Dim RequiresShell As Boolean =
+            Raw.Contains("&&") OrElse Raw.Contains("||") OrElse Raw.Contains("|") OrElse
+            Raw.Contains(">") OrElse Raw.Contains("<") OrElse Raw.Contains("%") OrElse
+            Raw.StartsWith("echo ", StringComparison.OrdinalIgnoreCase) OrElse
+            Raw.StartsWith("set ", StringComparison.OrdinalIgnoreCase) OrElse
+            Raw.StartsWith("start ", StringComparison.OrdinalIgnoreCase) OrElse
+            Raw.StartsWith("call ", StringComparison.OrdinalIgnoreCase)
+
+        If Not RequiresShell Then
+            Dim FilePart As String = ""
+            Dim ArgsPart As String = ""
+            If Raw.StartsWith("""") Then
+                Dim EndQuote = Raw.IndexOf(""""c, 1)
+                If EndQuote > 1 Then
+                    FilePart = Raw.Substring(1, EndQuote - 1).Trim()
+                    ArgsPart = Raw.Substring(EndQuote + 1).Trim()
+                End If
+            Else
+                Dim SpaceIdx = Raw.IndexOf(" "c)
+                If SpaceIdx > 0 Then
+                    FilePart = Raw.Substring(0, SpaceIdx).Trim()
+                    ArgsPart = Raw.Substring(SpaceIdx + 1).Trim()
+                Else
+                    FilePart = Raw
+                End If
+            End If
+            If Not String.IsNullOrWhiteSpace(FilePart) AndAlso
+               Not FilePart.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not FilePart.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) AndAlso
+               (File.Exists(FilePart) OrElse FilePart.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) Then
+                Return New ProcessStartInfo(FilePart, ArgsPart) With {
+                    .WorkingDirectory = WorkingDirectory,
+                    .UseShellExecute = False
+                }
+            End If
+        End If
+
+        Return New ProcessStartInfo("cmd.exe", $"/c ""{Raw}""") With {
+            .WorkingDirectory = WorkingDirectory,
+            .UseShellExecute = False,
+            .CreateNoWindow = True
+        }
+    End Function
+
     Public Function IsWindowBorderless(Hwnd As IntPtr) As Boolean
         If Hwnd = IntPtr.Zero Then Return False
         SyncLock BorderlessLock

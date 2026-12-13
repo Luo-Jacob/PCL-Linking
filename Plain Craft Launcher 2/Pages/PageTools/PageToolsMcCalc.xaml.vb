@@ -134,6 +134,16 @@ Public Class PageToolsMcCalc
             If ShowErrorHint Then Hint("请输入有效的起点与终点数字坐标！", HintType.Red)
             Return
         End If
+        Dim M = ComputeDistanceMetrics(X1, Y1, Z1, X2, Y2, Z2)
+        If Double.IsNaN(M.Dist3D) OrElse Double.IsInfinity(M.Dist3D) Then
+            LabDistanceResult.Text = "坐标差值过大，无法计算距离。"
+            If ShowErrorHint Then Hint("坐标差值过大，无法计算距离！", HintType.Red)
+            Return
+        End If
+        LabDistanceResult.Text = $"水平距离：{M.Dist2D:F2} 格  |  3D 直线：{M.Dist3D:F2} 格  |  曼哈顿：{M.Manhattan2D:F1} 格  |  差值 (ΔX/ΔY/ΔZ)：{M.Dx:+#.##;-#.##;0} / {M.Dy:+#.##;-#.##;0} / {M.Dz:+#.##;-#.##;0}  |  等效下界距离：{M.Nether2D:F2} 格"
+    End Sub
+
+    Public Shared Function ComputeDistanceMetrics(X1 As Double, Y1 As Double, Z1 As Double, X2 As Double, Y2 As Double, Z2 As Double) As (Dist2D As Double, Dist3D As Double, Manhattan2D As Double, Nether2D As Double, Dx As Double, Dy As Double, Dz As Double)
         Dim Dx = X2 - X1
         Dim Dy = Y2 - Y1
         Dim Dz = Z2 - Z1
@@ -141,20 +151,38 @@ Public Class PageToolsMcCalc
         Dim Dist3D = Math.Sqrt(Dx * Dx + Dy * Dy + Dz * Dz)
         Dim Manhattan2D = Math.Abs(Dx) + Math.Abs(Dz)
         Dim Nether2D = Dist2D / 8.0
-        If Double.IsNaN(Dist3D) OrElse Double.IsInfinity(Dist3D) Then
-            LabDistanceResult.Text = "坐标差值过大，无法计算距离。"
-            If ShowErrorHint Then Hint("坐标差值过大，无法计算距离！", HintType.Red)
-            Return
-        End If
-        LabDistanceResult.Text = $"水平距离：{Dist2D:F2} 格  |  3D 直线：{Dist3D:F2} 格  |  曼哈顿：{Manhattan2D:F1} 格  |  差值 (ΔX/ΔY/ΔZ)：{Dx:+#.##;-#.##;0} / {Dy:+#.##;-#.##;0} / {Dz:+#.##;-#.##;0}  |  等效下界距离：{Nether2D:F2} 格"
-    End Sub
+        Return (Dist2D, Dist3D, Manhattan2D, Nether2D, Dx, Dy, Dz)
+    End Function
 
-    Private Const BlocksPerStack As Long = 64L
-    Private Const ShulkerSlots As Long = 27L
-    Private Const DoubleChestSlots As Long = 54L
-    Private Const BlocksPerShulker As Long = ShulkerSlots * BlocksPerStack '1728
-    Private Const BlocksPerChestBox As Long = DoubleChestSlots * BlocksPerShulker '93312（1 大箱子装满 54 潜影盒）
-    Private Const BlocksPerPlainDoubleChest As Long = DoubleChestSlots * BlocksPerStack '3456
+    Public Const BlocksPerStack As Long = 64L
+    Public Const ShulkerSlots As Long = 27L
+    Public Const DoubleChestSlots As Long = 54L
+    Public Const BlocksPerShulker As Long = ShulkerSlots * BlocksPerStack '1728
+    Public Const BlocksPerChestBox As Long = DoubleChestSlots * BlocksPerShulker '93312（1 大箱子装满 54 潜影盒）
+    Public Const BlocksPerPlainDoubleChest As Long = DoubleChestSlots * BlocksPerStack '3456
+
+    Public Shared Function DecomposeStorageBlocks(Total As Long) As (Boxes As Long, Shulkers As Long, Stacks As Long, Singles As Long)
+        If Total < 0 Then Throw New ArgumentOutOfRangeException(NameOf(Total), "方块数量不能为负数")
+        Dim Boxes = Total \ BlocksPerChestBox
+        Dim AfterBoxes = Total Mod BlocksPerChestBox
+        Dim Shulkers = AfterBoxes \ BlocksPerShulker
+        Dim AfterShulkers = AfterBoxes Mod BlocksPerShulker
+        Dim Stacks = AfterShulkers \ BlocksPerStack
+        Dim RemBlocks = AfterShulkers Mod BlocksPerStack
+        Return (Boxes, Shulkers, Stacks, RemBlocks)
+    End Function
+
+    Public Shared Function ComposeStorageBlocks(Boxes As Long, Shulkers As Long, Stacks As Long, Singles As Long) As Long
+        If Boxes < 0 OrElse Shulkers < 0 OrElse Stacks < 0 OrElse Singles < 0 Then
+            Throw New ArgumentOutOfRangeException("Storage units must be non-negative")
+        End If
+        If Boxes > (Long.MaxValue \ BlocksPerChestBox) - 1000L OrElse
+           Shulkers > (Long.MaxValue \ BlocksPerShulker) - 1000L OrElse
+           Stacks > (Long.MaxValue \ BlocksPerStack) - 1000L Then
+            Throw New OverflowException("输入数值超出整数上限")
+        End If
+        Return Boxes * BlocksPerChestBox + Shulkers * BlocksPerShulker + Stacks * BlocksPerStack + Singles
+    End Function
 
     Private Sub TextTotalBlocks_TextChanged() Handles TextTotalBlocks.TextChanged
         If IsFirstLoaded AndAlso Not IsUpdatingStorage Then UpdateBlockBreakdown()
@@ -169,13 +197,8 @@ Public Class PageToolsMcCalc
     End Sub
 
     Private Sub UpdateStorageLabels(Total As Long)
-        Dim Boxes = Total \ BlocksPerChestBox
-        Dim AfterBoxes = Total Mod BlocksPerChestBox
-        Dim Shulkers = AfterBoxes \ BlocksPerShulker
-        Dim AfterShulkers = AfterBoxes Mod BlocksPerShulker
-        Dim Stacks = AfterShulkers \ BlocksPerStack
-        Dim RemBlocks = AfterShulkers Mod BlocksPerStack
-        LabBlocksBreakdown.Text = $"= {Boxes} 箱盒  {Shulkers} 潜影盒  {Stacks} 组  {RemBlocks} 个"
+        Dim Parts = DecomposeStorageBlocks(Total)
+        LabBlocksBreakdown.Text = $"= {Parts.Boxes} 箱盒  {Parts.Shulkers} 潜影盒  {Parts.Stacks} 组  {Parts.Singles} 个"
         Dim TotalShulkers = Total / CDbl(BlocksPerShulker)
         Dim TotalPlainChests = Total / CDbl(BlocksPerPlainDoubleChest)
         Dim TotalStacks = Total / CDbl(BlocksPerStack)
@@ -189,20 +212,15 @@ Public Class PageToolsMcCalc
             LabStorageSummary.Text = "换算基准：1 箱盒 = 54 潜影盒 = 93,312 个方块（每潜影盒 27 组，每组 64 个）"
             Return
         End If
-        Dim Boxes = Total \ BlocksPerChestBox
-        Dim AfterBoxes = Total Mod BlocksPerChestBox
-        Dim Shulkers = AfterBoxes \ BlocksPerShulker
-        Dim AfterShulkers = AfterBoxes Mod BlocksPerShulker
-        Dim Stacks = AfterShulkers \ BlocksPerStack
-        Dim RemBlocks = AfterShulkers Mod BlocksPerStack
+        Dim Parts = DecomposeStorageBlocks(Total)
 
         UpdateStorageLabels(Total)
         IsUpdatingStorage = True
         Try
-            TextBoxChestBoxes.Text = Boxes.ToString()
-            TextBoxShulkers.Text = Shulkers.ToString()
-            TextBoxStacks.Text = Stacks.ToString()
-            TextBoxSingles.Text = RemBlocks.ToString()
+            TextBoxChestBoxes.Text = Parts.Boxes.ToString()
+            TextBoxShulkers.Text = Parts.Shulkers.ToString()
+            TextBoxStacks.Text = Parts.Stacks.ToString()
+            TextBoxSingles.Text = Parts.Singles.ToString()
         Finally
             IsUpdatingStorage = False
         End Try
@@ -227,16 +245,9 @@ Public Class PageToolsMcCalc
             If ShowErrorHint Then Hint("箱盒、潜影盒、组、个均需输入非负整数！", HintType.Red)
             Return
         End If
-        If Boxes > (Long.MaxValue \ BlocksPerChestBox) - 1000L OrElse
-           Shulkers > (Long.MaxValue \ BlocksPerShulker) - 1000L OrElse
-           Stacks > (Long.MaxValue \ BlocksPerStack) - 1000L Then
-            LabBlocksBreakdown.Text = "数值超出范围"
-            If ShowErrorHint Then Hint("输入数值过大，超出整数上限！", HintType.Red)
-            Return
-        End If
         Dim Total As Long = 0
         Try
-            Total = Boxes * BlocksPerChestBox + Shulkers * BlocksPerShulker + Stacks * BlocksPerStack + Singles
+            Total = ComposeStorageBlocks(Boxes, Shulkers, Stacks, Singles)
         Catch ex As OverflowException
             LabBlocksBreakdown.Text = "数值超出范围"
             If ShowErrorHint Then Hint("输入数值过大，超出整数上限！", HintType.Red)

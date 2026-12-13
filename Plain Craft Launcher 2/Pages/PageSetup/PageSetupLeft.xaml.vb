@@ -175,7 +175,9 @@
         New SetupJumpEntry With {.Title = "内存分配", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "内存分配", .Keywords = "内存 ram xmx xms 自动配置 memory allocation auto"},
         New SetupJumpEntry With {.Title = "离线皮肤", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "离线皮肤", .Keywords = "离线 皮肤 steve alex offline skin"},
         New SetupJumpEntry With {.Title = "下载选项（镜像/CF Key/线程）", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "下载选项", .Keywords = "下载 modrinth curseforge 镜像 bmclapi mcim 线程 限速 ssl key 译名 download mirror threads speed"},
-        New SetupJumpEntry With {.Title = "高级选项（JVM/Java 列表/GC）", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "高级选项", .Keywords = "jvm java 列表 参数 zgc g1 显卡 日志 advanced gc gpu log"},
+        New SetupJumpEntry With {.Title = "高级选项（JVM/Java 列表/GC/Discord RPC/通用模板）", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "高级选项", .Keywords = "jvm java 列表 参数 zgc g1 显卡 日志 discord rpc 模板 options.txt 包装器 advanced gc gpu log"},
+        New SetupJumpEntry With {.Title = "Mod 启动预检与报错选项", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "Mod 启动预检与报错选项", .Keywords = "mod 预检 冲突 重复 加载器 依赖 报错 precheck conflict duplicate dependency"},
+        New SetupJumpEntry With {.Title = "网络代理设置 (HTTP / SOCKS5)", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "网络代理设置", .Keywords = "代理 proxy http https socks5 端口 host port"},
         New SetupJumpEntry With {.Title = "连接选项（直连/协议/节点池）", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "连接选项", .Keywords = "直连 延迟 tcp udp 社区节点池 easytier link p2p protocol relay pool"},
         New SetupJumpEntry With {.Title = "网络兼容（IPv6/NAT/中继）", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "网络兼容", .Keywords = "ipv6 nat 对称 中继 打洞 symmetric relay"},
         New SetupJumpEntry With {.Title = "自动联机与车队固定码", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "自动联机与车队固定码", .Keywords = "自动加入 自动重连 固定 房间码 车队 auto join reconnect sticky room code"},
@@ -185,7 +187,8 @@
         New SetupJumpEntry With {.Title = "背景音乐", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "背景音乐", .Keywords = "背景 音乐 音量 随机播放 music volume shuffle"},
         New SetupJumpEntry With {.Title = "标题栏", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "标题栏", .Keywords = "标题栏 文本 图片 logo title bar text"},
         New SetupJumpEntry With {.Title = "主页预设与自定义", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "主页", .Keywords = "主页 预设 custom xaml home preset"},
-        New SetupJumpEntry With {.Title = "上游署名与版本信息", .SubPage = FormMain.PageSubType.SetupAbout, .CardTitle = "关于 PCL Linking修改版", .Keywords = "关于 版本 龙腾猫跃 赞助 qq 隐私 开源 协议 更新 about version privacy license github update"}
+        New SetupJumpEntry With {.Title = "上游署名与版本信息", .SubPage = FormMain.PageSubType.SetupAbout, .CardTitle = "关于 PCL Linking修改版", .Keywords = "关于 版本 龙腾猫跃 赞助 qq 隐私 开源 协议 更新 about version privacy license github update"},
+        New SetupJumpEntry With {.Title = "换机一键迁移包 (.pcllk-migrate.zip)", .SubPage = FormMain.PageSubType.SetupAbout, .CardTitle = "换机一键迁移包 (.pcllk-migrate.zip)", .Keywords = "换机 迁移 导出 导入 备份 配置 migrate backup export import zip"}
     }
 
     Private Sub SearchSetupBox_TextChanged() Handles SearchSetupBox.TextChanged

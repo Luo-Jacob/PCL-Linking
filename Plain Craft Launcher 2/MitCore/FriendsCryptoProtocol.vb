@@ -527,13 +527,6 @@ Public Module FriendsCryptoProtocol
         End Select
     End Function
 
-    Public Function UploadEncryptedFileStreamCore(BaseRelay As String, PixeldrainApiKey As String, UserAgent As String, FilePath As String,
-                                                  ByRef OutUrl As String, ByRef OutKeyB64 As String, ByRef OutSha256Hex As String,
-                                                  ByRef OutProvider As String, Optional OnProgress As Action(Of String, Integer, Integer) = Nothing) As String
-        Return UploadEncryptedFileWithBackendCore(BaseRelay, "auto", PixeldrainApiKey, Nothing, Nothing, UserAgent, FilePath,
-                                                  OutUrl, OutKeyB64, OutSha256Hex, OutProvider, OnProgress)
-    End Function
-
     Public Function UploadEncryptedFileWithBackendCore(BaseRelay As String, StorageMode As String, PixeldrainApiKey As String,
                                                        WebDavCfg As WebDavStorageConfig, S3Cfg As S3StorageConfig,
                                                        UserAgent As String, FilePath As String,

@@ -18,6 +18,7 @@ Public Class PageLaunchLeft
         '开始按钮
         AddHandler McInstanceListLoader.LoadingStateChanged, AddressOf RefreshButtonsUI
         AddHandler McFolderListLoader.LoadingStateChanged, AddressOf RefreshButtonsUI
+        InitLaunchButtonContextMenu()
         RefreshButtonsUI()
 
         '加载版本
@@ -580,17 +581,17 @@ UseDefault:
                 FrmLaunchLeft.BtnVersion.IsEnabled = False
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 1
-                Logger.Info("启动按钮：无 Minecraft 版本，下载已禁用")
+                Logger.Info("启动按钮：无 Minecraft 实例，下载已禁用")
                 FrmLaunchLeft.BtnLaunch.Text = "启动游戏"
                 FrmLaunchLeft.BtnLaunch.IsEnabled = False
-                FrmLaunchLeft.LabVersion.Text = "未找到可用的游戏版本"
+                FrmLaunchLeft.LabVersion.Text = "未找到可用的游戏实例"
                 FrmLaunchLeft.BtnVersion.IsEnabled = True
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 2
-                Logger.Info("启动按钮：无 Minecraft 版本，要求下载")
+                Logger.Info("启动按钮：无 Minecraft 实例，要求下载")
                 FrmLaunchLeft.BtnLaunch.Text = "下载游戏"
                 FrmLaunchLeft.BtnLaunch.IsEnabled = True
-                FrmLaunchLeft.LabVersion.Text = "未找到可用的游戏版本"
+                FrmLaunchLeft.LabVersion.Text = "未找到可用的游戏实例"
                 FrmLaunchLeft.BtnVersion.IsEnabled = True
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 3
@@ -624,11 +625,11 @@ ExitRefresh:
             End Try
         End If
     End Sub
-    '版本设置按钮
+    '实例设置按钮
     Private Sub BtnMore_Click() Handles BtnMore.Click
         If McLaunchLoader.State = LoadState.Loading Then Return
         If McInstanceLock.IsLocked(McInstanceSelected) Then
-            Hint("该版本正在被修改，暂时无法进入版本设置！", HintType.Red)
+            Hint("该实例正在被修改，暂时无法进入实例设置！", HintType.Red)
             Return
         End If
         McInstanceSelected.Load()
@@ -737,6 +738,33 @@ ExitRefresh:
     End Sub
     Private IsHeightAnimating As Boolean = False
     Private ActualUsedHeight As Double
+    Private Sub InitLaunchButtonContextMenu()
+        Dim Menu As New ContextMenu()
+        Dim MiMultiLaunch As New MenuItem With {.Header = "多开启动（指定临时离线玩家名）"}
+        AddHandler MiMultiLaunch.Click,
+        Sub()
+            If McInstanceSelected Is Nothing Then
+                Hint("请先选择一个要启动的游戏实例！", HintType.Red)
+                Return
+            End If
+            Dim DefaultName = "Player_" & (New Random().Next(100, 999))
+            Dim TempPlayer = MyMsgBoxInput("原生多开启动",
+                $"实例：{McInstanceSelected.Name}{vbCrLf}输入本次多开窗口使用的临时离线玩家名（不会修改当前已保存的主账号）：",
+                DefaultInput:=DefaultName, HintText:="3~16 位英文数字或下划线")
+            If String.IsNullOrWhiteSpace(TempPlayer) Then Return
+            McLaunchStart(New McLaunchOptions With {
+                .Instance = McInstanceSelected,
+                .CustomLegacyPlayerName = TempPlayer.Trim()
+            })
+        End Sub
+        Dim MiLiveLog As New MenuItem With {.Header = "打开实时日志与诊断控制台"}
+        AddHandler MiLiveLog.Click, Sub() WinGameLog.ShowOrActivate()
+        Menu.Items.Add(MiMultiLaunch)
+        Menu.Items.Add(MiLiveLog)
+        BtnLaunch.ContextMenu = Menu
+        BtnLaunch.ToolTip = "点击启动游戏；右键可多开启动或打开实时日志控制台"
+    End Sub
+
     Private Sub PanLaunchingInfo_SizeChangedH(sender As Object, e As SizeChangedEventArgs) Handles PanLaunchingInfo.SizeChanged
         Dim DeltaHeight As Double = e.NewSize.Height - e.PreviousSize.Height
         If e.PreviousSize.Height = 0 OrElse IsHeightAnimating OrElse Math.Abs(DeltaHeight) < 1 OrElse PanLaunchingInfo.ActualHeight = 0 Then Return

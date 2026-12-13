@@ -9,7 +9,7 @@
 
             <local:MyCard Title="PCL Linking 功能使用说明" Margin="0,0,0,15">
                 <StackPanel Margin="25,38,25,16">
-                    <TextBlock Text="这里系统整理了 PCL Linking 全量功能的操作方法（涵盖安装启动、联机诊断、好友大文件与续传、环境快照、存档接力、本地开服、崩溃分析、实例与百宝箱等），可按分类筛选或直接搜关键词，点右下角按钮可一键跳转。"
+                    <TextBlock Text="这里系统整理了 PCL Linking 全量功能的操作方法（涵盖安装启动、联机诊断、好友大文件与续传、环境快照、存档接力、本地开服、崩溃分析、实例管理与更多百宝箱工具等），可按分类筛选或直接搜关键词，点右下角按钮可一键跳转。"
                                TextWrapping="Wrap" FontSize="13" LineHeight="19"
                                Foreground="{DynamicResource ColorBrushGray2}" Margin="0,0,0,10" />
                     <local:MySearchBox x:Name="SearchBox" Margin="0,0,0,10"
@@ -23,6 +23,23 @@
                         <local:MyRadioButton x:Name="BtnCatInstance" Tag="实例定制" ColorType="Highlight" Text="实例与工具" Margin="0,0,6,4" />
                         <local:MyRadioButton x:Name="BtnCatFaq" Tag="常见排查" ColorType="Highlight" Text="设置与常见问题" Margin="0,0,0,4" />
                     </WrapPanel>
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardHelpWikiSearch" Title="中文 Minecraft Wiki 快捷搜索" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="直接联网搜索中文 Minecraft Wiki (zh.minecraft.wiki) 条目与摘要，点击即可用浏览器打开对应百科页面。" />
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyTextBox Grid.Column="0" x:Name="TextSearchWiki" HintText="输入搜索词条（如：红石中继器 / 下界合金 / 末影龙）" Height="30" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnSearchWiki" Text="搜索 Wiki" Height="30" Padding="14,0" ColorType="Highlight" />
+                    </Grid>
+                    <StackPanel x:Name="PanWikiResults" />
                 </StackPanel>
             </local:MyCard>
 

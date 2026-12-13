@@ -5,8 +5,148 @@ Imports System.Windows.Media
 Public Class PageToolsOther
     Implements IRefreshable
 
+    Private IsFirstLoaded As Boolean = False
+    Private IsApplyingFilterOrRestore As Boolean = False
+
+    Private ReadOnly ToolEntries As (Key As String, CardFunc As Func(Of PageToolsOther, MyCard), Title As String, Keywords As String)() = {
+        ("skin3d", Function(p) p.CardOtherSkin3D, "皮肤 3D 预览", "皮肤 3d 预览 披风 动作 模型 skin cape player 3d"),
+        ("resourcemerge", Function(p) p.CardOtherResourceMerge, "材质包合并", "材质包 资源包 合并 去重 冲突 打包 resourcepack merge zip"),
+        ("coord", Function(p) p.CardOtherCoord, "坐标 · 测距 · 箱盒换算", "坐标 测距 下界 主世界 区块 区域 潜影盒 箱盒 大箱子 方块 coord nether chunk region distance shulker box"),
+        ("circle", Function(p) p.CardOtherCircle, "圆 / 椭圆像素网格生成器", "圆 椭圆 像素 网格 建筑 圆环 circle ellipse pixel grid"),
+        ("motd", Function(p) p.CardOtherMotd, "彩色文字 / MOTD / Hex 渐变生成", "motd 彩色 文字 hex 渐变 颜色 服务端 color gradient text"),
+        ("uuid", Function(p) p.CardOtherUuid, "正版 / 离线 UUID 查询", "uuid 正版 离线 玩家 皮肤 查询 mojang offline uuid"),
+        ("mapart", Function(p) p.CardOtherMapArt, "图片转地图画 / .litematic 投影", "地图画 投影 litematic litematica nbt 像素画 结构 mapart schematic"),
+        ("audiopack", Function(p) p.CardOtherAudioPack, "自定义音频转唱片材质包", "音频 唱片 音乐 材质包 ogg ffmpeg 资源包 music disc resourcepack audio")
+    }
+
     Private Sub PageToolsOther_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
         PanBack.ScrollToHome()
+        If Not IsFirstLoaded Then
+            IsFirstLoaded = True
+            RestoreRememberedExpandedCards()
+        End If
+    End Sub
+
+    Private Function GetCardByKey(Key As String) As MyCard
+        For Each Item In ToolEntries
+            If String.Equals(Item.Key, Key, StringComparison.OrdinalIgnoreCase) Then
+                Return Item.CardFunc(Me)
+            End If
+        Next
+        Return Nothing
+    End Function
+
+    Private Sub RestoreRememberedExpandedCards()
+        Dim Raw = If(Settings.Get(Of String)("ToolsOtherExpandedKeys"), "").Trim()
+        Dim Remembered As New HashSet(Of String)(
+            Raw.Split({","c, ";"c}, StringSplitOptions.RemoveEmptyEntries).Select(Function(s) s.Trim().ToLowerInvariant()),
+            StringComparer.OrdinalIgnoreCase)
+        IsApplyingFilterOrRestore = True
+        Try
+            For Each Item In ToolEntries
+                Dim Card = Item.CardFunc(Me)
+                If Card Is Nothing Then Continue For
+                Dim ShouldExpand = Remembered.Contains(Item.Key)
+                If ShouldExpand Then
+                    EnsureSectionMounted(Item.Key)
+                    Card.IsSwapped = False
+                Else
+                    Card.IsSwapped = True
+                End If
+                Card.TriggerForceResize()
+            Next
+        Finally
+            IsApplyingFilterOrRestore = False
+        End Try
+    End Sub
+
+    Private Sub SaveExpandedKeys()
+        If IsApplyingFilterOrRestore Then Return
+        If SearchToolsBox IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(SearchToolsBox.Text) Then Return
+        Dim Expanded As New List(Of String)
+        For Each Item In ToolEntries
+            Dim Card = Item.CardFunc(Me)
+            If Card IsNot Nothing AndAlso Not Card.IsSwapped Then
+                Expanded.Add(Item.Key)
+            End If
+        Next
+        Settings.Set("ToolsOtherExpandedKeys", String.Join(",", Expanded))
+    End Sub
+
+    Private Sub SearchToolsBox_TextChanged() Handles SearchToolsBox.TextChanged
+        ApplyToolFilter(If(SearchToolsBox.Text, ""))
+    End Sub
+
+    Private Sub ApplyToolFilter(RawQuery As String)
+        Dim Tokens = If(RawQuery, "").Trim().ToLowerInvariant().Split({" "c, "　"c}, StringSplitOptions.RemoveEmptyEntries)
+        IsApplyingFilterOrRestore = True
+        Try
+            If Tokens.Length = 0 Then
+                For Each Item In ToolEntries
+                    Dim Card = Item.CardFunc(Me)
+                    If Card IsNot Nothing Then Card.Visibility = Visibility.Visible
+                Next
+                LabToolsSearchEmpty.Visibility = Visibility.Collapsed
+                LabToolsFilterStatus.Text = LocalizationCore.TranslateText("提示：默认折叠全部工具卡片，你也可以展开常用卡片，下次打开会自动记住你的展开习惯。")
+                RestoreRememberedExpandedCards()
+                Return
+            End If
+
+            Dim Matched As New List(Of (Key As String, Card As MyCard))
+            For Each Item In ToolEntries
+                Dim Card = Item.CardFunc(Me)
+                If Card Is Nothing Then Continue For
+                Dim Haystack = $"{Item.Title} {Item.Keywords}".ToLowerInvariant()
+                Dim Hit = Tokens.All(Function(t) Haystack.Contains(t))
+                Card.Visibility = If(Hit, Visibility.Visible, Visibility.Collapsed)
+                If Hit Then Matched.Add((Item.Key, Card))
+            Next
+
+            LabToolsSearchEmpty.Visibility = If(Matched.Count = 0, Visibility.Visible, Visibility.Collapsed)
+            LabToolsFilterStatus.Text = If(Matched.Count = 0,
+                LocalizationCore.TranslateText("未找到匹配的工具卡片。"),
+                LocalizationCore.TranslateText($"已筛选出 {Matched.Count} / {ToolEntries.Length} 个匹配工具（清空搜索框即可恢复原状态）。"))
+            If Matched.Count >= 1 AndAlso Matched.Count <= 3 Then
+                For Each M In Matched
+                    EnsureSectionMounted(M.Key)
+                    M.Card.IsSwapped = False
+                    M.Card.TriggerForceResize()
+                Next
+            End If
+        Finally
+            IsApplyingFilterOrRestore = False
+        End Try
+    End Sub
+
+    Private Sub BtnExpandAllOther_Click() Handles BtnExpandAllOther.Click
+        IsApplyingFilterOrRestore = True
+        Try
+            For Each Item In ToolEntries
+                Dim Card = Item.CardFunc(Me)
+                If Card Is Nothing OrElse Card.Visibility <> Visibility.Visible Then Continue For
+                EnsureSectionMounted(Item.Key)
+                Card.IsSwapped = False
+                Card.TriggerForceResize()
+            Next
+        Finally
+            IsApplyingFilterOrRestore = False
+        End Try
+        SaveExpandedKeys()
+    End Sub
+
+    Private Sub BtnCollapseAllOther_Click() Handles BtnCollapseAllOther.Click
+        IsApplyingFilterOrRestore = True
+        Try
+            For Each Item In ToolEntries
+                Dim Card = Item.CardFunc(Me)
+                If Card Is Nothing Then Continue For
+                Card.IsSwapped = True
+                Card.TriggerForceResize()
+            Next
+        Finally
+            IsApplyingFilterOrRestore = False
+        End Try
+        SaveExpandedKeys()
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
@@ -168,6 +308,10 @@ Public Class PageToolsOther
 
     Private Sub CardOtherAudioPack_PreviewSwap(sender As Object, e As RouteEventArgs) Handles CardOtherAudioPack.PreviewSwap
         If CardOtherAudioPack.IsSwapped Then EnsureSectionMounted("audiopack")
+    End Sub
+
+    Private Sub CardOtherAny_Swap(sender As Object, e As RouteEventArgs) Handles CardOtherSkin3D.Swap, CardOtherResourceMerge.Swap, CardOtherCoord.Swap, CardOtherCircle.Swap, CardOtherMotd.Swap, CardOtherUuid.Swap, CardOtherMapArt.Swap, CardOtherAudioPack.Swap
+        SaveExpandedKeys()
     End Sub
 
 End Class

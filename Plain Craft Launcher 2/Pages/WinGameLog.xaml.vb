@@ -283,6 +283,51 @@ Public Class WinGameLog
         End Try
     End Sub
 
+    Private Sub BtnUploadMcloGs_Click(sender As Object, e As RoutedEventArgs) Handles BtnUploadMcloGs.Click
+        Dim TextToUpload As String = GetFilteredText()
+        If String.IsNullOrWhiteSpace(TextToUpload) Then TextToUpload = String.Join(Environment.NewLine, LineBuffer)
+        If String.IsNullOrWhiteSpace(TextToUpload) Then
+            Dim InstSnap = GetActiveTargetInstance()
+            If InstSnap IsNot Nothing Then
+                Dim LatestFile = Path.Combine(InstSnap.PathIndie.TrimEnd("\"c), "logs", "latest.log")
+                If File.Exists(LatestFile) Then
+                    Try
+                        TextToUpload = File.ReadAllText(LatestFile, Encoding.UTF8)
+                    Catch
+                    End Try
+                End If
+            End If
+        End If
+        If String.IsNullOrWhiteSpace(TextToUpload) Then
+            Hint("当前无可用日志内容可供上传！", HintType.Blue)
+            Return
+        End If
+        BtnUploadMcloGs.IsEnabled = False
+        LabStatus.Text = "正在脱敏并上传日志到 mclo.gs…"
+        RunInNewThread(
+        Sub()
+            Try
+                Dim ShareUrl = LiveLogCore.UploadToMcloGs(TextToUpload)
+                RunInUi(
+                Sub()
+                    BtnUploadMcloGs.IsEnabled = True
+                    LabStatus.Text = "已上传到 mclo.gs：" & ShareUrl
+                    ClipboardSet(ShareUrl, False)
+                    If MyMsgBox($"日志已完成脱敏并上传至 mclo.gs，链接已自动复制到剪贴板：{vbCrLf}{ShareUrl}", "日志分享成功", "在浏览器中打开", "确定") = 1 Then
+                        OpenWebsite(ShareUrl)
+                    End If
+                End Sub)
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    BtnUploadMcloGs.IsEnabled = True
+                    LabStatus.Text = "上传 mclo.gs 失败：" & ex.Message
+                    Hint($"上传 mclo.gs 失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "Upload Log mclo.gs")
+    End Sub
+
     Private Sub BtnClearLog_Click(sender As Object, e As RoutedEventArgs) Handles BtnClearLog.Click
         LineBuffer.Clear()
         FilteredItems.Clear()

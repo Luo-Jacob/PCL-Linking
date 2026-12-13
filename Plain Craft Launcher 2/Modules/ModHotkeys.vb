@@ -120,15 +120,15 @@ Public Module ModHotkeys
             Case HotkeyActionId.NavLaunch : Return "跳转到「启动」页面"
             Case HotkeyActionId.NavDownload : Return "跳转到「下载」页面"
             Case HotkeyActionId.NavPresets : Return "跳转到「下载 → 常用配置清单」"
-            Case HotkeyActionId.NavTools : Return "跳转到「百宝箱」页面"
+            Case HotkeyActionId.NavTools : Return "跳转到「更多」页面"
             Case HotkeyActionId.NavSaves : Return "跳转到当前实例「世界存档管理」"
             Case HotkeyActionId.NavSnapshot : Return "跳转到当前实例「实例快照回滚」"
             Case HotkeyActionId.NavSetup : Return "跳转到「设置」页面"
             Case HotkeyActionId.NavFriends : Return "跳转到「好友」页面"
             Case HotkeyActionId.ToggleOverlay : Return "显示 / 隐藏游戏内好友消息浮窗"
-            Case HotkeyActionId.NavHelp : Return "跳转到「百宝箱 → 使用帮助」"
+            Case HotkeyActionId.NavHelp : Return "跳转到「帮助」页面"
             Case HotkeyActionId.ToggleBorderless : Return "切换运行中 Minecraft 无边框全屏"
-            Case HotkeyActionId.NavServerPing : Return "跳转到「百宝箱 → 服务器状态探测」"
+            Case HotkeyActionId.NavServerPing : Return "跳转到「更多 → 服务器状态探测」"
             Case Else : Return $"未知动作 ({CInt(Action)})"
         End Select
     End Function

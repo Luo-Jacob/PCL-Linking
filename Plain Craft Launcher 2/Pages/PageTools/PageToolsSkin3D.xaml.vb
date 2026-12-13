@@ -870,4 +870,234 @@ Public Class PageToolsSkin3D
         End Try
     End Sub
 
+    Private Function GetMicrosoftAccessTokenOrWarn() As String
+        Dim Token = If(Settings.Get(Of String)("CacheMsV2Access"), "").Trim()
+        If String.IsNullOrEmpty(Token) Then
+            Hint("请先在启动页使用「正版」账号登录微软账号后再操作正版皮肤/披风！", HintType.Red)
+            Return Nothing
+        End If
+        Return Token
+    End Function
+
+    Private Sub BtnUploadMsSkin_Click() Handles BtnUploadMsSkin.Click
+        If CurrentSkinBitmap Is Nothing Then
+            Hint("请先加载一张本地或在线皮肤后再上传！", HintType.Red)
+            Return
+        End If
+        Dim AccessToken = GetMicrosoftAccessTokenOrWarn()
+        If AccessToken Is Nothing Then Return
+        Dim VariantStr = If(ComboArmModel.SelectedIndex = 1, "slim", "classic")
+        Dim VariantLabel = If(VariantStr = "slim", "Alex 纤细 (slim)", "Steve 经典 (classic)")
+        Dim PlayerName = If(Settings.Get(Of String)("CacheMsV2Name"), "当前正版账号")
+        If MyMsgBox($"确认将当前预览皮肤（模型：{VariantLabel}）上传并应用到微软正版账号「{PlayerName}」吗？", "上传正版皮肤", "立即上传", "取消") <> 1 Then Return
+
+        Dim Enc As New PngBitmapEncoder()
+        Enc.Frames.Add(BitmapFrame.Create(CurrentSkinBitmap))
+        Dim PngBytes As Byte()
+        Using Ms As New MemoryStream()
+            Enc.Save(Ms)
+            PngBytes = Ms.ToArray()
+        End Using
+
+        BtnUploadMsSkin.IsEnabled = False
+        Hint("正在上传皮肤到 Mojang / Minecraft Services...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Try
+                Using Client As New HttpClient()
+                    Client.Timeout = TimeSpan.FromSeconds(20)
+                    Client.DefaultRequestHeaders.Authorization = New Headers.AuthenticationHeaderValue("Bearer", AccessToken)
+                    Using Form As New MultipartFormDataContent()
+                        Form.Add(New StringContent(VariantStr), "variant")
+                        Dim FileContent = New ByteArrayContent(PngBytes)
+                        FileContent.Headers.ContentType = New Headers.MediaTypeHeaderValue("image/png")
+                        Form.Add(FileContent, "file", "skin.png")
+                        Dim Resp = Client.PostAsync("https://api.minecraftservices.com/minecraft/profile/skins", Form).GetAwaiter().GetResult()
+                        Dim RespBody = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        If Not Resp.IsSuccessStatusCode Then
+                            Throw New Exception($"HTTP {CInt(Resp.StatusCode)}：{RespBody}")
+                        End If
+                    End Using
+                End Using
+                RunInUi(
+                Sub()
+                    BtnUploadMsSkin.IsEnabled = True
+                    Hint($"正版皮肤已成功上传并切换（{VariantLabel}）！", HintType.Green)
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "上传微软正版皮肤失败")
+                RunInUi(
+                Sub()
+                    BtnUploadMsSkin.IsEnabled = True
+                    Hint($"上传皮肤失败：{ex.Message}（若提示 401，请回启动页点一次正版登录刷新令牌）", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "Upload MS Skin")
+    End Sub
+
+    Private Sub BtnManageMsCapes_Click() Handles BtnManageMsCapes.Click
+        Dim AccessToken = GetMicrosoftAccessTokenOrWarn()
+        If AccessToken Is Nothing Then Return
+        BtnManageMsCapes.IsEnabled = False
+        Hint("正在获取正版账号披风列表...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim ProfileJson As JObject
+                Using Client As New HttpClient()
+                    Client.Timeout = TimeSpan.FromSeconds(15)
+                    Client.DefaultRequestHeaders.Authorization = New Headers.AuthenticationHeaderValue("Bearer", AccessToken)
+                    Dim Resp = Client.GetAsync("https://api.minecraftservices.com/minecraft/profile").GetAwaiter().GetResult()
+                    Dim Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                    If Not Resp.IsSuccessStatusCode Then Throw New Exception($"HTTP {CInt(Resp.StatusCode)}：{Body}")
+                    ProfileJson = JObject.Parse(Body)
+                End Using
+                Dim Capes = If(TryCast(ProfileJson("capes"), JArray), New JArray()).OfType(Of JObject)().ToList()
+                RunInUi(
+                Sub()
+                    BtnManageMsCapes.IsEnabled = True
+                    If Not Capes.Any() Then
+                        Hint("当前正版账号名下暂无可用披风。", HintType.Blue)
+                        Return
+                    End If
+                    Dim Radios As New List(Of IMyRadio)
+                    For Each C In Capes
+                        Dim AliasText = If(C("alias")?.ToString(), C("id")?.ToString())
+                        Dim IsActive = String.Equals(C("state")?.ToString(), "ACTIVE", StringComparison.OrdinalIgnoreCase)
+                        Radios.Add(New MyRadioBox With {.Text = AliasText & If(IsActive, " [当前佩戴]", "")})
+                    Next
+                    Radios.Add(New MyRadioBox With {.Text = "隐藏 / 取消佩戴所有披风"})
+                    Dim Picked = MyMsgBoxSelect(Radios.ToArray(), "选择要佩戴的正版披风：", "应用设置", "取消")
+                    If Picked Is Nothing Then Return
+                    Dim SelectedIdx = Picked.Value
+                    RunInNewThread(
+                    Sub()
+                        Try
+                            Using Client As New HttpClient()
+                                Client.Timeout = TimeSpan.FromSeconds(15)
+                                Client.DefaultRequestHeaders.Authorization = New Headers.AuthenticationHeaderValue("Bearer", AccessToken)
+                                Dim Resp As HttpResponseMessage
+                                If SelectedIdx >= Capes.Count Then
+                                    Resp = Client.DeleteAsync("https://api.minecraftservices.com/minecraft/profile/capes/active").GetAwaiter().GetResult()
+                                Else
+                                    Dim CapeId = Capes(SelectedIdx)("id").ToString()
+                                    Dim Payload = New StringContent(New JObject From {{"capeId", CapeId}}.ToString(), Encoding.UTF8, "application/json")
+                                    Resp = Client.PutAsync("https://api.minecraftservices.com/minecraft/profile/capes/active", Payload).GetAwaiter().GetResult()
+                                End If
+                                If Not Resp.IsSuccessStatusCode Then
+                                    Dim ErrText = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                                    Throw New Exception($"HTTP {CInt(Resp.StatusCode)}：{ErrText}")
+                                End If
+                            End Using
+                            RunInUi(Sub() Hint("正版披风状态已更新！", HintType.Green))
+                        Catch ex2 As Exception
+                            RunInUi(Sub() Hint($"切换披风失败：{ex2.Message}", HintType.Red))
+                        End Try
+                    End Sub, "Apply MS Cape")
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "获取正版披风列表失败")
+                RunInUi(
+                Sub()
+                    BtnManageMsCapes.IsEnabled = True
+                    Hint($"获取披风失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "Fetch MS Capes")
+    End Sub
+
+    Private Sub BtnSearchOnlineSkin_Click() Handles BtnSearchOnlineSkin.Click
+        Dim Kw = If(TextSearchOnlineSkin.Text, "").Trim()
+        BtnSearchOnlineSkin.IsEnabled = False
+        LabSkinInfo.Text = LocalizationCore.TranslateText("正在搜索 LittleSkin 公开皮肤库……")
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Skins = WikiAndCommunityCore.SearchLittleSkinLibrary(Kw, 1)
+                RunInUi(
+                Sub()
+                    PanOnlineSkinResults.Children.Clear()
+                    If Not Skins.Any() Then
+                        PanOnlineSkinResults.Visibility = Visibility.Collapsed
+                        LabSkinInfo.Text = LocalizationCore.TranslateText("LittleSkin 皮肤库没有找到匹配皮肤，请尝试其他关键词。")
+                        Return
+                    End If
+                    PanOnlineSkinResults.Visibility = Visibility.Visible
+                    LabSkinInfo.Text = LocalizationCore.TranslateText($"在 LittleSkin 皮肤库找到 {Skins.Count} 款热门皮肤，点击「3D 试穿」或「设为离线皮肤」。")
+                    For Each Sk In Skins.Take(8)
+                        Dim LocalSk = Sk
+                        Dim RowBorder As New Border With {
+                            .Margin = New Thickness(0, 0, 0, 5),
+                            .Padding = New Thickness(10, 6, 10, 6),
+                            .CornerRadius = New CornerRadius(6),
+                            .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+                        }
+                        Dim G As New Grid()
+                        G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+                        G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                        Dim Left = New TextBlock With {
+                            .Text = $"{LocalSk.Name}  [{LocalSk.ModelType}]  ♥ {LocalSk.Likes}" &
+                                    If(String.IsNullOrEmpty(LocalSk.UploaderName), "", $"  · {LocalSk.UploaderName}"),
+                            .VerticalAlignment = VerticalAlignment.Center,
+                            .TextTrimming = TextTrimming.CharacterEllipsis
+                        }
+                        Grid.SetColumn(Left, 0)
+                        G.Children.Add(Left)
+                        Dim BtnBar As New StackPanel With {.Orientation = Orientation.Horizontal}
+                        Dim BtnTry As New MyButton With {.Text = LocalizationCore.TranslateText("3D 试穿"), .Height = 24, .Padding = New Thickness(10, 0, 10, 0), .ColorType = MyButton.ColorState.Highlight, .Margin = New Thickness(6, 0, 0, 0)}
+                        AddHandler BtnTry.Click, Sub() LoadLittleSkinItem(LocalSk, False)
+                        Dim BtnOffline As New MyButton With {.Text = LocalizationCore.TranslateText("设为离线皮肤"), .Height = 24, .Padding = New Thickness(10, 0, 10, 0), .Margin = New Thickness(6, 0, 0, 0)}
+                        AddHandler BtnOffline.Click, Sub() LoadLittleSkinItem(LocalSk, True)
+                        BtnBar.Children.Add(BtnTry)
+                        BtnBar.Children.Add(BtnOffline)
+                        Grid.SetColumn(BtnBar, 1)
+                        G.Children.Add(BtnBar)
+                        RowBorder.Child = G
+                        PanOnlineSkinResults.Children.Add(RowBorder)
+                    Next
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "搜索 LittleSkin 皮肤库失败")
+                RunInUi(
+                Sub()
+                    LabSkinInfo.Text = LocalizationCore.TranslateText($"搜索 LittleSkin 皮肤库失败：{ex.Message}")
+                    Hint($"搜索在线皮肤库失败：{ex.Message}", HintType.Red)
+                End Sub)
+            Finally
+                RunInUi(Sub() BtnSearchOnlineSkin.IsEnabled = True)
+            End Try
+        End Sub, "Search LittleSkin Library")
+    End Sub
+
+    Private Sub LoadLittleSkinItem(Item As WikiAndCommunityCore.OnlineSkinItem, ApplyToOffline As Boolean)
+        LabSkinInfo.Text = LocalizationCore.TranslateText($"正在下载皮肤「{Item.Name}」……")
+        RunInNewThread(
+        Sub()
+            Try
+                Dim TexUrl = WikiAndCommunityCore.ResolveLittleSkinTextureUrl(Item)
+                Dim Bytes = WikiAndCommunityCore.DownloadSkinPngBytes(TexUrl)
+                Dim IsSlim = String.Equals(Item.ModelType, "alex", StringComparison.OrdinalIgnoreCase)
+                ApplyFetchedSkinOnUi((Bytes, IsSlim, Nothing), $"LittleSkin: {Item.Name}", $"已加载皮肤「{Item.Name}」", $"已加载皮肤「{Item.Name}」（{Item.ModelType}）", "加载皮肤失败")
+                If ApplyToOffline Then
+                    Dim CustomSkinPath = Path.Combine(Paths.BaseThenName, "CustomSkin.png")
+                    Directory.CreateDirectory(Paths.BaseThenName)
+                    File.WriteAllBytes(CustomSkinPath, Bytes)
+                    RunInUi(
+                    Sub()
+                        Settings.Set("LaunchSkinSlim", IsSlim)
+                        Settings.Set("LaunchSkinType", 4)
+                        PageLaunchLeft.SkinLegacy.Start(IsForceRestart:=True)
+                        Hint($"已将「{Item.Name}」设为当前离线皮肤！", HintType.Green)
+                    End Sub)
+                End If
+            Catch ex As Exception
+                RunInUi(
+                Sub()
+                    LabSkinInfo.Text = LocalizationCore.TranslateText($"下载在线皮肤失败：{ex.Message}")
+                    Hint($"下载在线皮肤失败：{ex.Message}", HintType.Red)
+                End Sub)
+            End Try
+        End Sub, "Load LittleSkin Texture")
+    End Sub
+
 End Class

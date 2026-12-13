@@ -27,48 +27,82 @@ Public Class PageSelectRight
             '加载 UI
             PanMain.Children.Clear()
 
+            '自定义分组（优先级高于默认分类，避免重复显示）
+            Dim GroupedInstances As New Dictionary(Of String, List(Of McInstance))(StringComparer.OrdinalIgnoreCase)
+            Dim CustomGroupedSet As New HashSet(Of McInstance)
+            For Each Card As KeyValuePair(Of McInstanceCardType, List(Of McInstance)) In McInstanceList.ToArray
+                If Card.Key = McInstanceCardType.Hidden Xor ShowHidden Then Continue For
+                For Each Inst In Card.Value
+                    If McInstanceLock.IsLocked(Inst) Then Continue For
+                    Dim GroupName = If(Settings.Get(Of String)("VersionCustomGroup", Instance:=Inst), "").Trim()
+                    If Not String.IsNullOrEmpty(GroupName) Then
+                        If Not GroupedInstances.ContainsKey(GroupName) Then GroupedInstances(GroupName) = New List(Of McInstance)
+                        GroupedInstances(GroupName).Add(Inst)
+                        CustomGroupedSet.Add(Inst)
+                    End If
+                Next
+            Next
+
+            For Each GroupPair In GroupedInstances.OrderBy(Function(g) g.Key, StringComparer.OrdinalIgnoreCase)
+                Dim GroupCard As New MyCard With {.Title = $"分组：{GroupPair.Key} ({GroupPair.Value.Count})", .Margin = New Thickness(0, 0, 0, 15)}
+                Dim GroupStack As New StackPanel With {.Margin = New Thickness(20, MyCard.SwapedHeight, 18, 0), .VerticalAlignment = VerticalAlignment.Top, .RenderTransform = New TranslateTransform(0, 0)}
+                GroupCard.Children.Add(GroupStack)
+                GroupCard.SwapControl = GroupStack
+                GroupCard.SetContentBuilder(GroupPair.Value, Function(Instance) Instance.ToListItem(AddressOf McInstanceListContent))
+                PanMain.Children.Add(GroupCard)
+                GroupCard.BuildContent()
+            Next
+
             For Each Card As KeyValuePair(Of McInstanceCardType, List(Of McInstance)) In McInstanceList.ToArray
                 '确认是否为隐藏版本显示状态
                 If Card.Key = McInstanceCardType.Hidden Xor ShowHidden Then Continue For
-                Dim Instances = Card.Value.Where(Function(Instance) Not McInstanceLock.IsLocked(Instance)).ToList
+                Dim Instances = Card.Value.Where(Function(Instance) Not McInstanceLock.IsLocked(Instance) AndAlso Not CustomGroupedSet.Contains(Instance)).ToList
                 If Not Instances.Any Then Continue For
 #Region "确认卡片名称"
                 Dim CardName As String = ""
                 Select Case Card.Key
                     Case McInstanceCardType.OriginalLike
-                        CardName = "常规版本"
+                        CardName = "常规实例"
                     Case McInstanceCardType.API
                         Dim IsForgeExists As Boolean = False
                         Dim IsNeoForgeExists As Boolean = False
                         Dim IsFabricExists As Boolean = False
+                        Dim IsQuiltExists As Boolean = False
+                        Dim IsCleanroomExists As Boolean = False
                         Dim IsLiteExists As Boolean = False
                         For Each Instance As McInstance In Instances
                             If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then IsFabricExists = True
+                            If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Quilt) Then IsQuiltExists = True
+                            If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Cleanroom) Then IsCleanroomExists = True
                             If Instance.Version.ModLoaders.HasFlagF(ModLoaders.LiteLoader) Then IsLiteExists = True
                             If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then IsForgeExists = True
                             If Instance.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then IsNeoForgeExists = True
                         Next
-                        If If(IsLiteExists, 1, 0) + If(IsForgeExists, 1, 0) + If(IsFabricExists, 1, 0) + If(IsNeoForgeExists, 1, 0) > 1 Then
+                        If If(IsLiteExists, 1, 0) + If(IsForgeExists, 1, 0) + If(IsFabricExists, 1, 0) + If(IsQuiltExists, 1, 0) + If(IsCleanroomExists, 1, 0) + If(IsNeoForgeExists, 1, 0) > 1 Then
                             CardName = "可安装 Mod"
                         ElseIf IsForgeExists Then
-                            CardName = "Forge 版本"
+                            CardName = "Forge 实例"
                         ElseIf IsNeoForgeExists Then
-                            CardName = "NeoForge 版本"
+                            CardName = "NeoForge 实例"
+                        ElseIf IsQuiltExists Then
+                            CardName = "Quilt 实例"
+                        ElseIf IsCleanroomExists Then
+                            CardName = "Cleanroom 实例"
                         ElseIf IsLiteExists Then
-                            CardName = "LiteLoader 版本"
+                            CardName = "LiteLoader 实例"
                         Else
-                            CardName = "Fabric 版本"
+                            CardName = "Fabric 实例"
                         End If
                     Case McInstanceCardType.Error
-                        CardName = "错误的版本"
+                        CardName = "错误的实例"
                     Case McInstanceCardType.Hidden
-                        CardName = "隐藏的版本"
+                        CardName = "隐藏的实例"
                     Case McInstanceCardType.Rubbish
-                        CardName = "不常用版本"
+                        CardName = "不常用实例"
                     Case McInstanceCardType.Star
                         CardName = "收藏夹"
                     Case McInstanceCardType.Fool
-                        CardName = "愚人节版本"
+                        CardName = "愚人节实例"
                     Case Else
                         Throw New ArgumentException("未知的卡片种类（" & Card.Key & "）")
                 End Select
@@ -99,12 +133,12 @@ Public Class PageSelectRight
                 PanEmpty.Visibility = Visibility.Visible
                 PanBack.Visibility = Visibility.Collapsed
                 If ShowHidden Then
-                    LabEmptyTitle.Text = "无隐藏版本"
-                    LabEmptyContent.Text = "没有版本被隐藏，你可以在版本设置的版本分类选项中隐藏版本。" & vbCrLf & "再次按下 F11 即可退出隐藏版本查看模式。"
+                    LabEmptyTitle.Text = "无隐藏实例"
+                    LabEmptyContent.Text = "没有实例被隐藏，你可以在实例设置的分类选项中隐藏实例。" & vbCrLf & "再次按下 F11 即可退出隐藏实例查看模式。"
                     BtnEmptyDownload.Visibility = Visibility.Collapsed
                 Else
-                    LabEmptyTitle.Text = "无可用版本"
-                    LabEmptyContent.Text = "未找到任何版本的游戏，请先下载任意版本的游戏。" & vbCrLf & "若有已存在的游戏，请在左边的列表中选择添加文件夹，选择 .minecraft 文件夹将其导入。"
+                    LabEmptyTitle.Text = "无可用实例"
+                    LabEmptyContent.Text = "未找到任何游戏实例，请先下载任意版本的游戏。" & vbCrLf & "若有已存在的游戏，请在左边的列表中选择添加文件夹，选择 .minecraft 文件夹将其导入。"
                     BtnEmptyDownload.Visibility = If(Settings.Get(Of Boolean)("UiHiddenPageDownload") AndAlso Not PageSetupUI.HiddenForceShow, Visibility.Collapsed, Visibility.Visible)
                 End If
             Else
@@ -171,7 +205,7 @@ Public Class PageSelectRight
     Public Shared Sub Item_Click(sender As MyListItem, e As EventArgs)
         Dim Instance As McInstance = sender.Tag
         If McInstanceLock.IsLocked(Instance) Then
-            Hint("该版本正在被修改，请稍后再选择！", HintType.Red)
+            Hint("该实例正在被修改，请稍后再选择！", HintType.Red)
             Return
         End If
         If New McInstance(Instance.PathVersion).Check Then
@@ -192,21 +226,21 @@ Public Class PageSelectRight
     Public Shared Sub DeleteInstance(Item As MyListItem, Instance As McInstance)
         Try
             If McInstanceLock.IsLocked(Instance) Then
-                Hint("该版本正在被修改，请稍后再删除！", HintType.Red)
+                Hint("该实例正在被修改，请稍后再删除！", HintType.Red)
                 Return
             End If
             Dim IsShiftPressed As Boolean = My.Computer.Keyboard.ShiftKeyDown
             Dim IsHintIndie As Boolean = Instance.State <> McInstance.McInstanceState.Error AndAlso Instance.PathIndie <> McFolderSelected
             Dim SavesFolder = DirectoryUtils.GetInfo(Instance.PathIndie & "saves\")
             Dim SaveEntries = If(IsHintIndie AndAlso SavesFolder.Exists, SavesFolder.EnumerateDirectories.OrderByDescending(Function(Save) Save.LastWriteTime).Select(Function(Save) $"{Save.Name}（上次修改：{StringUtils.FormatTimeSpan(Save.LastWriteTime - Date.Now, False)}）").ToList, New List(Of String))
-            Select Case MyMsgBox($"你确定要{If(IsShiftPressed, "永久", "")}删除版本 {Instance.Name} 吗？" &
-                        If(IsHintIndie, vbCrLf & "该版本对应的存档、资源包、Mod 等文件也将被一并删除！", "") &
+            Select Case MyMsgBox($"你确定要{If(IsShiftPressed, "永久", "")}删除实例 {Instance.Name} 吗？" &
+                        If(IsHintIndie, vbCrLf & "该实例对应的存档、材质包、Mod 等文件也将被一并删除！", "") &
                         If(SaveEntries.Any, vbCrLf & vbCrLf & "这会删除以下存档：" & vbCrLf & "· " & SaveEntries.Join(vbCrLf & "· "), ""),
-                        "版本删除确认", , "取消",, True)
+                        "实例删除确认", , "取消",, True)
                 Case 1
                     Instance.ResetSettingsCache()
                     DirectoryUtils.Delete(Instance.PathVersion, Not IsShiftPressed)
-                    Hint("版本 " & Instance.Name & " 已删除！", HintType.Green)
+                    Hint("实例 " & Instance.Name & " 已删除！", HintType.Green)
                 Case 2
                     Return
             End Select

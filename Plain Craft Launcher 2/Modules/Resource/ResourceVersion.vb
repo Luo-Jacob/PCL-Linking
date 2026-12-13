@@ -418,6 +418,99 @@ Public Class ResourceVersion
                     If Item.DownloadAvailable Then Parsed.Add(Item)
                 Next
                 Parsed = Parsed.DistinctBy(Function(a) a.Id).ToList()
+            ElseIf Platform = ResourcePlatforms.PlanetMinecraft Then
+                Parsed = New List(Of ResourceVersion) From {
+                    New ResourceVersion With {
+                        .ResourceType = TargetProject.Types,
+                        .Id = TargetProject.Id & "@web",
+                        .Version = "网页下载",
+                        .Display = "前往 Planet Minecraft 页面下载",
+                        .FileName = TargetProject.RawName,
+                        .ReleaseDate = TargetProject.LastUpdate,
+                        .ReleaseType = ReleaseTypes.Release,
+                        .GameVersions = New List(Of String) From {"其他"},
+                        .ExternalOnlyUrl = TargetProject.Website,
+                        .Size = -1
+                    }
+                }
+            ElseIf Platform = ResourcePlatforms.GitHub Then
+                Dim FullName = If(ProjectId.StartsWith("gh:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(3), ProjectId)
+                Dim RelArr As JArray = If(TryCast(WikiAndCommunityCore.FetchGitHubJson($"https://api.github.com/repos/{FullName}/releases?per_page=15"), JArray), New JArray())
+                Parsed = New List(Of ResourceVersion)
+                For Each Rel As JObject In RelArr
+                    Dim TagName = If(Rel("tag_name")?.ToString(), "")
+                    Dim RelName = If(Not String.IsNullOrWhiteSpace(Rel("name")?.ToString()), Rel("name").ToString().Trim(), TagName)
+                    Dim RelUrl = If(Rel("html_url")?.ToString(), TargetProject.Website)
+                    Dim PubAt = Date.Now
+                    DateTime.TryParse(Rel("published_at")?.ToString(), PubAt)
+                    Dim IsPre = If(Rel("prerelease")?.ToObject(Of Boolean)(), False)
+                    Dim MatchedAssets As New List(Of JObject)
+                    Dim Assets = TryCast(Rel("assets"), JArray)
+                    If Assets IsNot Nothing Then
+                        For Each Ast As JObject In Assets
+                            Dim AName = If(Ast("name")?.ToString(), "")
+                            If String.IsNullOrWhiteSpace(AName) Then Continue For
+                            Dim Lower = AName.ToLowerInvariant()
+                            If Lower.Contains("-sources") OrElse Lower.Contains("-javadoc") OrElse Lower.Contains("-dev.") Then Continue For
+                            If Lower.EndsWith(".jar") OrElse Lower.EndsWith(".zip") OrElse Lower.EndsWith(".mrpack") Then
+                                MatchedAssets.Add(Ast)
+                            End If
+                        Next
+                    End If
+                    If MatchedAssets.Any() Then
+                        For Each Ast In MatchedAssets
+                            Dim AName = Ast("name").ToString()
+                            Dim AUrl = Ast("browser_download_url")?.ToString()
+                            If String.IsNullOrWhiteSpace(AUrl) Then Continue For
+                            Dim RawSizeLong = If(Ast("size")?.ToObject(Of Long)(), -1L)
+                            Dim ASize As Integer = If(RawSizeLong > Integer.MaxValue OrElse RawSizeLong < 0, -1, CInt(RawSizeLong))
+                            Dim Item As New ResourceVersion With {
+                                .ResourceType = TargetProject.Types,
+                                .Id = $"gh:{FullName}@{Ast("id")?.ToString()}",
+                                .Version = TagName,
+                                .Display = If(MatchedAssets.Count > 1, $"{RelName} ({AName})", RelName),
+                                .FileName = AName,
+                                .ReleaseDate = PubAt.ToLocalTime(),
+                                .DownloadCount = If(Ast("download_count")?.ToObject(Of Integer)(), 0),
+                                .ReleaseType = If(IsPre, ReleaseTypes.Beta, ReleaseTypes.Release),
+                                .GameVersions = New List(Of String) From {"其他"},
+                                .Size = ASize,
+                                .DownloadUrls = New List(Of String) From {AUrl},
+                                .ExternalFallbackUrl = RelUrl
+                            }
+                            If Item.DownloadAvailable Then Parsed.Add(Item)
+                        Next
+                    Else
+                        Dim Item As New ResourceVersion With {
+                            .ResourceType = TargetProject.Types,
+                            .Id = $"gh:{FullName}@{Rel("id")?.ToString()}",
+                            .Version = TagName,
+                            .Display = RelName & " (前往 GitHub Release 下载)",
+                            .FileName = TagName,
+                            .ReleaseDate = PubAt.ToLocalTime(),
+                            .ReleaseType = If(IsPre, ReleaseTypes.Beta, ReleaseTypes.Release),
+                            .GameVersions = New List(Of String) From {"其他"},
+                            .ExternalOnlyUrl = RelUrl,
+                            .Size = -1
+                        }
+                        If Item.DownloadAvailable Then Parsed.Add(Item)
+                    End If
+                Next
+                If Not Parsed.Any() Then
+                    Parsed.Add(New ResourceVersion With {
+                        .ResourceType = TargetProject.Types,
+                        .Id = TargetProject.Id & "@repo",
+                        .Version = "源码 / 主页",
+                        .Display = "前往 GitHub 仓库主页查看",
+                        .FileName = TargetProject.RawName,
+                        .ReleaseDate = TargetProject.LastUpdate,
+                        .ReleaseType = ReleaseTypes.Release,
+                        .GameVersions = New List(Of String) From {"其他"},
+                        .ExternalOnlyUrl = TargetProject.Website,
+                        .Size = -1
+                    })
+                End If
+                Parsed = Parsed.DistinctBy(Function(a) a.Id).ToList()
             Else
                 Dim ResultJsonArray As JArray = Nothing
                 If Platform = ResourcePlatforms.CurseForge Then

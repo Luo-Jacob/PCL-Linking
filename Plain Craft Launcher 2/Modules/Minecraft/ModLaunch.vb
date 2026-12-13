@@ -28,6 +28,10 @@ Public Module ModLaunch
         ''' 额外的启动参数。
         ''' </summary>
         Public ExtraGameArgs As New List(Of String)
+        ''' <summary>
+        ''' 临时覆盖离线玩家名，用于原生多开测试而不修改当前默认账号。
+        ''' </summary>
+        Public CustomLegacyPlayerName As String = Nothing
     End Class
     ''' <summary>
     ''' 尝试启动 Minecraft。必须在 UI 线程调用。
@@ -165,10 +169,15 @@ Public Module ModLaunch
                 Dim ArgIndex = Loaders.FindIndex(Function(l) l.Name = "获取启动参数")
                 If ArgIndex >= 0 Then Loaders.Insert(ArgIndex, New LoaderTask(Of Integer, Integer)("检查 Mod 冲突与依赖", AddressOf McLaunchStaticModPrecheck) With {.ProgressWeight = 2, .Block = True})
             End If
-            '启动前自动检查并更新已知资源包/光影
+            '启动前自动检查并更新已知材质包/光影
             If Not IsSavingBatch AndAlso Settings.Get(Of Boolean)("VersionAdvanceAutoAssetUpdate", Instance:=McInstanceSelected) Then
                 Dim ArgIndex = Loaders.FindIndex(Function(l) l.Name = "获取启动参数")
                 If ArgIndex >= 0 Then Loaders.Insert(ArgIndex, New LoaderTask(Of Integer, Integer)("自动检查并更新材质与光影", AddressOf McLaunchAutoUpdateAssets) With {.ProgressWeight = 4, .Block = True})
+            End If
+            '新实例首次启动自动套用通用 options.txt 模板
+            If Not IsSavingBatch AndAlso Settings.Get(Of Boolean)("LaunchAutoApplyOptionsTemplate") Then
+                Dim ArgIndex = Loaders.FindIndex(Function(l) l.Name = "获取启动参数")
+                If ArgIndex >= 0 Then Loaders.Insert(ArgIndex, New LoaderTask(Of Integer, Integer)("自动套用通用游戏设置模板", AddressOf McLaunchAutoApplyOptionsTemplate) With {.ProgressWeight = 1, .Block = True})
             End If
             '启动前自动备份实例快照（功能 5）
             If Not IsSavingBatch AndAlso Settings.Get(Of Boolean)("VersionAdvanceAutoBackup", Instance:=McInstanceSelected) Then
@@ -497,6 +506,13 @@ NextInner:
         Dim LoginData As McLoginData = Nothing
         Dim LoginType = Settings.Get(Of McLoginType)("LoginType")
         Try
+            If Not String.IsNullOrWhiteSpace(CurrentLaunchOptions?.CustomLegacyPlayerName) Then
+                Return New McLoginLegacy With {
+                    .UserName = CurrentLaunchOptions.CustomLegacyPlayerName.Trim(),
+                    .SkinType = Settings.Get(Of Integer)("LaunchSkinType"),
+                    .SkinName = Settings.Get(Of String)("LaunchSkinID")
+                }
+            End If
             Select Case LoginType
                 Case McLoginType.Ms
                     If HasCachedMsSession() Then
@@ -1354,12 +1370,23 @@ NextInstance:
             End Try
         End If
 
+        '自定义 Java Agent
+        Dim CustomAgentsRaw As String = If(Settings.Get(Of String)("VersionAdvanceJavaAgents", Instance:=McInstanceSelected), "")
+        Dim ExtraAgents As New List(Of String)
+        For Each RawEntry In CustomAgentsRaw.Split({";"c, CChar(vbCr), CChar(vbLf)}, StringSplitOptions.RemoveEmptyEntries)
+            Dim Cleaned = RawEntry.Trim().Trim(""""c)
+            If Cleaned = "" Then Continue For
+            Cleaned = ArgumentReplace(Cleaned)
+            ExtraAgents.Add("-javaagent:""" & Cleaned & """")
+        Next
+        Args.AddRange(ExtraAgents)
+
         'JLW
         '非 GBK 编码下命令行参数乱码的问题（JDK-8272352）
         Dim UseJLW As Boolean =
             Not Settings.Get(Of Boolean)("LaunchAdvanceDisableJLW") AndAlso Not Settings.Get(Of Boolean)("VersionAdvanceDisableJLW", McInstanceSelected) AndAlso
             Not IsGBKEncoding '即使游戏文件夹名称不含非 ASCII 字符，但玩家名等也可能出现中文，因此依然需要 JLW（#8739）
-        If UseJLW AndAlso CustomArg.Contains("-javaagent") Then
+        If UseJLW AndAlso (CustomArg.Contains("-javaagent") OrElse ExtraAgents.Any()) Then
             UseJLW = False
             McLaunchLog("由于使用了自定义 javaagent，已禁用 JLW，这可能导致游戏崩溃！", LogLevel.Warn)
         End If
@@ -1953,7 +1980,7 @@ NextInstance:
             Hint("此 Minecraft 版本尚不支持 Alex 皮肤，你的皮肤可能会显示为 Steve！", HintType.Red)
         End If
 
-        '离线皮肤资源包
+        '离线皮肤材质包
         Try
             Dim ZipFileAddress As String = McInstanceSelected.PathIndie & "resourcepacks\PCL2 Skin.zip"
             Dim NewTypeSetup As Boolean = McInstanceSelected.Version.Vanilla.Major >= 13 OrElse McInstanceSelected.Version.Vanilla.Major < 6
@@ -1965,7 +1992,7 @@ NextInstance:
                     GoTo IgnoreCustomSkin
                 End If
                 Dim PackVersionJToken As JToken = McInstanceSelected.JsonVersion?("pack_version")
-                If TypeOf PackVersionJToken Is JObject Then PackVersionJToken = DirectCast(PackVersionJToken, JObject)("resource") '从 1.17 开始，可以从 pack_version.resource 获取资源包版本
+                If TypeOf PackVersionJToken Is JObject Then PackVersionJToken = DirectCast(PackVersionJToken, JObject)("resource") '从 1.17 开始，可以从 pack_version.resource 获取材质包版本
                 Dim PackVersion As Integer = Val(PackVersionJToken?.ToString)
                 If PackVersion <= 0 Then '没有对应字段的老版本 MC，或兜底
                     Select Case McInstanceSelected.Version.Vanilla.Major
@@ -1985,15 +2012,15 @@ NextInstance:
                             PackVersion = 7
                         Case 18
                             PackVersion = 8
-                        Case Else '旧版快照可能没有可用的资源包格式声明
+                        Case Else '旧版快照可能没有可用的材质包格式声明
                             PackVersion = 17
                     End Select
                 End If
-                McLaunchLog($"正在构建自定义皮肤资源包，版本号 {PackVersion}，MC 版本 {McInstanceSelected.Version.Vanilla}")
+                McLaunchLog($"正在构建自定义皮肤材质包，版本号 {PackVersion}，MC 版本 {McInstanceSelected.Version.Vanilla}")
                 '准备文件
                 Dim Bit As New MyBitmap(PathImage & "Heads/Logo.png")
                 Bit.Save(PackPicAddress)
-                FileUtils.Write(MetaFileAddress, "{""pack"":{""pack_format"":" & PackVersion & ",""description"":""PCL Linking 自定义离线皮肤资源包""}}")
+                FileUtils.Write(MetaFileAddress, "{""pack"":{""pack_format"":" & PackVersion & ",""description"":""PCL Linking 自定义离线皮肤材质包""}}")
                 Dim Skin As New MyBitmap(GetPortableDataPath("CustomSkin.png"))
                 If (McInstanceSelected.Version.Vanilla.Major = 6 OrElse McInstanceSelected.Version.Vanilla.Major = 7) AndAlso Skin.Pic.Height = 64 Then
                     McLaunchLog("该 Minecraft 版本不支持双层皮肤，已进行裁剪")
@@ -2042,7 +2069,7 @@ NextInstance:
                 End If
 IgnoreCustomSkin:
             ElseIf FileUtils.Exists(ZipFileAddress) Then
-                McLaunchLog("正在清空自定义皮肤资源包")
+                McLaunchLog("正在清空自定义皮肤材质包")
                 '删除压缩文件
                 FileUtils.Delete(ZipFileAddress)
                 '更改设置文件
@@ -2062,7 +2089,7 @@ IgnoreCustomSkin:
                 End If
             End If
         Catch ex As Exception
-            Logger.Error(ex, "离线皮肤资源包设置失败", LogBehavior.Toast)
+            Logger.Error(ex, "离线皮肤材质包设置失败", LogBehavior.Toast)
         End Try
 
     End Sub
@@ -2110,13 +2137,7 @@ IgnoreCustomSkin:
                 McLaunchLog($"正在执行{Kind}自定义命令：" & Command)
                 Dim CustomProcess As Process = Nothing
                 Try
-                    CustomProcess = StartProcess(New ProcessStartInfo With {
-                        .FileName = "cmd.exe",
-                        .Arguments = $"/c ""{Command}""",
-                        .WorkingDirectory = McFolderSelected,
-                        .UseShellExecute = False,
-                        .CreateNoWindow = True
-                    })
+                    CustomProcess = StartProcess(Win32BorderlessCore.CreateUserCommandStartInfo(Command, McFolderSelected))
                     If WaitForExit AndAlso CustomProcess IsNot Nothing Then
                         Do Until CustomProcess.HasExited OrElse Loader.IsCanceled
                             Thread.Sleep(10)
@@ -2154,7 +2175,10 @@ IgnoreCustomSkin:
         StartInfo.EnvironmentVariables("Path") = Paths.Distinct.Join(";"c)
         StartInfo.EnvironmentVariables("appdata") = PathUtils.ToShortPath(McFolderSelected)
 
-        '设置其他参数
+        '设置其他参数与命令包装器 (Wrapper Command)
+        Dim WrapperRaw As String = If(Settings.Get(Of String)("VersionAdvanceWrapper", Instance:=McInstanceSelected), "").Trim()
+        If WrapperRaw = "" Then WrapperRaw = If(Settings.Get(Of String)("LaunchAdvanceWrapper"), "").Trim()
+
         StartInfo.WorkingDirectory = McInstanceSelected.PathIndie
         StartInfo.UseShellExecute = False
         StartInfo.StandardOutputEncoding = McLaunchEncoding
@@ -2162,7 +2186,43 @@ IgnoreCustomSkin:
         StartInfo.RedirectStandardOutput = True
         StartInfo.RedirectStandardError = True
         StartInfo.CreateNoWindow = True
-        StartInfo.Arguments = McLaunchArgument
+
+        If WrapperRaw <> "" Then
+            Dim ResolvedWrapper = ArgumentReplace(WrapperRaw, ReplaceTime:=False)
+            Dim WrapperExe As String = ""
+            Dim WrapperArgs As String = ""
+            If ResolvedWrapper.StartsWith("""", StringComparison.Ordinal) Then
+                Dim EndQuote = ResolvedWrapper.IndexOf("""", 1, StringComparison.Ordinal)
+                If EndQuote > 1 Then
+                    WrapperExe = ResolvedWrapper.Substring(1, EndQuote - 1)
+                    WrapperArgs = ResolvedWrapper.Substring(EndQuote + 1).Trim()
+                Else
+                    WrapperExe = ResolvedWrapper.Trim(""""c)
+                End If
+            Else
+                Dim SpaceIdx = ResolvedWrapper.IndexOf(" "c)
+                If SpaceIdx > 0 Then
+                    WrapperExe = ResolvedWrapper.Substring(0, SpaceIdx)
+                    WrapperArgs = ResolvedWrapper.Substring(SpaceIdx + 1).Trim()
+                Else
+                    WrapperExe = ResolvedWrapper
+                End If
+            End If
+            Dim HasPlaceholders = WrapperArgs.Contains("{java}") OrElse WrapperArgs.Contains("${java}") OrElse WrapperArgs.Contains("{args}") OrElse WrapperArgs.Contains("${args}")
+            If HasPlaceholders Then
+                WrapperArgs = WrapperArgs.Replace("{java}", """" & McLaunchJavaSelected.JavaExePath & """") _
+                                         .Replace("${java}", """" & McLaunchJavaSelected.JavaExePath & """") _
+                                         .Replace("{args}", McLaunchArgument) _
+                                         .Replace("${args}", McLaunchArgument)
+            Else
+                WrapperArgs = (WrapperArgs & " """ & McLaunchJavaSelected.JavaExePath & """ " & McLaunchArgument).Trim()
+            End If
+            StartInfo.FileName = WrapperExe
+            StartInfo.Arguments = WrapperArgs
+            McLaunchLog($"已应用启动命令包装器：{WrapperExe}")
+        Else
+            StartInfo.Arguments = McLaunchArgument
+        End If
 
         '开始进程
         Dim GameProcess = StartProcess(StartInfo)
@@ -2316,7 +2376,7 @@ IgnoreCustomSkin:
             If Loader.IsCanceled Then Return
             Dim TargetInstance = McInstanceSelected
             If TargetInstance Is Nothing Then Return
-            McLaunchLog("开始启动前自动检查已知资源包与光影更新...")
+            McLaunchLog("开始启动前自动检查已知材质包与光影更新...")
             Dim ToUpdate = PageInstanceAssets.ScanAndCheckAssetUpdates(TargetInstance, OnlyEnabled:=True)
             If Loader.IsCanceled Then Return
             If Not ToUpdate.Any() Then
@@ -2355,6 +2415,23 @@ IgnoreCustomSkin:
         Catch ex As Exception
             Logger.Warn(ex, "启动前自动备份快照失败（已跳过以避免阻塞启动）")
             McLaunchLog($"启动前自动备份异常（已跳过）：{ex.Message}")
+        End Try
+    End Sub
+
+    Private Sub McLaunchAutoApplyOptionsTemplate(Loader As LoaderTask(Of Integer, Integer))
+        Try
+            Dim TargetInstance = McInstanceSelected
+            If TargetInstance Is Nothing Then Return
+            Dim Tpl = If(Settings.Get(Of String)("GlobalOptionsTemplate"), "")
+            If String.IsNullOrWhiteSpace(Tpl) Then Return
+            Dim OptPath = IO.Path.Combine(TargetInstance.PathIndie.TrimEnd("\"c), "options.txt")
+            If IO.File.Exists(OptPath) Then Return
+            Dim Applied = OptionsTemplateCore.ApplyTemplateToInstanceDir(TargetInstance.PathIndie, Tpl)
+            If Applied > 0 Then
+                McLaunchLog($"已为新实例自动套用通用 options.txt 设置模板（写入 {Applied} 项）")
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, "启动前自动套用通用设置模板失败（已忽略）")
         End Try
     End Sub
 

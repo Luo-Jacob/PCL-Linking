@@ -173,6 +173,11 @@ Public Class PageLinkMain
             LinkLoader.State = LoadState.Waiting
         End SyncLock
         ProcessStop()
+        IsTerracottaMode = False
+        TerracottaRoomCode = ""
+        TerracottaScaffoldingPort = 0
+        TerracottaLocalScaffoldingPort = 0
+        TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
         '页面切换
         If OldState <> LinkStates.Finished Then
             '从完成页面退出时，PageOnContentExit 结束会触发 PageEnter 事件，这会调用 UpdatePanelVisibility
@@ -186,14 +191,60 @@ Public Class PageLinkMain
     '  页面 UI
     '===============================
 
+    Private IsCreatingRoomPromptActive As Boolean = False
+
     '创建
     Private Sub Create_MouseLeftButtonUp() Handles PanSelectCreate.MouseLeftButtonUp
-        '输入端口号
-        Dim Port As String = MyMsgBoxInput("输入端口", $"在单人游戏的暂停菜单选择 {vbLQ}对局域网开放{vbRQ}，然后输入端口数字。{vbCrLf}甚至可以输入其他游戏的端口……嗯……",
-            ValidateRules:=New Collection(Of Validate) From {New ValidateInteger(1024, 65535)},
-            HintText:="端口号")
-        If Port Is Nothing Then Return
-        StartCreateRoomWithPort(Integer.Parse(Port))
+        If IsCreatingRoomPromptActive Then Return
+        IsCreatingRoomPromptActive = True
+        RunInNewThread(
+        Sub()
+            Dim Worlds As List(Of ModLink.LanWorldInfo) = Nothing
+            Try
+                Worlds = ModLink.ScanLocalLanWorlds(550)
+            Catch ex As Exception
+                Logger.Warn(ex, "创建房间前预扫描局域网世界失败")
+            End Try
+            RunInUi(
+            Sub()
+                Try
+                    If LinkState <> LinkStates.Waiting Then Return
+                    If Worlds IsNot Nothing AndAlso Worlds.Any() Then
+                        If Worlds.Count = 1 Then
+                            Dim Only = Worlds(0)
+                            Dim Choice = MyMsgBox($"检测到本机正在运行的局域网 / 本地服务端世界：{vbCrLf}「{Only.Motd}」（{Only.SourceLabel}，端口 {Only.Port}）",
+                                                  "创建联机房间", $"直接共享端口 {Only.Port}", "手动输入其他端口", "取消")
+                            If Choice = 1 Then
+                                StartCreateRoomWithPort(Only.Port)
+                                Return
+                            ElseIf Choice <> 2 Then
+                                Return
+                            End If
+                        Else
+                            Dim Radios As New List(Of IMyRadio)
+                            For Each W In Worlds
+                                Radios.Add(New MyRadioBox With {.Text = $"[{W.SourceLabel}] {W.Motd}（端口 {W.Port}）"})
+                            Next
+                            Radios.Add(New MyRadioBox With {.Text = "手动输入其他端口号…"})
+                            Dim SelectedIdx = MyMsgBoxSelect(Radios.ToArray(), "检测到以下本机开放端口，请选择要共享的房间：", "下一步", "取消")
+                            If SelectedIdx Is Nothing Then Return
+                            If SelectedIdx.Value < Worlds.Count Then
+                                StartCreateRoomWithPort(Worlds(SelectedIdx.Value).Port)
+                                Return
+                            End If
+                        End If
+                    End If
+                    '手动输入端口号
+                    Dim Port As String = MyMsgBoxInput("输入端口", $"在单人游戏按 Esc 点击 {vbLQ}对局域网开放{vbRQ} 后，聊天栏会显示一个 5 位端口数字；{vbCrLf}或填写本机服务端端口（默认 25565）。",
+                        ValidateRules:=New Collection(Of Validate) From {New ValidateInteger(1024, 65535)},
+                        HintText:="例如 25565")
+                    If Port Is Nothing Then Return
+                    StartCreateRoomWithPort(Integer.Parse(Port))
+                Finally
+                    IsCreatingRoomPromptActive = False
+                End Try
+            End Sub)
+        End Sub, "CreateRoom PreScan")
     End Sub
 
     Private Shared AutoCreatePort As Integer = 0
@@ -202,12 +253,45 @@ Public Class PageLinkMain
         If LinkState <> LinkStates.Waiting Then Return
         '每次开始联机都要重新确认一次协议
         If Not ConfirmLinkAgreement() Then Return
+        Dim ModeChoice = MyMsgBox(
+            $"目标端口：{Port}{vbCrLf}{vbCrLf}" &
+            "· PCL Linking 房间（推荐）：带 6 位联机密码与虚网辅助通道（支持 Mod 自动核对与存档直传）。" & vbCrLf &
+            "· 陶瓦互通房间（U/ 码）：兼容手机端 FCL、电脑端 HMCL 与陶瓦 Terracotta，无需单独密码。",
+            "选择联机房间模式", "PCL Linking 房间", "陶瓦互通房间（U/ 码）", "取消")
+        If ModeChoice = 3 OrElse ModeChoice = 0 Then Return
         IsUserInitiatedExit = False
         IsAutoReconnecting = False
         AutoReconnectAttempts = 0
         '基础信息
         IsServerSide = True
         ServerPort = Port
+        If ModeChoice = 2 Then
+            StopTerracottaResources()
+            IsTerracottaMode = True
+            TerracottaRoomCode = ScaffoldingProtocolCore.GenerateRoomCode()
+            NetworkName = ScaffoldingProtocolCore.GetEasyTierNetworkName(TerracottaRoomCode)
+            NetworkSecret = ScaffoldingProtocolCore.GetEasyTierNetworkSecret(TerracottaRoomCode)
+            BaseNetworkSecret = ""
+            RoomVerifyCode = ""
+            DiscoverNodeID = -1
+            TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
+            TerracottaLocalScaffoldingPort = 0
+            Dim ScafServer As New ScaffoldingProtocolCore.ScaffoldingHostServer(
+                ListenPort:=0,
+                MinecraftPort:=ServerPort,
+                HostPlayerName:=GetLinkUserName())
+            ScafServer.Start()
+            TerracottaHostServer = ScafServer
+            TerracottaScaffoldingPort = ScafServer.Port
+            Logger.Info($"尝试创建陶瓦互通房间，网络名 {NetworkName}，MC 端口 {ServerPort}，Scaffolding 端口 {TerracottaScaffoldingPort}")
+            ChangeState(LinkStates.Loading)
+            Return
+        End If
+        IsTerracottaMode = False
+        TerracottaRoomCode = ""
+        TerracottaScaffoldingPort = 0
+        TerracottaLocalScaffoldingPort = 0
+        TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
         Dim GenerateRandomCode =
         Function() As String
             Dim Result As String = ""
@@ -268,6 +352,20 @@ Public Class PageLinkMain
     ''' 输入邀请码，切换到联机页并立即加入房间。
     ''' </summary>
     Public Shared Sub Join() Handles PanSelectJoin.MouseLeftButtonUp
+        Try
+            If Clipboard.ContainsText() Then
+                Dim ClipText = Clipboard.GetText()
+                Dim ClipCode As String = ""
+                Dim ClipVerify As String = ""
+                If PageFriends.TryExtractInviteFromText(ClipText, ClipCode, ClipVerify) Then
+                    Hint($"已自动从剪贴板识别邀请码 {ClipCode}{If(String.IsNullOrEmpty(ClipVerify), "", "（含验证码）")}，正在加入……", HintType.Green)
+                    Join(ClipCode, If(String.IsNullOrEmpty(ClipVerify), Nothing, ClipVerify))
+                    Return
+                End If
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, "加入房间前自动检查剪贴板邀请码失败")
+        End Try
         Dim Code As String = MyMsgBoxInput("输入邀请码", "输入房主发给你的邀请码，或直接粘贴整段带验证码的邀请文案。",
             HintText:=If(String.IsNullOrEmpty(LastCode), "", "使用上一次的邀请码"))
         If Not String.IsNullOrEmpty(LastCode) AndAlso Code IsNot Nothing AndAlso Code = "" Then Code = LastCode
@@ -303,6 +401,35 @@ Public Class PageLinkMain
             Hint(ValidateResult, HintType.Red)
             Return
         End If
+        If ScaffoldingProtocolCore.IsTerracottaCode(Code) Then
+            Dim NormalizedTc = ScaffoldingProtocolCore.NormalizeRoomCode(Code)
+            StopTerracottaResources()
+            IsTerracottaMode = True
+            TerracottaRoomCode = NormalizedTc
+            IsServerSide = False
+            ServerPort = 0
+            TerracottaScaffoldingPort = 0
+            TerracottaLocalScaffoldingPort = 0
+            TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
+            NetworkName = ScaffoldingProtocolCore.GetEasyTierNetworkName(NormalizedTc)
+            BaseNetworkSecret = ""
+            RoomVerifyCode = ""
+            NetworkSecret = ScaffoldingProtocolCore.GetEasyTierNetworkSecret(NormalizedTc)
+            DiscoverNodeID = -1
+            Logger.Info($"尝试加入陶瓦互通房间，网络名 {NetworkName}")
+            Settings.Set("LinkLastAutoJoinInviteCode", NormalizedTc)
+            Settings.Set("LinkLastAutoJoinVerifyCode", "")
+            ModLink.RecordJoinedRoomBookmark(NormalizedTc, "")
+            RunInUi(Sub() RefreshLinkBookmarksUi())
+            LastCode = NormalizedTc
+            ChangeState(LinkStates.Loading)
+            Return
+        End If
+        IsTerracottaMode = False
+        TerracottaRoomCode = ""
+        TerracottaScaffoldingPort = 0
+        TerracottaLocalScaffoldingPort = 0
+        TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
         Code = FixCodeFormat(Code)
         Logger.Info($"实际使用的邀请码：{If(Code.Length > 11, Code.Substring(0, 11) & "-***", Code)}")
         '基础信息
@@ -358,11 +485,12 @@ Public Class PageLinkMain
     End Sub
     Public Shared Function ValidateCodeFormat(Code As String) As String
         If String.IsNullOrWhiteSpace(Code) Then Return "邀请码为空！"
+        If ScaffoldingProtocolCore.IsTerracottaCode(Code) Then
+            Return ScaffoldingProtocolCore.ValidateRoomCode(Code)
+        End If
         Code = FixCodeFormat(Code)
         '判断类型
-        If Code.StartsWithF("U/") Then 'HMCL
-            Return "请让房主使用 PCL Linking 创建房间！"
-        ElseIf Code.Length = 10 Then 'PCL CE
+        If Code.Length = 10 Then 'PCL CE
             Return "请让房主使用非社区版的 PCL Linking 创建房间！"
         End If
         If Not (Code.Length >= 17 AndAlso Code(0) = "P"c AndAlso Code(5) = "-"c AndAlso Code(11) = "-"c) Then
@@ -420,61 +548,6 @@ Public Class PageLinkMain
         FrmMain.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupLink)
     End Sub
 
-    Private Sub BtnCustomPeer_Click() Handles BtnCustomPeer.Click
-        Dim Current As String = Settings.Get(Of String)("LinkCustomPeer")
-        Dim Input As String = MyMsgBoxInput("自定义节点",
-            $"每行一个节点地址，例如：{vbLQ}tcp://1.2.3.4:11010{vbRQ}。{vbCrLf}留空则使用内置公共节点。房主与所有加入者必须填写相同的节点。",
-            DefaultInput:=Current, HintText:="节点地址")
-        If Input Is Nothing Then Return
-        Settings.Set("LinkCustomPeer", Input.Trim)
-        RefreshLinkOverviewStatus()
-        Hint(If(Input.Trim = "", "已恢复使用内置公共节点。", "自定义节点已保存，下次联机时生效。"), HintType.Green)
-    End Sub
-
-    Private Sub BtnTestPeers_Click() Handles BtnTestPeers.Click
-        Hint("正在并发测速内置与社区中继节点（约 1~2 秒）……", HintType.Blue)
-        RunInNewThread(
-        Sub()
-            Try
-                Dim Tested = ModLink.TestPeersLatency(True, 1500)
-                Dim Sb As New Text.StringBuilder()
-                Sb.AppendLine($"共测试 {Tested.Count} 个节点（TCP 握手延迟，单位 ms）：")
-                Sb.AppendLine()
-                For Each Item In Tested
-                    Dim Badge = If(Item.Reachable, $"[{Item.LatencyMs} ms]", "[超时/不可达]")
-                    Sb.AppendLine($"• {Badge} {Item.Peer}")
-                Next
-                Dim Fastest3 = Tested.Where(Function(r) r.Reachable).Take(3).Select(Function(r) r.Peer).ToList()
-                RunInUi(
-                Sub()
-                    If Fastest3.Any() Then
-                        Dim Choice = MyMsgBox(Sb.ToString().TrimEnd(), "EasyTier 中继节点测速报告",
-                                              "应用最快前 3 节点", "恢复默认节点池", "关闭")
-                            If Choice = 1 Then
-                                Settings.Set("LinkCustomPeer", String.Join("; ", Fastest3))
-                                RefreshLinkOverviewStatus()
-                                Hint($"已将最快 {Fastest3.Count} 个节点写入自定义节点，注意房主与好友需使用相同中继节点！", HintType.Green)
-                            ElseIf Choice = 2 Then
-                                Settings.Set("LinkCustomPeer", "")
-                                RefreshLinkOverviewStatus()
-                                Hint("已恢复使用默认「社区节点池 + 内置兜底」策略。", HintType.Green)
-                            End If
-                        Else
-                            Dim Choice = MyMsgBox(Sb.ToString().TrimEnd() & vbCrLf & vbCrLf & "未能探测到可达的公共节点，请检查网络或在「自定义节点」填入自建节点。",
-                                                  "EasyTier 中继节点测速报告", "恢复默认节点池", "关闭", IsWarn:=True)
-                            If Choice = 1 Then
-                                Settings.Set("LinkCustomPeer", "")
-                                RefreshLinkOverviewStatus()
-                            End If
-                        End If
-                End Sub)
-            Catch ex As Exception
-                Logger.Warn(ex, "节点测速失败")
-                RunInUi(Sub() Hint($"节点测速失败：{ex.Message}", HintType.Red))
-            End Try
-        End Sub, "Link Peer Latency Test")
-    End Sub
-
     Private Sub BtnScanLanWorlds_Click() Handles BtnScanLanWorlds.Click
         If LinkState <> LinkStates.Waiting Then Return
         Hint("正在扫描本机 Minecraft 局域网广播（4445 端口）与本地服务端……", HintType.Blue)
@@ -510,28 +583,6 @@ Public Class PageLinkMain
 
     Private Sub BtnLobbyDiagnose_Click() Handles BtnLobbyDiagnose.Click
         RunNetworkAndFirewallDiagnostics(BtnLobbyDiagnose, "网络与防火墙诊断", IncludeLiveRoom:=False)
-    End Sub
-
-    Private Sub BtnQuickJoinClipboard_Click() Handles BtnQuickJoinClipboard.Click
-        If LinkState <> LinkStates.Waiting Then
-            Hint("当前已在联机状态中，请先退出当前房间后再试。", HintType.Red)
-            Return
-        End If
-        Dim ClipText As String = ""
-        Try
-            If Clipboard.ContainsText() Then ClipText = Clipboard.GetText()
-        Catch ex As Exception
-            Hint($"读取剪贴板失败：{ex.Message}", HintType.Red)
-            Return
-        End Try
-        Dim ExCode As String = ""
-        Dim ExVerify As String = ""
-        If Not PageFriends.TryExtractInviteFromText(ClipText, ExCode, ExVerify) Then
-            Hint("剪贴板内容未检测到有效的 PCL Linking 联机邀请码。", HintType.Red)
-            Return
-        End If
-        Hint($"已从剪贴板识别邀请码 {ExCode}{If(String.IsNullOrEmpty(ExVerify), "", "（含验证码）")}，正在准备加入……", HintType.Green)
-        Join(ExCode, If(String.IsNullOrEmpty(ExVerify), Nothing, ExVerify))
     End Sub
 
     '自动加入
@@ -613,7 +664,7 @@ Public Class PageLinkMain
     Public Shared Function GetCurrentInvite() As String()
         If LinkState <> LinkStates.Finished OrElse FrmLinkMain Is Nothing Then Return Nothing
         If Not FrmLinkMain.IsServerSide Then Return Nothing
-        Return {FrmLinkMain.GetInviteCode(), FrmLinkMain.RoomVerifyCode}
+        Return {FrmLinkMain.GetInviteCode(), If(FrmLinkMain.IsTerracottaMode, "", FrmLinkMain.RoomVerifyCode)}
     End Function
 
     '在进入页面时自动尝试加入房间或一键共享本地服务端
@@ -686,6 +737,9 @@ Public Class PageLinkMain
             If InnerEx.Message.StartsWithF("$") Then Brief = InnerEx.Message
         Loop
         Dim CleanErr = If(Brief.StartsWithF("$"), Brief.TrimStart("$"), LinkLoader.Error.GetDisplay(True))
+        If Not CleanErr.Contains("诊断") Then
+            CleanErr &= vbCrLf & "提示：若反复超时或连接失败，请退回大厅点击「网络与防火墙诊断」一键检测并放行规则。"
+        End If
         LabLoadDesc.Text = CleanErr
         Logger.Warn(LinkLoader.Error, LabLoadTitle.Text)
 
@@ -776,8 +830,13 @@ Public Class PageLinkMain
             MarkRecentHostActivity()
             AppEventBus.Publish("link.session.changed", "PageLinkMain",
                 New Newtonsoft.Json.Linq.JObject From {{"state", "finished"}, {"role", "host"}, {"port", ServerPort}})
-            LabFinishTitle.Text = "已创建房间"
-            LabFinishDesc.Text = $"把邀请码和验证码发给朋友，缺一不可！{vbCrLf}邀请码：{GetInviteCode()}{vbCrLf}验证码：{RoomVerifyCode}"
+            If IsTerracottaMode Then
+                LabFinishTitle.Text = "已创建陶瓦互通房间"
+                LabFinishDesc.Text = $"陶瓦协议互通模式（兼容 FCL / HMCL / 陶瓦，无需密码）{vbCrLf}邀请码：{GetInviteCode()}"
+            Else
+                LabFinishTitle.Text = "已创建房间"
+                LabFinishDesc.Text = $"把邀请码和验证码发给朋友，缺一不可！{vbCrLf}邀请码：{GetInviteCode()}{vbCrLf}验证码：{RoomVerifyCode}"
+            End If
             BtnFinishExit.Text = "关闭"
             BtnFinishPing.ToolTip = "网络延迟"
             BtnFinishCopy.Visibility = Visibility.Visible
@@ -786,7 +845,7 @@ Public Class PageLinkMain
             BtnFinishLaunchJoin.Visibility = Visibility.Collapsed
             BtnFinishAddServersDat.Visibility = Visibility.Collapsed
             BtnFinishCheckHostMods.Visibility = Visibility.Collapsed
-            BtnFinishLanTransfer.Visibility = Visibility.Visible
+            BtnFinishLanTransfer.Visibility = If(IsTerracottaMode, Visibility.Collapsed, Visibility.Visible)
             Copy() '立即复制邀请码
             '下边栏
             BtnFinishPort.Visibility = Visibility.Visible
@@ -794,11 +853,11 @@ Public Class PageLinkMain
             BtnFinishIp.Visibility = Visibility.Collapsed
             LabFinishIp.Visibility = Visibility.Collapsed
             LabFinishPort.Text = ServerPort
-            StartSideChannelHostForRoom()
+            If Not IsTerracottaMode Then StartSideChannelHostForRoom()
         Else
             AppEventBus.Publish("link.session.changed", "PageLinkMain",
                 New Newtonsoft.Json.Linq.JObject From {{"state", "finished"}, {"role", "client"}})
-            LabFinishTitle.Text = "已加入房间"
+            LabFinishTitle.Text = If(IsTerracottaMode, "已加入陶瓦互通房间", "已加入房间")
             LabFinishDesc.Text = $"在多人游戏页面的最下方就能找到联机房间，也可直接点击下方按钮启动并直连！{vbCrLf}注意：使用离线登录时不要手动输入 IP！"
             BtnFinishExit.Text = "离开"
             BtnFinishPing.ToolTip = "与房主的延迟"
@@ -807,24 +866,28 @@ Public Class PageLinkMain
             BtnFinishBroadcastFriends.Visibility = Visibility.Collapsed
             BtnFinishLaunchJoin.Visibility = Visibility.Visible
             BtnFinishAddServersDat.Visibility = Visibility.Visible
-            BtnFinishCheckHostMods.Visibility = Visibility.Visible
-            BtnFinishLanTransfer.Visibility = Visibility.Visible
+            BtnFinishCheckHostMods.Visibility = If(IsTerracottaMode, Visibility.Collapsed, Visibility.Visible)
+            BtnFinishLanTransfer.Visibility = If(IsTerracottaMode, Visibility.Collapsed, Visibility.Visible)
             '下边栏
             BtnFinishPort.Visibility = Visibility.Collapsed
             LabFinishPort.Visibility = Visibility.Collapsed
             LabFinishIp.Text = ClientAddress
             BtnFinishIp.Visibility = Visibility.Visible
             LabFinishIp.Visibility = Visibility.Visible
-            If LabFinishSideChannelStatus IsNot Nothing Then
-                LabFinishSideChannelStatus.Visibility = Visibility.Visible
-                LabFinishSideChannelStatus.Text = "虚网辅助通道：正在静默核对房主 Mod 一致性…"
+            If IsTerracottaMode Then
+                If LabFinishSideChannelStatus IsNot Nothing Then LabFinishSideChannelStatus.Visibility = Visibility.Collapsed
+            Else
+                If LabFinishSideChannelStatus IsNot Nothing Then
+                    LabFinishSideChannelStatus.Visibility = Visibility.Visible
+                    LabFinishSideChannelStatus.Text = "虚网辅助通道：正在静默核对房主 Mod 一致性…"
+                End If
+                RunInNewThread(
+                Sub()
+                    Thread.Sleep(1500)
+                    If CurSessionId <> SideChannelSessionId OrElse LinkState <> LinkStates.Finished Then Return
+                    RunModConsistencyHandshake(SilentIfSynced:=True, ExpectedSessionId:=CurSessionId)
+                End Sub, "Link Auto Mod Handshake")
             End If
-            RunInNewThread(
-            Sub()
-                Thread.Sleep(1500)
-                If CurSessionId <> SideChannelSessionId OrElse LinkState <> LinkStates.Finished Then Return
-                RunModConsistencyHandshake(SilentIfSynced:=True, ExpectedSessionId:=CurSessionId)
-            End Sub, "Link Auto Mod Handshake")
             If AutoLaunchGameAfterJoin Then
                 AutoLaunchGameAfterJoin = False
                 Dispatcher.BeginInvoke(Threading.DispatcherPriority.ApplicationIdle, New Action(AddressOf LaunchConnectedRoomGame))
@@ -865,11 +928,17 @@ Public Class PageLinkMain
         FrmMain.PageChange(FormMain.PageType.Friends)
     End Sub
     Private Sub Copy() Handles BtnFinishCopy.Click
-        Dim CodeText = $"在 PCL Linking 启动器中输入邀请码【{GetInviteCode()}】，再输入验证码【{RoomVerifyCode}】，即可加入联机房间！"
+        Dim CodeText As String
+        If IsTerracottaMode Then
+            CodeText = $"加入我的 Minecraft 陶瓦联机房间！邀请码：【{GetInviteCode()}】（兼容 PCL Linking / FCL / HMCL / 陶瓦）"
+        Else
+            CodeText = $"在 PCL Linking 启动器中输入邀请码【{GetInviteCode()}】，再输入验证码【{RoomVerifyCode}】，即可加入联机房间！"
+        End If
         ClipboardSet(CodeText, False)
         Hint("已复制邀请码！", HintType.Green)
     End Sub
     Private Function GetInviteCode() As String
+        If IsTerracottaMode Then Return TerracottaRoomCode
         Dim Raw = $"{NetworkName}-{BaseNetworkSecret}-{INVITE_CODE_VERSION.ToString.PadLeft(2, "0"c)}{ _
             If(DiscoverNodeID = -1, 0, DiscoverNodeID).ConvertRadix(16).PadLeft(3, "0"c)}"
         If RoomVerifyCode <> "" Then Raw &= "-" & VerifyChecksum(RoomVerifyCode)
@@ -934,6 +1003,29 @@ Public Class PageLinkMain
     ''' 网络信息。
     ''' </summary>
     Private NetworkName As String, NetworkSecret As String
+    Private IsTerracottaMode As Boolean = False
+    Private TerracottaRoomCode As String = ""
+    Private TerracottaHostIpResolved As String = ScaffoldingProtocolCore.TerracottaHostIp
+    Private TerracottaScaffoldingPort As Integer = 0
+    Private TerracottaLocalScaffoldingPort As Integer = 0
+    Private Shared TerracottaHostServer As ScaffoldingProtocolCore.ScaffoldingHostServer
+    Private Shared TerracottaGuestClient As ScaffoldingProtocolCore.ScaffoldingGuestClient
+    Private Shared Sub StopTerracottaResources()
+        Try
+            If TerracottaGuestClient IsNot Nothing Then
+                TerracottaGuestClient.Dispose()
+                TerracottaGuestClient = Nothing
+            End If
+        Catch
+        End Try
+        Try
+            If TerracottaHostServer IsNot Nothing Then
+                TerracottaHostServer.Dispose()
+                TerracottaHostServer = Nothing
+            End If
+        Catch
+        End Try
+    End Sub
 
 #Region "加载"
 
@@ -1097,7 +1189,7 @@ Public Class PageLinkMain
         End If
         Task.Progress = 0.07
         '获取节点列表
-        UpdateLoadingPage("正在获取节点列表……", "获取节点列表")
+        UpdateLoadingPage("正在测速并优选联机节点……", "获取节点列表")
         Dim CustomPeers As String = Settings.Get(Of String)("LinkCustomPeer")
         Dim HasCustomPeer As Boolean = Not String.IsNullOrWhiteSpace(CustomPeers)
         If Not HasCustomPeer AndAlso DiscoverNodeID = -2 AndAlso Not IsServerSide Then
@@ -1108,73 +1200,109 @@ Public Class PageLinkMain
             Hint("房主可能没有使用自定义节点设置，请确认你们的自定义节点设置是否一致！")
         End If
         Dim RawPeers As List(Of String) = BuildPeerList(CustomPeers)
+        If IsTerracottaMode AndAlso Not RawPeers.Contains(ScaffoldingProtocolCore.TerracottaPublicPeer, StringComparer.OrdinalIgnoreCase) Then
+            RawPeers.Add(ScaffoldingProtocolCore.TerracottaPublicPeer)
+        End If
         DiscoverNodeID = If(HasCustomPeer, -1, LinkDiscoverID)
         If RawPeers.Count = 0 Then
             Panic("找不到联机节点", $"请在 {vbLQ}设置 → 联机设置{vbRQ} 中填写自定义节点，或稍后重试。")
             Return
         End If
         Task.Progress = 0.13
+        If IsTerracottaMode Then
+            If IsServerSide Then
+                If TerracottaHostServer Is Nothing Then
+                    Dim ScafServer As New ScaffoldingProtocolCore.ScaffoldingHostServer(
+                        ListenPort:=0,
+                        MinecraftPort:=ServerPort,
+                        HostPlayerName:=GetLinkUserName())
+                    ScafServer.Start()
+                    TerracottaHostServer = ScafServer
+                    TerracottaScaffoldingPort = ScafServer.Port
+                Else
+                    TerracottaHostServer.MinecraftPort = ServerPort
+                    TerracottaScaffoldingPort = TerracottaHostServer.Port
+                End If
+            Else
+                ServerPort = 0
+                TerracottaScaffoldingPort = 0
+                TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
+            End If
+        End If
         '获取空闲端口
         UpdateLoadingPage("正在启动联机模块……", "启动联机模块")
-        Dim FreePorts = FindFreePorts(6, ServerPort)
+        Dim FreePorts = FindFreePorts(7, ServerPort)
         ClientPort = FreePorts(0)
         RPCPort = FreePorts(1)
         Dim ListenersPort As Integer = FreePorts(2) '它会占用【当前、当前 +1、当前 +2】共三个端口
         ClientControlPort = FreePorts(5)
-        '获取启动参数
-        Dim Arguments As String = BuildArguments(RawPeers, ListenersPort)
-        '启动进程
-        ProcessStart(Arguments)
+        TerracottaLocalScaffoldingPort = FreePorts(6)
+        '获取启动参数并启动进程
+        ProcessStart(BuildArguments(RawPeers, ListenersPort))
         Task.Progress = 0.15
-        '等待连接
-        Dim TimeoutCounter As Integer = 0
-        Do
-            Thread.Sleep(500) '为避免还没启动好先跑 CLI 了，先等半秒
-            '刷新信息
-            CheckCrash()
-            RefreshPeerLoader.WaitForExit(IsForceRestart:=True)
-            '查找目标节点
-            Dim Ping = GetPeerPing()
-            If Ping > 0 Then
-                Logger.Info($"已与目标建立连接，当前 Ping 为 {Ping:0.0}ms")
-                Telemetry("联机成功", "Server", IsServerSide, "NAT", NATType)
-                Exit Do '退出循环
-            End If
-            '更新进度
-            Dim LastProgress = Task.Progress
-            Dim CurPeersSnap = Peers
-            Dim PeerCount As Integer = If(CurPeersSnap Is Nothing, -1, CurPeersSnap.Where(Function(p) p.Ping > 0).Count)
-            Select Case PeerCount
-                Case -1 'CLI 无返回
-                    Task.Progress = (Task.Progress + 0.02).Clamp(0.15, 0.25)
-                Case 0 'CLI 有返回，但未连接到任何节点
-                    UpdateLoadingPage("正在连接到节点……", "连接节点")
-                    Task.Progress = (Task.Progress + 0.02).Clamp(If(IsServerSide, 0.5, 0.3), If(IsServerSide, 0.95, 0.5))
-                Case Else '已连接到节点，但未连接到房主
-                    UpdateLoadingPage("正在连接到房主……", "连接房主")
-                    Task.Progress = (Task.Progress + 0.02).Clamp(Math.Min(0.45 + PeerCount * 0.05, 0.65), 0.95)
-            End Select
-            '超时判定
-            If LastProgress <> Task.Progress Then
-                TimeoutCounter = 0
-            ElseIf TimeoutCounter < 30 * 2 Then
-                TimeoutCounter += 1
-            Else '进度停滞超过 30s
-                Select Case PeerCount
-                    Case -1 'CLI 无返回
-                        Dim Snapshot As String
-                        SyncLock LogHistoryLock
-                            Snapshot = LogHistory.Join(vbCrLf)
-                        End SyncLock
-                        Panic("无法启动联机模块", "近期日志：" & vbCrLf & Snapshot)
-                    Case 0 'CLI 有返回，但未连接到任何节点
-                        Panic("无法连接到节点", $"可能的原因：{vbCrLf}- 网络环境不佳，或被防火墙/代理拦截{vbCrLf}- 公共节点临时故障，可点击联机页下方的{vbLQ}自定义节点{vbRQ}更换后重试")
-                    Case Else '已连接到节点，但未连接到房主
-                        Panic("无法连接到房主", $"可能的原因：{vbCrLf}- 你或者房主的网络环境不佳{vbCrLf}- 房主已关闭房间{vbCrLf}- 邀请码输错了")
-                End Select
-            End If
-        Loop Until Task.IsCanceled
+        If Not WaitForPeerConnected(Task) Then Return
         If Task.IsCanceled Then Throw New OperationCanceledException
+
+        '陶瓦客户端两阶段协议握手：先解析房主 Scaffolding 端口并查询 Minecraft 端口，再建立游戏端口映射
+        If IsTerracottaMode AndAlso Not IsServerSide Then
+            Dim ScafPort As Integer = 0
+            Dim HostIp As String = ScaffoldingProtocolCore.TerracottaHostIp
+            Dim TargetPeer = GetTargetPeer()
+            If TargetPeer IsNot Nothing Then
+                ScaffoldingProtocolCore.TryParseScaffoldingHostPort(TargetPeer.Name, ScafPort)
+                Dim CandidateIp = ScaffoldingProtocolCore.StripCidrSuffix(TargetPeer.Ipv4)
+                If Not String.IsNullOrEmpty(CandidateIp) AndAlso CandidateIp <> "-" Then HostIp = CandidateIp
+            End If
+            If ScafPort <= 0 AndAlso Peers IsNot Nothing Then
+                For Each P In Peers
+                    If ScaffoldingProtocolCore.TryParseScaffoldingHostPort(P.Name, ScafPort) Then
+                        Dim CandidateIp = ScaffoldingProtocolCore.StripCidrSuffix(P.Ipv4)
+                        If Not String.IsNullOrEmpty(CandidateIp) AndAlso CandidateIp <> "-" Then HostIp = CandidateIp
+                        Exit For
+                    End If
+                Next
+            End If
+            If ScafPort <= 0 Then
+                Panic("陶瓦协议握手失败", "已连接到房主节点，但未能识别房主的 Scaffolding 服务端口。")
+                Return
+            End If
+            TerracottaScaffoldingPort = ScafPort
+            TerracottaHostIpResolved = HostIp
+            UpdateLoadingPage("正在向陶瓦房主查询游戏端口……", "查询陶瓦房间端口")
+            ProcessStart(BuildArguments(RawPeers, ListenersPort))
+            If Not WaitForPeerConnected(Task) Then Return
+            If Task.IsCanceled Then Throw New OperationCanceledException
+
+            Dim HostMcPort As Integer = 0
+            For WaitIdx = 1 To 30
+                If Task.IsCanceled Then Throw New OperationCanceledException
+                Try
+                    HostMcPort = ScaffoldingProtocolCore.ScaffoldingGuestClient.QueryServerPort("127.0.0.1", TerracottaLocalScaffoldingPort, TimeoutMs:=2500)
+                    If HostMcPort > 0 Then Exit For
+                    UpdateLoadingPage("房主尚未开放局域网世界，正在等待……", "等待房主开放端口")
+                Catch ex As Exception
+                    If WaitIdx = 30 Then
+                        Panic("查询陶瓦房主游戏端口失败", ex.Message)
+                        Return
+                    End If
+                End Try
+                Thread.Sleep(800)
+            Next
+            If HostMcPort <= 0 Then
+                Panic("等待房主开放端口超时", "陶瓦房主尚未开放局域网世界或游戏端口，请让房主先开启单人游戏并点击「对局域网开放」后再试。")
+                Return
+            End If
+            ServerPort = HostMcPort
+            UpdateLoadingPage("正在建立陶瓦游戏端口映射……", "映射游戏端口")
+            ProcessStart(BuildArguments(RawPeers, ListenersPort))
+            If Not WaitForPeerConnected(Task) Then Return
+            If Task.IsCanceled Then Throw New OperationCanceledException
+
+            Dim GuestCli As New ScaffoldingProtocolCore.ScaffoldingGuestClient()
+            TerracottaGuestClient = GuestCli
+            GuestCli.StartHeartbeat("127.0.0.1", TerracottaLocalScaffoldingPort, GetLinkUserName(), Environment.MachineName, "PCL Linking")
+        End If
+
         '等待连接稳定，最多 5s
         If IsServerSide Then Return
         UpdateLoadingPage("连接优化中……", "优化连接")
@@ -1186,6 +1314,56 @@ Public Class PageLinkMain
             Thread.Sleep(100)
         Next
     End Sub
+
+    Private Function WaitForPeerConnected(Task As LoaderTask(Of Integer, Integer)) As Boolean
+        Dim TimeoutCounter As Integer = 0
+        Do
+            Thread.Sleep(500) '为避免还没启动好先跑 CLI 了，先等半秒
+            CheckCrash()
+            RefreshPeerLoader.WaitForExit(IsForceRestart:=True)
+            Dim Ping = GetPeerPing()
+            If Ping > 0 Then
+                Logger.Info($"已与目标建立连接，当前 Ping 为 {Ping:0.0}ms")
+                Telemetry("联机成功", "Server", IsServerSide, "NAT", NATType)
+                Return True
+            End If
+            Dim LastProgress = Task.Progress
+            Dim CurPeersSnap = Peers
+            Dim PeerCount As Integer = If(CurPeersSnap Is Nothing, -1, CurPeersSnap.Where(Function(p) p.Ping > 0).Count)
+            Select Case PeerCount
+                Case -1
+                    Task.Progress = (Task.Progress + 0.02).Clamp(0.15, 0.25)
+                Case 0
+                    UpdateLoadingPage("正在连接到节点……", "连接节点")
+                    Task.Progress = (Task.Progress + 0.02).Clamp(If(IsServerSide, 0.5, 0.3), If(IsServerSide, 0.95, 0.5))
+                Case Else
+                    UpdateLoadingPage("正在连接到房主……", "连接房主")
+                    Task.Progress = (Task.Progress + 0.02).Clamp(Math.Min(0.45 + PeerCount * 0.05, 0.65), 0.95)
+            End Select
+            If LastProgress <> Task.Progress Then
+                TimeoutCounter = 0
+            ElseIf TimeoutCounter < 30 * 2 Then
+                TimeoutCounter += 1
+            Else
+                Select Case PeerCount
+                    Case -1
+                        Dim Snapshot As String
+                        SyncLock LogHistoryLock
+                            Snapshot = LogHistory.Join(vbCrLf)
+                        End SyncLock
+                        Panic("无法启动联机模块", "近期日志：" & vbCrLf & Snapshot)
+                        Return False
+                    Case 0
+                        Panic("无法连接到节点", $"可能的原因：{vbCrLf}- 网络环境不佳，或被防火墙/代理拦截{vbCrLf}- 公共节点临时故障，可在设置中填写自定义节点后重试")
+                        Return False
+                    Case Else
+                        Panic("无法连接到房主", $"可能的原因：{vbCrLf}- 你或者房主的网络环境不佳{vbCrLf}- 房主已关闭房间{vbCrLf}- 邀请码输错了")
+                        Return False
+                End Select
+            End If
+        Loop Until Task.IsCanceled
+        Return False
+    End Function
     ''' <summary>
     ''' 生成 EasyTier 的启动参数。
     ''' 参数集参考 PCL 社区版（PCL.Core/Link/EasyTier/ETController.Launch），
@@ -1211,39 +1389,60 @@ Public Class PageLinkMain
         If Not Settings.Get(Of Boolean)("LinkPunchSym") Then Builder.Append(" --disable-sym-hole-punching")
         If Settings.Get(Of Boolean)("LinkForceRelay") Then Builder.Append(" --disable-p2p")
         If Settings.Get(Of Integer)("LinkLatencyMode") = 1 Then Builder.Append(" --latency-first")
-        '身份：H| 房主、J| 加入者，竖线后面是给玩家看的名字
-        Dim HostName As String = If(IsServerSide, "H|", "J|") & GetLinkUserName()
+        '身份：PCL Linking 使用 H|/J|，陶瓦房主使用 scaffolding-mc-server-{port}
+        Dim HostName As String = If(IsTerracottaMode,
+            If(IsServerSide, $"{ScaffoldingProtocolCore.ScaffoldingHostnamePrefix}{TerracottaScaffoldingPort}", $"PCLLK-{GetLinkUserName()}"),
+            If(IsServerSide, "H|", "J|") & GetLinkUserName())
         Dim ExtraPorts = ModLink.ParseExtraPorts(Settings.Get(Of String)("LinkExtraPorts"), ServerPort)
         If IsServerSide Then
-            Dim AllPorts = New List(Of Integer) From {ServerPort, ModLink.LinkControlPort}
-            AllPorts.AddRange(ExtraPorts)
-            Dim PortSpec = String.Join(",", AllPorts.Distinct())
-            Builder.Append($" -i {LinkServerAddress} --hostname={HostName}")
-            Builder.Append($" --tcp-whitelist={PortSpec} --udp-whitelist={PortSpec}")
+            If IsTerracottaMode Then
+                Dim TcpList = New List(Of Integer) From {ServerPort, TerracottaScaffoldingPort}
+                TcpList.AddRange(ExtraPorts)
+                Dim UdpList = New List(Of Integer) From {ServerPort}
+                UdpList.AddRange(ExtraPorts)
+                Builder.Append($" -i {ScaffoldingProtocolCore.TerracottaHostIp} --hostname={HostName}")
+                Builder.Append($" --tcp-whitelist={String.Join(",", TcpList.Where(Function(p) p > 0).Distinct())} --udp-whitelist={String.Join(",", UdpList.Where(Function(p) p > 0).Distinct())}")
+            Else
+                Dim AllPorts = New List(Of Integer) From {ServerPort, ModLink.LinkControlPort}
+                AllPorts.AddRange(ExtraPorts)
+                Dim PortSpec = String.Join(",", AllPorts.Distinct())
+                Builder.Append($" -i {LinkServerAddress} --hostname={HostName}")
+                Builder.Append($" --tcp-whitelist={PortSpec} --udp-whitelist={PortSpec}")
+            End If
         Else
             Builder.Append($" -d --hostname={HostName} --tcp-whitelist=0 --udp-whitelist=0")
-            '端口转发：把房主的游戏端口映射到本机，玩家连 localhost 即可
-            ClientAddress = $"localhost:{ClientPort}"
+            Dim TargetHostIp = If(IsTerracottaMode, TerracottaHostIpResolved, LinkServerAddress)
             Dim UseIPv6Forward = Settings.Get(Of Boolean)("LinkEnableIPv6")
-            If UseIPv6Forward Then
-                Builder.Append($" --port-forward tcp://[{IPAddress.IPv6Loopback}]:{ClientPort}/{LinkServerAddress}:{ServerPort}")
-                Builder.Append($" --port-forward udp://[{IPAddress.IPv6Loopback}]:{ClientPort}/{LinkServerAddress}:{ServerPort}")
+            If IsTerracottaMode AndAlso TerracottaScaffoldingPort > 0 AndAlso TerracottaLocalScaffoldingPort > 0 Then
+                Builder.Append($" --port-forward tcp://{IPAddress.Loopback}:{TerracottaLocalScaffoldingPort}/{TargetHostIp}:{TerracottaScaffoldingPort}")
             End If
-            Builder.Append($" --port-forward tcp://{IPAddress.Loopback}:{ClientPort}/{LinkServerAddress}:{ServerPort}")
-            Builder.Append($" --port-forward udp://{IPAddress.Loopback}:{ClientPort}/{LinkServerAddress}:{ServerPort}")
-            If ClientControlPort > 0 Then
+            If ServerPort > 0 Then
+                '端口转发：把房主的游戏端口映射到本机，玩家连 localhost 即可
+                ClientAddress = $"localhost:{ClientPort}"
+                If UseIPv6Forward Then
+                    Builder.Append($" --port-forward tcp://[{IPAddress.IPv6Loopback}]:{ClientPort}/{TargetHostIp}:{ServerPort}")
+                    Builder.Append($" --port-forward udp://[{IPAddress.IPv6Loopback}]:{ClientPort}/{TargetHostIp}:{ServerPort}")
+                End If
+                Builder.Append($" --port-forward tcp://{IPAddress.Loopback}:{ClientPort}/{TargetHostIp}:{ServerPort}")
+                Builder.Append($" --port-forward udp://{IPAddress.Loopback}:{ClientPort}/{TargetHostIp}:{ServerPort}")
+            Else
+                ClientAddress = Nothing
+            End If
+            If Not IsTerracottaMode AndAlso ClientControlPort > 0 Then
                 Builder.Append($" --port-forward tcp://{IPAddress.Loopback}:{ClientControlPort}/{LinkServerAddress}:{ModLink.LinkControlPort}")
             End If
             '扩展端口转发（如 Simple Voice Chat 24454 等）
-            For Each ExtraP In ExtraPorts
-                If ExtraP = ClientPort Then Continue For
-                If UseIPv6Forward Then
-                    Builder.Append($" --port-forward tcp://[{IPAddress.IPv6Loopback}]:{ExtraP}/{LinkServerAddress}:{ExtraP}")
-                    Builder.Append($" --port-forward udp://[{IPAddress.IPv6Loopback}]:{ExtraP}/{LinkServerAddress}:{ExtraP}")
-                End If
-                Builder.Append($" --port-forward tcp://{IPAddress.Loopback}:{ExtraP}/{LinkServerAddress}:{ExtraP}")
-                Builder.Append($" --port-forward udp://{IPAddress.Loopback}:{ExtraP}/{LinkServerAddress}:{ExtraP}")
-            Next
+            If ServerPort > 0 Then
+                For Each ExtraP In ExtraPorts
+                    If ExtraP = ClientPort Then Continue For
+                    If UseIPv6Forward Then
+                        Builder.Append($" --port-forward tcp://[{IPAddress.IPv6Loopback}]:{ExtraP}/{TargetHostIp}:{ExtraP}")
+                        Builder.Append($" --port-forward udp://[{IPAddress.IPv6Loopback}]:{ExtraP}/{TargetHostIp}:{ExtraP}")
+                    End If
+                    Builder.Append($" --port-forward tcp://{IPAddress.Loopback}:{ExtraP}/{TargetHostIp}:{ExtraP}")
+                    Builder.Append($" --port-forward udp://{IPAddress.Loopback}:{ExtraP}/{TargetHostIp}:{ExtraP}")
+                Next
+            End If
         End If
         '中继节点
         For Each Peer As String In RawPeers
@@ -1289,6 +1488,7 @@ Public Class PageLinkMain
     ''' </summary>
     Public Shared Sub ProcessStop()
         StopSideChannelHostStatic()
+        StopTerracottaResources()
         Try
             Dim CurrentCoreId As Integer = -1
             SyncLock ProcessCoreLock
@@ -1532,11 +1732,15 @@ Public Class PageLinkMain
             LossRate = If(Info("loss_rate") Is Nothing, "0%", Info("loss_rate").ToString)
             TunnelProto = If(Info("tunnel_proto") Is Nothing OrElse String.IsNullOrWhiteSpace(Info("tunnel_proto").ToString), "tcp", Info("tunnel_proto").ToString)
             Dim PeerCost As String = If(Info("cost") Is Nothing, "", Info("cost").ToString)
+            Dim CleanIp As String = ScaffoldingProtocolCore.StripCidrSuffix(PeerIp)
             If PeerCost = "Local" Then
                 Type = Types.Self
-            ElseIf PeerName.StartsWithF("H|") OrElse PeerIp = LinkServerAddress Then
-                Type = Types.Server '只允许这个 IP 作为房主，避免网络被多个房主搞炸的情况
-            ElseIf PeerName.StartsWithF("J|") OrElse PeerName.StartsWithF("Client") Then
+            ElseIf PeerName.StartsWithF("H|") OrElse CleanIp = LinkServerAddress OrElse
+                   PeerName.StartsWith(ScaffoldingProtocolCore.ScaffoldingHostnamePrefix, StringComparison.OrdinalIgnoreCase) OrElse
+                   CleanIp = ScaffoldingProtocolCore.TerracottaHostIp Then
+                Type = Types.Server '只允许房主约定 IP / 陶瓦房主识别，避免网络被多个房主搞炸的情况
+            ElseIf PeerName.StartsWithF("J|") OrElse PeerName.StartsWithF("Client") OrElse
+                   (CleanIp.StartsWith("10.144.144.", StringComparison.Ordinal) AndAlso CleanIp <> ScaffoldingProtocolCore.TerracottaHostIp) Then
                 Type = Types.Client
             ElseIf PeerName.StartsWithF("Server") Then
                 Type = Types.Server '旧版房主的 hostname 是 Server-xxxxxx
@@ -1547,7 +1751,11 @@ Public Class PageLinkMain
             Double.TryParse(Info("lat_ms"), NumberStyles.Any, CultureInfo.InvariantCulture, Ping)
             Name = PeerName
             Dim NameParts = PeerName.Split("|"c)
-            DisplayName = If(NameParts.Length >= 2, NameParts(1), PeerName)
+            If PeerName.StartsWith(ScaffoldingProtocolCore.ScaffoldingHostnamePrefix, StringComparison.OrdinalIgnoreCase) Then
+                DisplayName = "陶瓦房主"
+            Else
+                DisplayName = If(NameParts.Length >= 2, NameParts(1), PeerName)
+            End If
             Relay = PeerCost.ContainsIgnoreCase("relay")
             Try
                 NATType = EnumUtils.FromString(Of NATTypes)(

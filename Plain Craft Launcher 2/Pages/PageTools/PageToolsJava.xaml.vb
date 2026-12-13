@@ -32,10 +32,12 @@ Public Class PageToolsJava
         Dim HasJ8 = List.Any(Function(j) j.Version IsNot Nothing AndAlso j.Version.Major = 8)
         Dim HasJ17 = List.Any(Function(j) j.Version IsNot Nothing AndAlso j.Version.Major = 17)
         Dim HasJ21 = List.Any(Function(j) j.Version IsNot Nothing AndAlso j.Version.Major >= 21)
+        Dim HasJ25 = List.Any(Function(j) j.Version IsNot Nothing AndAlso j.Version.Major >= 25)
 
         UpdateHealthBadge(BadgeJava8, LabJava8, "Java 8 (1.16.5-)", HasJ8)
         UpdateHealthBadge(BadgeJava17, LabJava17, "Java 17 (1.17~1.20.4)", HasJ17)
-        UpdateHealthBadge(BadgeJava21, LabJava21, "Java 21+ (1.20.5+)", HasJ21)
+        UpdateHealthBadge(BadgeJava21, LabJava21, "Java 21 (1.20.5~1.21+)", HasJ21)
+        UpdateHealthBadge(BadgeJava25, LabJava25, "JDK 25 (26.x+)", HasJ25)
 
         CardJavaList.Title = LocalizationCore.TranslateText($"已识别 Java 列表与磁盘清理 ({List.Count} 个)")
         HintJavaEmpty.Visibility = If(List.Any(), Visibility.Collapsed, Visibility.Visible)
@@ -132,24 +134,30 @@ Public Class PageToolsJava
     Private Sub BtnInstallJ21_Click() Handles BtnInstallJ21.Click
         DownloadAdoptiumJava(21)
     End Sub
+    Private Sub BtnInstallJ25_Click() Handles BtnInstallJ25.Click
+        DownloadAdoptiumJava(25, PreferJdk:=True)
+    End Sub
 
-    Private Sub DownloadAdoptiumJava(MajorVer As Integer)
+    Private Sub DownloadAdoptiumJava(MajorVer As Integer, Optional PreferJdk As Boolean = False)
+        Dim KindLabel = If(PreferJdk, $"JDK {MajorVer}", $"Java {MajorVer}")
         LabJavaActionStatus.Visibility = Visibility.Visible
-        LabJavaActionStatus.Text = $"正在从 Eclipse Adoptium API 查询 Temurin Java {MajorVer} (Windows x64) 最新包…"
-        Hint($"正在获取 Java {MajorVer} 下载地址…", HintType.Blue)
+        LabJavaActionStatus.Text = $"正在从 Eclipse Adoptium API 查询 Temurin {KindLabel} (Windows x64) 最新包…"
+        Hint($"正在获取 {KindLabel} 下载地址…", HintType.Blue)
 
         RunInNewThread(
         Sub()
             Try
-                Dim ApiUrl = $"https://api.adoptium.net/v3/assets/latest/{MajorVer}/hotspot?architecture=x64&image_type=jre&os=windows"
+                Dim FirstType = If(PreferJdk, "jdk", "jre")
+                Dim FallbackType = If(PreferJdk, "jre", "jdk")
+                Dim ApiUrl = $"https://api.adoptium.net/v3/assets/latest/{MajorVer}/hotspot?architecture=x64&image_type={FirstType}&os=windows"
                 Dim Raw = NetRequestByClient(ApiUrl, HttpMethod.Get, Timeout:=15000, Accept:="application/json")
                 Dim Arr = JArray.Parse(Raw)
                 If Arr Is Nothing OrElse Not Arr.Any() Then
-                    ApiUrl = $"https://api.adoptium.net/v3/assets/latest/{MajorVer}/hotspot?architecture=x64&image_type=jdk&os=windows"
+                    ApiUrl = $"https://api.adoptium.net/v3/assets/latest/{MajorVer}/hotspot?architecture=x64&image_type={FallbackType}&os=windows"
                     Raw = NetRequestByClient(ApiUrl, HttpMethod.Get, Timeout:=15000, Accept:="application/json")
                     Arr = JArray.Parse(Raw)
                 End If
-                If Arr Is Nothing OrElse Not Arr.Any() Then Throw New Exception($"未找到 Java {MajorVer} 可用构建")
+                If Arr Is Nothing OrElse Not Arr.Any() Then Throw New Exception($"未找到 {KindLabel} 可用构建")
 
                 Dim BinObj = Arr(0)("binary")("package")
                 Dim DlUrl = BinObj("link").ToString()

@@ -640,11 +640,6 @@ Public Module EasyTierSideChannelCore
             _Offers(Offer.OfferId) = Offer
         End Sub
 
-        Public Function RemoveOffer(OfferId As String) As Boolean
-            Dim Removed As SideChannelOffer = Nothing
-            Return _Offers.TryRemove(OfferId, Removed)
-        End Function
-
         Public Function GetOffersSnapshot() As List(Of SideChannelOffer)
             Return _Offers.Values.OrderByDescending(Function(o) o.CreatedUtc).ToList()
         End Function

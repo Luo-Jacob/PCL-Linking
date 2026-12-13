@@ -128,7 +128,9 @@ Public Class PageSetupAbout
                         AssetInfo.AppendLine(NotesSnippet)
                     End If
 
+                    Dim SkippedTag = If(Settings.Get(Of String)("SystemSkippedUpdateTag"), "").Trim()
                     If AutoDownloadAndApply AndAlso Not String.IsNullOrEmpty(Res.AssetDownloadUrl) AndAlso BuildType <> BuildTypes.Debug Then
+                        If String.Equals(SkippedTag, Res.LatestTag, StringComparison.OrdinalIgnoreCase) Then Return
                         If StatusControl IsNot Nothing Then
                             StatusControl.Text = LocalizationCore.TranslateText($"发现新版本：{Res.LatestTag}（当前 {VersionBaseName}），正在自动下载并覆盖更新…")
                         End If
@@ -138,16 +140,21 @@ Public Class PageSetupAbout
                     End If
 
                     If SilentIfLatest Then
+                        If String.Equals(SkippedTag, Res.LatestTag, StringComparison.OrdinalIgnoreCase) Then Return
                         Hint($"发现新版本 {Res.LatestTag}！可前往「设置 → 关于」查看更新日志并下载。", HintType.Green)
                     Else
                         Dim HasDlUrl = Not String.IsNullOrEmpty(Res.AssetDownloadUrl)
                         Dim Choice = If(HasDlUrl,
-                            MyMsgBox(AssetInfo.ToString().TrimEnd(), "发现 GitHub 新版本", "立即下载并覆盖重启", "打开 Release 页面", "稍后"),
-                            MyMsgBox(AssetInfo.ToString().TrimEnd(), "发现 GitHub 新版本", "打开 Release 页面", "稍后"))
+                            MyMsgBox(AssetInfo.ToString().TrimEnd(), "发现 GitHub 新版本", "立即下载并覆盖重启", "打开 Release 页面", "跳过此版本"),
+                            MyMsgBox(AssetInfo.ToString().TrimEnd(), "发现 GitHub 新版本", "打开 Release 页面", "跳过此版本"))
                         If HasDlUrl AndAlso Choice = 1 Then
+                            Settings.Set("SystemSkippedUpdateTag", "")
                             StartSelfUpdateFromRelease(Res, StatusControl)
                         ElseIf (HasDlUrl AndAlso Choice = 2) OrElse (Not HasDlUrl AndAlso Choice = 1) Then
                             OpenWebsite(Res.HtmlUrl)
+                        ElseIf (HasDlUrl AndAlso Choice = 3) OrElse (Not HasDlUrl AndAlso Choice = 2) Then
+                            Settings.Set("SystemSkippedUpdateTag", Res.LatestTag)
+                            Hint($"已跳过版本 {Res.LatestTag} 的自动更新提示，后续可在「设置 → 关于」随时手动更新。", HintType.Blue)
                         End If
                     End If
                 End Sub)
@@ -157,7 +164,7 @@ Public Class PageSetupAbout
                 Sub()
                     If ButtonControl IsNot Nothing Then ButtonControl.IsEnabled = True
                     If StatusControl IsNot Nothing Then
-                        StatusControl.Text = $"检查更新失败：{ex.Message}（可手动访问 github.com/Luo-Jacob/PCL-Linking/releases）"
+                        StatusControl.Text = $"检查更新失败：{ex.Message}（若 GitHub 访问较慢可稍后重试，或手动访问 github.com/Luo-Jacob/PCL-Linking/releases）"
                     End If
                     If Not SilentIfLatest Then
                         Hint($"检查新版本失败：{ex.Message}", HintType.Red)
@@ -246,21 +253,38 @@ Public Class PageSetupAbout
         Sub(L As LoaderBase)
             LoaderStateChangedHintOnly(L)
             If L.State = LoadState.Finished Then
-                If StatusControl IsNot Nothing Then
-                    StatusControl.Text = LocalizationCore.TranslateText($"已下载并覆盖更新至 {Res.LatestTag}，正在重启…")
-                End If
-                Hint($"已更新至 {Res.LatestTag}，正在重启 PCL Linking…", HintType.Green)
-                Try
-                    Process.Start(New ProcessStartInfo(CurrentExe, "--wait") With {
-                        .UseShellExecute = False,
-                        .WorkingDirectory = Path.GetDirectoryName(CurrentExe)
-                    })
-                    FrmMain.EndProgram(False)
-                Catch exRestart As Exception
-                    IsUpdatingSelf = False
-                    Logger.Warn(exRestart, "更新完成后自动重启失败")
-                    Hint($"文件已更新至 {Res.LatestTag}，但自动重启失败，请手动重新打开：{exRestart.Message}", HintType.Red)
-                End Try
+                RunInUi(
+                Sub()
+                    If ModWatcher.HasRunningMinecraft Then
+                        If StatusControl IsNot Nothing Then
+                            StatusControl.Text = LocalizationCore.TranslateText($"更新包 {Res.LatestTag} 已就绪，检测到游戏正在运行，等待确认重启…")
+                        End If
+                        If MyMsgBox($"新版本 {Res.LatestTag} 已下载并覆盖更新完毕，但检测到当前仍有 Minecraft 游戏在运行。{vbCrLf}{vbCrLf}建议先退出游戏再重启启动器；是否现在就重启？",
+                                    "更新已就绪", "立即重启", "稍后手动重启") <> 1 Then
+                            IsUpdatingSelf = False
+                            If StatusControl IsNot Nothing Then
+                                StatusControl.Text = LocalizationCore.TranslateText($"已更新至 {Res.LatestTag}，退出游戏后手动重启启动器即可生效。")
+                            End If
+                            Hint($"已更新至 {Res.LatestTag}！请稍后手动重启启动器以应用新版本。", HintType.Green)
+                            Return
+                        End If
+                    End If
+                    If StatusControl IsNot Nothing Then
+                        StatusControl.Text = LocalizationCore.TranslateText($"已下载并覆盖更新至 {Res.LatestTag}，正在重启…")
+                    End If
+                    Hint($"已更新至 {Res.LatestTag}，正在重启 PCL Linking…", HintType.Green)
+                    Try
+                        Process.Start(New ProcessStartInfo(CurrentExe, "--wait") With {
+                            .UseShellExecute = False,
+                            .WorkingDirectory = Path.GetDirectoryName(CurrentExe)
+                        })
+                        FrmMain.EndProgram(False)
+                    Catch exRestart As Exception
+                        IsUpdatingSelf = False
+                        Logger.Warn(exRestart, "更新完成后自动重启失败")
+                        Hint($"文件已更新至 {Res.LatestTag}，但自动重启失败，请手动重新打开：{exRestart.Message}", HintType.Red)
+                    End Try
+                End Sub)
             ElseIf L.State = LoadState.Failed OrElse L.State = LoadState.Canceled Then
                 IsUpdatingSelf = False
                 Try
@@ -280,6 +304,35 @@ Public Class PageSetupAbout
         LoaderTaskbarAdd(MainLoader)
         FrmMain.BtnExtraDownload.ShowRefresh()
         FrmMain.BtnExtraDownload.Ribble()
+    End Sub
+
+    Private Sub BtnExportMigration_Click() Handles BtnExportMigration.Click
+        Dim OutZip = Dialogs.SaveFile(LocalizationCore.TranslateText("导出换机迁移包"), $"PCLLK-Migration-{DateTime.Now:yyyyMMdd}.pcllk-migrate.zip", filter:={("zip", LocalizationCore.TranslateText("PCL Linking 迁移包 (*.pcllk-migrate.zip;*.zip)"))})
+        If String.IsNullOrWhiteSpace(OutZip) Then Return
+        Try
+            Dim Summary = LauncherMigrationCore.ExportMigrationBundle(Paths.Base & "PCL Linking\", OutZip, IncludeSensitive:=False, LauncherVersion:=VersionDisplay)
+            LabMigrationStatus.Text = LocalizationCore.TranslateText($"已成功导出迁移包：{Path.GetFileName(Summary.ZipPath)}（包含 {Summary.ExportedIniFiles.Count} 份配置 INI、{Summary.ExportedJsonFiles.Count} 份数据 JSON，已自动脱敏 {Summary.RedactedKeysCount} 个令牌/密码键）。")
+            CardMigration.TriggerForceResize()
+            If MyMsgBox($"迁移包已导出！{vbCrLf}文件路径：{Summary.ZipPath}{vbCrLf}自动脱敏敏感键：{Summary.RedactedKeysCount} 项", "导出迁移包成功", "打开所在文件夹", "关闭") = 1 Then
+                OpenExplorer(Summary.ZipPath)
+            End If
+        Catch ex As Exception
+            Hint($"导出迁移包失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnImportMigration_Click() Handles BtnImportMigration.Click
+        Dim InZip = Dialogs.SelectFile(LocalizationCore.TranslateText("选择要导入的换机迁移包"), False, filter:={({"zip"}, LocalizationCore.TranslateText("PCL Linking 迁移包 (*.pcllk-migrate.zip;*.zip)"))}).FirstOrDefault()
+        If String.IsNullOrWhiteSpace(InZip) Then Return
+        If MyMsgBox($"确定从「{Path.GetFileName(InZip)}」导入启动器配置、快捷键、预设清单、好友列表与通用设置模板吗？{vbCrLf}同名设置项将被覆盖，导入后建议重启启动器以应用全部界面设置。", "确认导入迁移包", "确认导入", "取消", IsWarn:=True) <> 1 Then Return
+        Try
+            Dim Summary = LauncherMigrationCore.ImportMigrationBundle(InZip, Paths.Base & "PCL Linking\")
+            LabMigrationStatus.Text = LocalizationCore.TranslateText($"已成功导入迁移包（共合并 {Summary.ImportedFilesCount} 个配置文件，源版本：{Summary.LauncherVersion}），建议重启 PCL Linking 生效全部设置。")
+            CardMigration.TriggerForceResize()
+            Hint($"迁移包导入完成（共更新 {Summary.ImportedFilesCount} 个文件），建议重启启动器！", HintType.Green)
+        Catch ex As Exception
+            Hint($"导入迁移包失败：{ex.Message}", HintType.Red)
+        End Try
     End Sub
 
 End Class

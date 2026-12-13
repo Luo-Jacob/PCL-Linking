@@ -5,7 +5,7 @@ Imports System.Text
 Imports Newtonsoft.Json.Linq
 
 ''' <summary>
-''' 自定义音频转 Minecraft 唱片资源包模块（原生打包 .ogg，或调用本机/一键下载的 ffmpeg 将 MP3/WAV/FLAC 转码为 .ogg）。
+''' 自定义音频转 Minecraft 唱片材质包模块（原生打包 .ogg，或调用本机/一键下载的 ffmpeg 将 MP3/WAV/FLAC 转码为 .ogg）。
 ''' </summary>
 Public Module AudioResourcePackCore
 

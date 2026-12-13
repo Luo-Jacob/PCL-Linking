@@ -14,11 +14,13 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="LabSavesSummary" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}"
                                    Text="正在扫描当前实例的世界存档目录..." />
-                        <local:MyButton Grid.Column="1" x:Name="BtnOpenSavesRoot" Text="打开 saves 目录" MinWidth="120" Height="30" Padding="10,0" Margin="0,0,8,0" />
-                        <local:MyButton Grid.Column="2" x:Name="BtnRefreshSaves" Text="刷新列表" MinWidth="86" Height="30" Padding="10,0" ColorType="Highlight" />
+                        <local:MyButton Grid.Column="1" x:Name="BtnImportWorld" Text="导入世界 (.zip)" MinWidth="120" Height="30" Padding="10,0" Margin="0,0,8,0" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnOpenSavesRoot" Text="打开 saves 目录" MinWidth="120" Height="30" Padding="10,0" Margin="0,0,8,0" />
+                        <local:MyButton Grid.Column="3" x:Name="BtnRefreshSaves" Text="刷新列表" MinWidth="86" Height="30" Padding="10,0" ColorType="Highlight" />
                     </Grid>
                     <local:MyHint x:Name="HintNoSaves" Visibility="Collapsed" Theme="Blue" Margin="0,0,0,4"
                                   Text="当前实例下还没有任何世界存档（saves 目录为空或尚不存在）。" />
@@ -47,7 +49,8 @@
                         <local:MyButton x:Name="BtnQuickPlayWorld" Text="直接进入该世界" MinWidth="124" Height="30" Padding="10,0" ColorType="Highlight" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnShortcutWorld" Text="桌面快捷方式" MinWidth="110" Height="30" Padding="10,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnCopySeed" Text="复制种子" MinWidth="92" Height="30" Padding="10,0" Margin="0,0,8,6" />
-                        <local:MyButton x:Name="BtnBackupWorld" Text="打包备份 (.zip)" MinWidth="124" Height="30" Padding="10,0" Margin="0,0,8,6" />
+                        <local:MyButton x:Name="BtnCloneWorld" Text="复制世界" MinWidth="92" Height="30" Padding="10,0" Margin="0,0,8,6" />
+                        <local:MyButton x:Name="BtnBackupWorld" Text="导出 / 备份 (.zip)" MinWidth="136" Height="30" Padding="10,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnOpenWorldDir" Text="打开存档目录" MinWidth="112" Height="30" Padding="10,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnDeleteWorld" Text="移至回收站" MinWidth="100" Height="30" Padding="10,0" ColorType="Red" Margin="0,0,0,6" />
                     </WrapPanel>
@@ -105,13 +108,13 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardMcaTrimmer" Title="区块清理瘦身 (Anvil .mca)" Margin="0,0,0,15" Visibility="Collapsed" CanSwap="True" IsSwaped="True">
+            <local:MyCard x:Name="CardMcaTrimmer" Title="区块清理瘦身 (Anvil .mca)" Margin="0,0,0,15" Visibility="Collapsed" CanSwap="True" IsSwapped="True">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyHint Theme="Blue" Margin="0,0,0,10"
                                   Text="依据区块 NBT 中的 InhabitedTime（玩家累计停留时间）识别短暂路过/未开发的区块，支持在清理前自动备份，安全压缩存档体积。" />
                     <WrapPanel VerticalAlignment="Center" Margin="0,0,0,10">
                         <TextBlock Text="清理阈值：" VerticalAlignment="Center" Margin="0,0,8,6" />
-                        <local:MyComboBox x:Name="ComboMcaThreshold" Width="220" Height="28" Margin="0,0,16,6">
+                        <local:MyComboBox x:Name="ComboMcaThreshold" MinWidth="230" Height="28" Margin="0,0,16,6">
                             <local:MyComboBoxItem Content="停留 ≤ 200 ticks (约 10 秒)" Tag="200" />
                             <local:MyComboBoxItem Content="停留 ≤ 1200 ticks (约 1 分钟)" Tag="1200" IsSelected="True" />
                             <local:MyComboBoxItem Content="停留 ≤ 6000 ticks (约 5 分钟)" Tag="6000" />

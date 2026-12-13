@@ -16,7 +16,7 @@ Public Class PageInstanceAssets
         Public Property IsShaderPack As Boolean = False
         Public Property IsDiskDisabled As Boolean
         Public Property IsActiveInGame As Boolean
-        Public Property PriorityOrder As Integer '仅针对已激活资源包：0=最高优先级
+        Public Property PriorityOrder As Integer '仅针对已激活材质包：0=最高优先级
         Public Property Description As String = ""
         Public Property PackFormat As Integer = 0
         Public Property SizeBytes As Long = 0
@@ -59,7 +59,7 @@ Public Class PageInstanceAssets
     Private Sub ChkAutoUpdateAssets_Change() Handles ChkAutoUpdateAssets.Change
         If IsUpdatingUiState OrElse PageInstanceLeft.Instance Is Nothing Then Return
         Settings.Set("VersionAdvanceAutoAssetUpdate", ChkAutoUpdateAssets.Checked, Instance:=PageInstanceLeft.Instance)
-        Hint(If(ChkAutoUpdateAssets.Checked, "已开启：启动游戏前将自动更新已知资源包与光影。", "已关闭：启动前自动更新已知资源包与光影。"), HintType.Blue)
+        Hint(If(ChkAutoUpdateAssets.Checked, "已开启：启动游戏前将自动更新已知材质包与光影。", "已关闭：启动前自动更新已知材质包与光影。"), HintType.Blue)
     End Sub
 
     Private Sub BtnRefreshAssets_Click() Handles BtnRefreshAssets.Click
@@ -331,7 +331,7 @@ Public Class PageInstanceAssets
                     StartCheckAssetUpdatesAsync(CurrentGen, ManualHint:=False)
                 End Sub)
             Catch ex As Exception
-                Logger.Warn(ex, "扫描资源包与光影包失败")
+                Logger.Warn(ex, "扫描材质包与光影包失败")
                 RunInUi(Sub()
                             LabRpSummary.Text = "扫描失败：" & ex.Message
                             LabSpSummary.Text = "扫描失败：" & ex.Message
@@ -449,7 +449,7 @@ Public Class PageInstanceAssets
     Private Sub RenderResourcePacks(Entries As List(Of AssetPackEntry))
         PanRpList.Children.Clear()
         Dim ActiveCount = Entries.Where(Function(r) r.IsActiveInGame).Count()
-        LabRpSummary.Text = $"共 {Entries.Count} 个资源包（已加载启用 {ActiveCount} 个，越靠上优先级越高）"
+        LabRpSummary.Text = $"共 {Entries.Count} 个材质包（已加载启用 {ActiveCount} 个，越靠上优先级越高）"
         HintNoRp.Visibility = If(Entries.Count = 0, Visibility.Visible, Visibility.Collapsed)
 
         Dim ActiveList = Entries.Where(Function(r) r.IsActiveInGame).ToList()
@@ -634,7 +634,7 @@ Public Class PageInstanceAssets
                 Current.Insert(0, PackKey)
             End If
             WriteOptionsValue(OptionsPath, "resourcePacks", FormatEnabledResourcePacksLine(Current))
-            Hint(If(Pack.IsActiveInGame, $"已取消加载资源包 {Pack.BaseName}", $"已启用资源包 {Pack.BaseName}（置于最高优先级）"), HintType.Green)
+            Hint(If(Pack.IsActiveInGame, $"已取消加载材质包 {Pack.BaseName}", $"已启用材质包 {Pack.BaseName}（置于最高优先级）"), HintType.Green)
             LoadAllAssetsAsync()
         Catch ex As Exception
             Hint($"更新 options.txt 失败：{ex.Message}", HintType.Red)
@@ -774,7 +774,7 @@ Public Class PageInstanceAssets
     End Sub
 
     Private Sub BtnImportRp_Click() Handles BtnImportRp.Click
-        ImportZipAsset("resourcepacks", "选择要导入的资源包 (.zip)", "资源包文件 (*.zip)|*.zip")
+        ImportZipAsset("resourcepacks", "选择要导入的材质包 (.zip)", "材质包文件 (*.zip)|*.zip")
     End Sub
 
     Private Sub BtnImportSp_Click() Handles BtnImportSp.Click
@@ -1110,7 +1110,7 @@ Public Class PageInstanceAssets
         If Instance Is Nothing Then Return
         Dim HasZips = LastRpEntries.Any(Function(r) Not r.IsFolder) OrElse LastSpEntries.Any(Function(s) Not s.IsFolder)
         If Not HasZips Then
-            LabAssetUpdateStatus.Text = "当前实例暂无可联网识别的 .zip 资源包或光影包。"
+            LabAssetUpdateStatus.Text = "当前实例暂无可联网识别的 .zip 材质包或光影包。"
             BtnUpdateAllAssets.Visibility = Visibility.Collapsed
             Return
         End If
@@ -1181,7 +1181,7 @@ Public Class PageInstanceAssets
                 Dim Updated = ApplyAssetUpdates(Instance, List)
                 RunInUi(
                 Sub()
-                    Hint($"已更新 {Updated.Count} 个资源包/光影：{String.Join("、", Updated)}", HintType.Green)
+                    Hint($"已更新 {Updated.Count} 个材质包/光影：{String.Join("、", Updated)}", HintType.Green)
                     LoadAllAssetsAsync()
                 End Sub)
             Catch ex As Exception
@@ -1197,6 +1197,521 @@ Public Class PageInstanceAssets
                         End Sub)
             End Try
         End Sub, "Apply Asset Updates")
+    End Sub
+
+#End Region
+
+#Region "投影蓝图 / Mod 配置编辑器 / 实例截图相册"
+
+    Private CurrentConfigFiles As New List(Of ModConfigEditorCore.ConfigFileInfo)
+    Private CurrentConfigEntries As New List(Of ModConfigEditorCore.ConfigEntryItem)
+    Private CachedScreenshotThumbs As New List(Of (FilePath As String, FileName As String, Img As BitmapImage))
+    Private IsPopulatingConfigCombo As Boolean = False
+
+    Public Sub OpenConfigEditorSection()
+        If CardConfigEditor Is Nothing Then Return
+        CardConfigEditor.IsSwapped = False
+        CardConfigEditor.TriggerForceResize()
+        RefreshConfigFilesList()
+        RunInUi(Sub() CardConfigEditor.BringIntoView())
+    End Sub
+
+    Private Sub CardSchematics_Swap() Handles CardSchematics.Swap
+        If Not CardSchematics.IsSwapped Then RefreshSchematicsList()
+    End Sub
+
+    Private Sub BtnRefreshSchem_Click() Handles BtnRefreshSchem.Click
+        RefreshSchematicsList()
+    End Sub
+
+    Private Sub RefreshSchematicsList()
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Items = WikiAndCommunityCore.ScanSchematics(Instance.PathIndie)
+        PanSchemList.Children.Clear()
+        LabSchemSummary.Text = If(Items.Any(),
+            LocalizationCore.TranslateText($"共发现 {Items.Count} 个投影蓝图（schematics/）："),
+            LocalizationCore.TranslateText("当前实例 schematics 目录中暂无 .litematic / .schem / .schematic 投影文件。"))
+        For Each Sc In Items
+            Dim LocalSc = Sc
+            Dim RowBorder As New Border With {
+                .Margin = New Thickness(0, 0, 0, 6),
+                .Padding = New Thickness(10, 7, 10, 7),
+                .CornerRadius = New CornerRadius(6),
+                .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+            }
+            Dim G As New Grid()
+            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+
+            Dim InfoStack As New StackPanel()
+            InfoStack.Children.Add(New TextBlock With {
+                .Text = $"{LocalSc.DisplayName}  [{LocalSc.Format}]",
+                .FontWeight = FontWeights.SemiBold,
+                .TextTrimming = TextTrimming.CharacterEllipsis
+            })
+            Dim SubParts As New List(Of String) From {LocalSc.FileName, $"{Math.Max(1, LocalSc.SizeBytes \ 1024)} KB"}
+            If Not String.IsNullOrWhiteSpace(LocalSc.DimensionsText) Then SubParts.Add(LocalizationCore.TranslateText($"尺寸 {LocalSc.DimensionsText}"))
+            If Not String.IsNullOrWhiteSpace(LocalSc.Author) Then SubParts.Add(LocalizationCore.TranslateText($"作者 {LocalSc.Author}"))
+            InfoStack.Children.Add(New TextBlock With {
+                .Text = String.Join("  ·  ", SubParts),
+                .FontSize = 11.5,
+                .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
+                .TextTrimming = TextTrimming.CharacterEllipsis
+            })
+            Grid.SetColumn(InfoStack, 0)
+            G.Children.Add(InfoStack)
+
+            Dim BtnBar As New StackPanel With {.Orientation = Orientation.Horizontal, .VerticalAlignment = VerticalAlignment.Center}
+            Dim BtnExport As New MyButton With {.Text = LocalizationCore.TranslateText("导出"), .Height = 26, .Padding = New Thickness(10, 0, 10, 0), .Margin = New Thickness(6, 0, 0, 0)}
+            AddHandler BtnExport.Click,
+                Sub()
+                    Try
+                        Dim SavePath = Dialogs.SaveFile(LocalizationCore.TranslateText("导出投影蓝图"), LocalSc.FileName, filter:={(Path.GetExtension(LocalSc.FileName).TrimStart("."c), LocalizationCore.TranslateText("投影蓝图"))})
+                        If String.IsNullOrWhiteSpace(SavePath) Then Return
+                        File.Copy(LocalSc.FullPath, SavePath, True)
+                        Hint($"已导出投影：{Path.GetFileName(SavePath)}", HintType.Green)
+                    Catch ex As Exception
+                        Hint($"导出投影失败：{ex.Message}", HintType.Red)
+                    End Try
+                End Sub
+            Dim BtnDel As New MyButton With {.Text = LocalizationCore.TranslateText("删除"), .Height = 26, .Padding = New Thickness(10, 0, 10, 0), .Margin = New Thickness(6, 0, 0, 0)}
+            AddHandler BtnDel.Click,
+                Sub()
+                    If MyMsgBox($"确定将投影「{LocalSc.FileName}」移至回收站吗？", "删除投影", "移至回收站", "取消", IsWarn:=True) <> 1 Then Return
+                    Try
+                        My.Computer.FileSystem.DeleteFile(LocalSc.FullPath, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
+                        Hint($"已删除投影：{LocalSc.FileName}", HintType.Blue)
+                        RefreshSchematicsList()
+                    Catch ex As Exception
+                        Hint($"删除投影失败：{ex.Message}", HintType.Red)
+                    End Try
+                End Sub
+            BtnBar.Children.Add(BtnExport)
+            BtnBar.Children.Add(BtnDel)
+            Grid.SetColumn(BtnBar, 1)
+            G.Children.Add(BtnBar)
+            RowBorder.Child = G
+            PanSchemList.Children.Add(RowBorder)
+        Next
+    End Sub
+
+    Private Sub BtnImportSchem_Click() Handles BtnImportSchem.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Files = Dialogs.SelectFile(LocalizationCore.TranslateText("导入投影蓝图 (.litematic / .schem / .schematic)"), True, filter:={({"litematic", "schem", "schematic"}, LocalizationCore.TranslateText("投影蓝图文件"))})
+        If Files Is Nothing OrElse Not Files.Any() Then Return
+        Try
+            Dim DestDir = Path.Combine(Instance.PathIndie.TrimEnd("\"c), "schematics")
+            Directory.CreateDirectory(DestDir)
+            Dim Cnt = 0
+            For Each Src In Files
+                If File.Exists(Src) Then
+                    File.Copy(Src, Path.Combine(DestDir, Path.GetFileName(Src)), True)
+                    Cnt += 1
+                End If
+            Next
+            Hint($"已导入 {Cnt} 个投影文件到 schematics/。", HintType.Green)
+            RefreshSchematicsList()
+        Catch ex As Exception
+            Hint($"导入投影失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnOpenSchemDir_Click() Handles BtnOpenSchemDir.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Dir = Path.Combine(Instance.PathIndie.TrimEnd("\"c), "schematics")
+        Directory.CreateDirectory(Dir)
+        OpenExplorer(Dir)
+    End Sub
+
+    Private Sub BtnSearchOnlineSchem_Click() Handles BtnSearchOnlineSchem.Click
+        Dim Kw = If(TextSearchSchem.Text, "").Trim()
+        BtnSearchOnlineSchem.IsEnabled = False
+        Hint("正在检索在线蓝图库与 GitHub 开源投影项目……", HintType.Blue)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Res = WikiAndCommunityCore.SearchOnlineSchematics(Kw)
+                RunInUi(
+                Sub()
+                    PanOnlineSchemList.Children.Clear()
+                    For Each It In Res
+                        Dim LocalIt = It
+                        Dim Row As New Border With {
+                            .Margin = New Thickness(0, 0, 0, 6),
+                            .Padding = New Thickness(10, 7, 10, 7),
+                            .CornerRadius = New CornerRadius(6),
+                            .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+                        }
+                        Dim G As New Grid()
+                        G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+                        G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                        Dim Left As New StackPanel()
+                        Left.Children.Add(New TextBlock With {
+                            .Text = $"[{LocalIt.SourceLabel}] {LocalIt.Name}" & If(LocalIt.Stars > 0, $"  ★ {LocalIt.Stars}", ""),
+                            .FontWeight = FontWeights.SemiBold,
+                            .TextTrimming = TextTrimming.CharacterEllipsis
+                        })
+                        Left.Children.Add(New TextBlock With {
+                            .Text = LocalIt.Description,
+                            .FontSize = 11.5,
+                            .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
+                            .TextTrimming = TextTrimming.CharacterEllipsis
+                        })
+                        Grid.SetColumn(Left, 0)
+                        G.Children.Add(Left)
+                        Dim BtnGo As New MyButton With {.Text = LocalizationCore.TranslateText("打开页面"), .Height = 26, .Padding = New Thickness(10, 0, 10, 0), .Margin = New Thickness(8, 0, 0, 0)}
+                        AddHandler BtnGo.Click, Sub() OpenWebsite(LocalIt.Url)
+                        Grid.SetColumn(BtnGo, 1)
+                        G.Children.Add(BtnGo)
+                        Row.Child = G
+                        PanOnlineSchemList.Children.Add(Row)
+                    Next
+                    CardSchematics.TriggerForceResize()
+                End Sub)
+            Catch ex As Exception
+                RunInUi(Sub() Hint($"检索在线蓝图失败：{ex.Message}", HintType.Red))
+            Finally
+                RunInUi(Sub() BtnSearchOnlineSchem.IsEnabled = True)
+            End Try
+        End Sub, "Search Online Schematics")
+    End Sub
+
+    Private Sub CardConfigEditor_Swap() Handles CardConfigEditor.Swap
+        If Not CardConfigEditor.IsSwapped Then RefreshConfigFilesList()
+    End Sub
+
+    Private Sub BtnScanConfigs_Click() Handles BtnScanConfigs.Click
+        RefreshConfigFilesList()
+    End Sub
+
+    Private Sub TextSearchConfigFile_TextChanged() Handles TextSearchConfigFile.TextChanged
+        If Not CardConfigEditor.IsSwapped Then RefreshConfigFilesList()
+    End Sub
+
+    Private Sub RefreshConfigFilesList()
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Filter = If(TextSearchConfigFile.Text, "").Trim()
+        CurrentConfigFiles = ModConfigEditorCore.ScanConfigFiles(Instance.PathIndie, Filter)
+        IsPopulatingConfigCombo = True
+        Try
+            ComboConfigFiles.Items.Clear()
+            For Each F In CurrentConfigFiles
+                ComboConfigFiles.Items.Add(New MyComboBoxItem With {.Content = $"{F.RelativePath} ({F.Format})", .Tag = F.FullPath})
+            Next
+            If ComboConfigFiles.Items.Count > 0 Then
+                ComboConfigFiles.SelectedIndex = 0
+                LabConfigSummary.Text = LocalizationCore.TranslateText($"扫描到 {CurrentConfigFiles.Count} 个可编辑配置文件，修改保存前会自动备份 .bak。")
+            Else
+                PanConfigEntries.Children.Clear()
+                LabConfigSummary.Text = LocalizationCore.TranslateText("未找到匹配的 Mod 配置文件（需先运行过游戏以在 config/ 生成配置）。")
+            End If
+        Finally
+            IsPopulatingConfigCombo = False
+        End Try
+        If ComboConfigFiles.Items.Count > 0 Then LoadSelectedConfigFile()
+    End Sub
+
+    Private Sub ComboConfigFiles_SelectionChanged() Handles ComboConfigFiles.SelectionChanged
+        If IsPopulatingConfigCombo Then Return
+        LoadSelectedConfigFile()
+    End Sub
+
+    Private Sub TextSearchConfigEntry_TextChanged() Handles TextSearchConfigEntry.TextChanged
+        RenderFilteredConfigEntries()
+    End Sub
+
+    Private Sub LoadSelectedConfigFile()
+        PanConfigEntries.Children.Clear()
+        CurrentConfigEntries.Clear()
+        Dim SelItem = TryCast(ComboConfigFiles.SelectedItem, MyComboBoxItem)
+        Dim FilePath = TryCast(SelItem?.Tag, String)
+        If String.IsNullOrWhiteSpace(FilePath) OrElse Not File.Exists(FilePath) Then Return
+
+        Try
+            CurrentConfigEntries = ModConfigEditorCore.ParseConfigEntries(FilePath)
+            RenderFilteredConfigEntries()
+        Catch ex As Exception
+            PanConfigEntries.Children.Add(New TextBlock With {
+                .Text = LocalizationCore.TranslateText($"解析配置文件失败：{ex.Message}"),
+                .Foreground = Brushes.IndianRed,
+                .TextWrapping = TextWrapping.Wrap
+            })
+        End Try
+    End Sub
+
+    Private Sub RenderFilteredConfigEntries()
+        PanConfigEntries.Children.Clear()
+        If Not CurrentConfigEntries.Any() Then
+            PanConfigEntries.Children.Add(New TextBlock With {
+                .Text = LocalizationCore.TranslateText("该文件结构较为复杂或当前没有可扁平化编辑的键值项，可点击上方「外部打开文件」直接用文本编辑器查看。"),
+                .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
+                .TextWrapping = TextWrapping.Wrap
+            })
+            Return
+        End If
+
+        Dim EntryFilter = If(TextSearchConfigEntry?.Text, "").Trim()
+        Dim Filtered = If(String.IsNullOrEmpty(EntryFilter),
+            CurrentConfigEntries,
+            CurrentConfigEntries.Where(Function(en) en.Key.IndexOf(EntryFilter, StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                                                    en.Section.IndexOf(EntryFilter, StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                                                    en.Comment.IndexOf(EntryFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToList())
+        If Not Filtered.Any() Then
+            PanConfigEntries.Children.Add(New TextBlock With {
+                .Text = LocalizationCore.TranslateText("当前文件内没有匹配该关键词的配置项。"),
+                .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush)
+            })
+            Return
+        End If
+
+        Dim ShownEntries = Filtered.Take(120).ToList()
+        If Filtered.Count > 120 Then
+            PanConfigEntries.Children.Add(New TextBlock With {
+                .Text = LocalizationCore.TranslateText($"共匹配 {Filtered.Count} 项配置，下面显示前 120 项（可使用上方搜索框精确定位）："),
+                .FontSize = 11.5,
+                .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
+                .Margin = New Thickness(0, 0, 0, 8)
+            })
+        End If
+
+        For Each Entry In ShownEntries
+            Dim LocalEntry = Entry
+            Dim G As New Grid With {.Margin = New Thickness(0, 0, 0, 6)}
+            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(240)})
+            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(10)})
+            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+
+            Dim KeyStack As New StackPanel With {.VerticalAlignment = VerticalAlignment.Center}
+            KeyStack.Children.Add(New TextBlock With {
+                .Text = If(String.IsNullOrEmpty(LocalEntry.Section), LocalEntry.Key, $"[{LocalEntry.Section}] {LocalEntry.Key}"),
+                .FontWeight = FontWeights.Medium,
+                .TextTrimming = TextTrimming.CharacterEllipsis,
+                .ToolTip = LocalEntry.Key & If(String.IsNullOrEmpty(LocalEntry.Comment), "", vbCrLf & LocalEntry.Comment)
+            })
+            If Not String.IsNullOrEmpty(LocalEntry.Comment) Then
+                KeyStack.Children.Add(New TextBlock With {
+                    .Text = LocalEntry.Comment,
+                    .FontSize = 11,
+                    .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
+                    .TextTrimming = TextTrimming.CharacterEllipsis
+                })
+            End If
+            Grid.SetColumn(KeyStack, 0)
+            G.Children.Add(KeyStack)
+
+            If LocalEntry.ValueType = ModConfigEditorCore.ConfigValueType.[Boolean] Then
+                Dim TxtOn = LocalizationCore.TranslateText("已开启 (true)")
+                Dim TxtOff = LocalizationCore.TranslateText("已关闭 (false)")
+                Dim Chk As New MyCheckBox With {
+                    .Text = If(String.Equals(LocalEntry.RawValue, "true", StringComparison.OrdinalIgnoreCase), TxtOn, TxtOff),
+                    .Checked = String.Equals(LocalEntry.RawValue, "true", StringComparison.OrdinalIgnoreCase),
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                AddHandler Chk.Change,
+                    Sub(s, u)
+                        LocalEntry.RawValue = If(Chk.Checked, "true", "false")
+                        Chk.Text = If(Chk.Checked, TxtOn, TxtOff)
+                    End Sub
+                Grid.SetColumn(Chk, 2)
+                G.Children.Add(Chk)
+            Else
+                Dim Box As New MyTextBox With {.Text = LocalEntry.RawValue, .Height = 28}
+                AddHandler Box.TextChanged, Sub(s, e) LocalEntry.RawValue = Box.Text
+                Grid.SetColumn(Box, 2)
+                G.Children.Add(Box)
+            End If
+            PanConfigEntries.Children.Add(G)
+        Next
+        CardConfigEditor.TriggerForceResize()
+    End Sub
+
+    Private Sub BtnSaveConfig_Click() Handles BtnSaveConfig.Click
+        Dim SelItem = TryCast(ComboConfigFiles.SelectedItem, MyComboBoxItem)
+        Dim FilePath = TryCast(SelItem?.Tag, String)
+        If String.IsNullOrWhiteSpace(FilePath) Then Return
+        Try
+            Dim SavedCount = ModConfigEditorCore.SaveConfigEntriesWithBackup(FilePath, CurrentConfigEntries)
+            If SavedCount = 0 Then
+                Hint("当前配置文件没有任何修改。", HintType.Blue)
+            Else
+                Hint($"已保存 {SavedCount} 项修改（已自动备份 .bak）：{Path.GetFileName(FilePath)}", HintType.Green)
+            End If
+        Catch ex As Exception
+            Hint($"保存配置失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnRestoreConfigBak_Click() Handles BtnRestoreConfigBak.Click
+        Dim SelItem = TryCast(ComboConfigFiles.SelectedItem, MyComboBoxItem)
+        Dim FilePath = TryCast(SelItem?.Tag, String)
+        If String.IsNullOrWhiteSpace(FilePath) Then Return
+        If ModConfigEditorCore.RestoreConfigBackup(FilePath) Then
+            Hint($"已从 .bak 备份还原：{Path.GetFileName(FilePath)}", HintType.Green)
+            LoadSelectedConfigFile()
+        Else
+            Hint("该文件还没有 .bak 备份文件。", HintType.Blue)
+        End If
+    End Sub
+
+    Private Sub BtnOpenConfigFile_Click() Handles BtnOpenConfigFile.Click
+        Dim SelItem = TryCast(ComboConfigFiles.SelectedItem, MyComboBoxItem)
+        Dim FilePath = TryCast(SelItem?.Tag, String)
+        If Not String.IsNullOrWhiteSpace(FilePath) AndAlso File.Exists(FilePath) Then
+            OpenExplorer(FilePath)
+        End If
+    End Sub
+
+    Private Sub CardScreenshots_Swap() Handles CardScreenshots.Swap
+        If Not CardScreenshots.IsSwapped Then RefreshScreenshotsGallery()
+    End Sub
+
+    Private Sub BtnRefreshScreenshots_Click() Handles BtnRefreshScreenshots.Click
+        RefreshScreenshotsGallery()
+    End Sub
+
+    Private Sub BtnOpenScreenshotsDir_Click() Handles BtnOpenScreenshotsDir.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim Dir = Path.Combine(Instance.PathIndie.TrimEnd("\"c), "screenshots")
+        Directory.CreateDirectory(Dir)
+        OpenExplorer(Dir)
+    End Sub
+
+    Private Sub TextFilterScreenshots_TextChanged() Handles TextFilterScreenshots.TextChanged
+        If Not CardScreenshots.IsSwapped AndAlso CachedScreenshotThumbs.Any() Then
+            RenderFilteredScreenshotsGallery()
+        End If
+    End Sub
+
+    Private Sub RefreshScreenshotsGallery()
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim ShotsDir = Path.Combine(Instance.PathIndie.TrimEnd("\"c), "screenshots")
+        PanScreenshotsGrid.Children.Clear()
+        CachedScreenshotThumbs.Clear()
+        If Not Directory.Exists(ShotsDir) Then
+            LabScreenshotsSummary.Text = LocalizationCore.TranslateText("当前实例还没有 screenshots 目录（在游戏中按 F2 截图后会生成）。")
+            Return
+        End If
+
+        BtnRefreshScreenshots.IsEnabled = False
+        LabScreenshotsSummary.Text = LocalizationCore.TranslateText("正在扫描并生成缩略图……")
+        RunInNewThread(
+        Sub()
+            Try
+                Dim AllFiles = Directory.GetFiles(ShotsDir, "*.png", SearchOption.TopDirectoryOnly).
+                    Concat(Directory.GetFiles(ShotsDir, "*.jpg", SearchOption.TopDirectoryOnly)).
+                    OrderByDescending(Function(p) File.GetLastWriteTime(p)).
+                    Take(60).ToList()
+                Dim Thumbs As New List(Of (FilePath As String, FileName As String, Img As BitmapImage))
+                For Each Fp In AllFiles
+                    Try
+                        Dim Bi As New BitmapImage()
+                        Bi.BeginInit()
+                        Bi.UriSource = New Uri(Fp, UriKind.Absolute)
+                        Bi.DecodePixelWidth = 220
+                        Bi.CacheOption = BitmapCacheOption.OnLoad
+                        Bi.EndInit()
+                        Bi.Freeze()
+                        Thumbs.Add((Fp, Path.GetFileName(Fp), Bi))
+                    Catch
+                    End Try
+                Next
+                RunInUi(
+                Sub()
+                    CachedScreenshotThumbs = Thumbs
+                    RenderFilteredScreenshotsGallery()
+                End Sub)
+            Catch ex As Exception
+                RunInUi(Sub() LabScreenshotsSummary.Text = LocalizationCore.TranslateText($"扫描截图失败：{ex.Message}"))
+            Finally
+                RunInUi(Sub() BtnRefreshScreenshots.IsEnabled = True)
+            End Try
+        End Sub, "Load Screenshots Gallery")
+    End Sub
+
+    Private Sub RenderFilteredScreenshotsGallery()
+        PanScreenshotsGrid.Children.Clear()
+        Dim Filter = If(TextFilterScreenshots.Text, "").Trim()
+        Dim Filtered = If(String.IsNullOrEmpty(Filter),
+            CachedScreenshotThumbs,
+            CachedScreenshotThumbs.Where(Function(t) t.FileName.IndexOf(Filter, StringComparison.OrdinalIgnoreCase) >= 0).ToList())
+        LabScreenshotsSummary.Text = If(Filtered.Any(),
+            LocalizationCore.TranslateText($"共缓存 {CachedScreenshotThumbs.Count} 张近期截图，当前显示 {Filtered.Count} 张（点击查看大图、复制或删除）："),
+            LocalizationCore.TranslateText("没有找到匹配的截图文件。"))
+
+        For Each Th In Filtered.Take(48)
+            Dim LocalTh = Th
+            Dim CardBorder As New Border With {
+                .Width = 212,
+                .Margin = New Thickness(0, 0, 10, 10),
+                .Padding = New Thickness(7),
+                .CornerRadius = New CornerRadius(6),
+                .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+            }
+            Dim Sp As New StackPanel()
+            Dim ImgCtrl As New Image With {
+                .Source = LocalTh.Img,
+                .Height = 110,
+                .Stretch = Stretch.UniformToFill,
+                .Cursor = Cursors.Hand,
+                .ToolTip = LocalizationCore.TranslateText($"{LocalTh.FileName}{vbCrLf}点击用系统查看器打开大图")
+            }
+            AddHandler ImgCtrl.MouseLeftButtonUp, Sub() ShellOpenFile(LocalTh.FilePath)
+            Sp.Children.Add(ImgCtrl)
+            Sp.Children.Add(New TextBlock With {
+                .Text = LocalTh.FileName,
+                .FontSize = 11,
+                .Margin = New Thickness(0, 4, 0, 4),
+                .TextTrimming = TextTrimming.CharacterEllipsis
+            })
+            Dim ActRow As New WrapPanel()
+            Dim BtnCopy As New MyButton With {.Text = LocalizationCore.TranslateText("复制图片"), .Height = 24, .Padding = New Thickness(8, 0, 8, 0), .Margin = New Thickness(0, 0, 6, 2)}
+            AddHandler BtnCopy.Click,
+                Sub()
+                    Try
+                        Dim FullImg As New BitmapImage()
+                        FullImg.BeginInit()
+                        FullImg.UriSource = New Uri(LocalTh.FilePath, UriKind.Absolute)
+                        FullImg.CacheOption = BitmapCacheOption.OnLoad
+                        FullImg.EndInit()
+                        FullImg.Freeze()
+                        Clipboard.SetImage(FullImg)
+                        Hint($"已复制截图到剪贴板：{LocalTh.FileName}", HintType.Green)
+                    Catch ex As Exception
+                        Hint($"复制失败：{ex.Message}", HintType.Red)
+                    End Try
+                End Sub
+            Dim BtnDel As New MyButton With {.Text = LocalizationCore.TranslateText("删除"), .Height = 24, .Padding = New Thickness(8, 0, 8, 0), .Margin = New Thickness(0, 0, 0, 2)}
+            AddHandler BtnDel.Click,
+                Sub()
+                    If MyMsgBox($"确定将截图「{LocalTh.FileName}」移至系统回收站吗？", "删除截图", "移至回收站", "取消", IsWarn:=True) <> 1 Then Return
+                    Try
+                        My.Computer.FileSystem.DeleteFile(LocalTh.FilePath, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
+                        CachedScreenshotThumbs.RemoveAll(Function(c) String.Equals(c.FilePath, LocalTh.FilePath, StringComparison.OrdinalIgnoreCase))
+                        RenderFilteredScreenshotsGallery()
+                    Catch ex As Exception
+                        Hint($"删除截图失败：{ex.Message}", HintType.Red)
+                    End Try
+                End Sub
+            ActRow.Children.Add(BtnCopy)
+            ActRow.Children.Add(BtnDel)
+            Sp.Children.Add(ActRow)
+            CardBorder.Child = Sp
+            PanScreenshotsGrid.Children.Add(CardBorder)
+        Next
+        CardScreenshots.TriggerForceResize()
+    End Sub
+
+    Private Shared Sub ShellOpenFile(FilePath As String)
+        Try
+            Process.Start(New ProcessStartInfo(FilePath) With {.UseShellExecute = True})
+        Catch
+        End Try
     End Sub
 
 #End Region

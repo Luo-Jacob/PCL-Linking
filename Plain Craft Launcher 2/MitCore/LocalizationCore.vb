@@ -131,7 +131,7 @@ Public Module LocalizationCore
         M = Regex.Match(Text, "^PCL Linking修改版\s+(v\s*[\w.\-]+)\s*·\s*基于\s*PCL\s*2\.14\.0\.0\s*开源版二次开发$")
         If M.Success Then Return $"PCL Linking {M.Groups(1).Value} · Forked from PCL 2.14.0.0 Open Source"
 
-        M = Regex.Match(Text, "^版本设置\s*-\s*(.+)$")
+        M = Regex.Match(Text, "^(?:实例设置|版本设置)\s*-\s*(.+)$")
         If M.Success Then Return $"Instance Settings - {M.Groups(1).Value}"
 
         M = Regex.Match(Text, "^好友\s*\(([^)]+)\)$")
@@ -208,6 +208,24 @@ Public Module LocalizationCore
 
         M = Regex.Match(Text, "^已绑定快捷键\s*\((\d+)\)$")
         If M.Success Then Return $"Bound Hotkeys ({M.Groups(1).Value})"
+
+        M = Regex.Match(Text, "^已筛选出\s*(\d+)\s*/\s*(\d+)\s*个匹配工具（清空搜索框即可恢复原状态）。$")
+        If M.Success Then Return $"Showing {M.Groups(1).Value} / {M.Groups(2).Value} matching tools (clear search to restore)."
+
+        M = Regex.Match(Text, "^已完成分析（(.+)）。$")
+        If M.Success Then Return $"Analysis complete ({M.Groups(1).Value})."
+
+        M = Regex.Match(Text, "^批量待装队列（(\d+)\s*项）$")
+        If M.Success Then Return $"Batch Install Queue ({M.Groups(1).Value})"
+
+        M = Regex.Match(Text, "^批量待装清单：(\d+)\s*项$")
+        If M.Success Then Return $"Install Queue: {M.Groups(1).Value}"
+
+        M = Regex.Match(Text, "^共\s*(\d+)\s*项说明$")
+        If M.Success Then Return $"{M.Groups(1).Value} Topics"
+
+        M = Regex.Match(Text, "^已识别 Java 列表与磁盘清理\s*\((\d+)\s*个\)$")
+        If M.Success Then Return $"Detected Java Installations & Cleanup ({M.Groups(1).Value})"
 
         M = Regex.Match(Text, "^当前清单已添加的资源\s*\((\d+)\s*项\)$")
         If M.Success Then Return $"Preset Resources ({M.Groups(1).Value})"

@@ -40,7 +40,7 @@ Public Class PageHelp
 
     Private Shared Sub OpenSelectedInstanceSubPage(SubPage As FormMain.PageSubType)
         If McInstanceSelected Is Nothing Then
-            Hint("请先在「版本选择」中选中一个游戏实例！", HintType.Blue)
+            Hint("请先在「实例选择」中选中一个游戏实例！", HintType.Blue)
             FrmMain.PageChange(FormMain.PageType.InstanceSelect)
             Return
         End If
@@ -67,7 +67,7 @@ Public Class PageHelp
                 .Steps = {
                     "① 原版与加载器：打开顶部「下载 → 原版游戏」，选一个 MC 版本后在右侧勾选需要的 Mod 加载器或 OptiFine，点「开始安装」即会自动补全核心与依赖库。",
                     "② 整合包安装：可前往「下载 → 整合包」在线搜索安装，或把本地 .zip / .mrpack 整合包压缩包直接拖进 PCL Linking 主窗口触发安装向导。",
-                    "③ 已有实例补装：如果想给已安装的原版实例追加或切换加载器，在「版本设置 → 修改」中直接勾选新版本加载器覆盖即可。"
+                    "③ 已有实例补装：如果想给已安装的原版实例追加或切换加载器，在「实例设置 → 修改」中直接勾选新版本加载器覆盖即可。"
                 },
                 .Tip = "安装完成后若启动前需要检查 Java，保持全局「自动匹配 Java」开启一般无需手动配置。",
                 .ActionText = "去安装游戏",
@@ -83,7 +83,7 @@ Public Class PageHelp
                 .Steps = {
                     "① 正版登录：在启动页切到「正版」，若已填写经 Mojang 审核的微软 Client ID（可在设置填写或使用环境变量 PCL_MS_CLIENT_ID）可直接走设备码登录、换皮肤/披风与自动续期；未配置时可点「官方 PCL 代验证」调用本地官方 PCL 登录并启动，期间联机、好友与百宝箱均保持可用。",
                     "② 离线与皮肤：切到「离线」可直接输入或管理多个游戏名；在「设置 → 启动 → 离线皮肤」可选择 Steve / Alex / 随机默认模板，或指定本地 64×64 CustomSkin.png。",
-                    "③ 外置登录与单实例指定：可将外置认证服务器（如 LittleSkin）链接直接拖入主窗口添加；若某个实例固定需正版/离线/指定皮肤站，可在对应实例「版本设置 → 设置 → 服务器与登录」单独覆盖全局账号与直连服务器地址。"
+                    "③ 外置登录与单实例指定：可将外置认证服务器（如 LittleSkin）链接直接拖入主窗口添加；若某个实例固定需正版/离线/指定皮肤站，可在对应实例「实例设置 → 设置 → 服务器与登录」单独覆盖全局账号与直连服务器地址。"
                 },
                 .Tip = "微软令牌与自定义 Client ID 均经 Windows DPAPI 绑定当前用户加密保存在本地；多离线账号可配合「百宝箱 → 全局快捷键」一键轮换。",
                 .ActionText = "回到启动页",
@@ -93,16 +93,16 @@ Public Class PageHelp
             },
             New HelpTopic With {
                 .Category = "安装启动",
-                .Title = "3. 多游戏目录、版本隔离、收藏与桌面快捷方式",
-                .Badge = "版本列表 / 快捷启动",
-                .Summary = "支持管理多个 .minecraft 文件夹、独立控制版本隔离策略、星标收藏或隐藏实例，还能导出启动脚本或生成直进单机世界的桌面快捷方式。",
+                .Title = "3. 多游戏目录、实例隔离、收藏与桌面快捷方式",
+                .Badge = "实例列表 / 快捷启动",
+                .Summary = "支持管理多个 .minecraft 文件夹、独立控制实例隔离策略、星标收藏或隐藏实例，还能导出启动脚本或生成直进单机世界的桌面快捷方式。",
                 .Steps = {
-                    "① 多目录与版本选择：打开启动页左下角「版本选择」，左侧栏支持自动扫描、手动添加或新建多个 .minecraft 路径并随时切换。",
-                    "② 实例整理：在「版本设置 → 概览」可改名、换图标、设为星标收藏或隐藏实例（在版本列表页按 F11 可临时显示已隐藏实例）。",
-                    "③ 快捷方式与启动脚本：在「版本总览 → 高级管理」可生成桌面快捷方式或导出批处理启动脚本；在「世界存档」页还能为特定存档单独生成跳过主菜单直进世界的快捷方式。"
+                    "① 多目录与实例选择：打开启动页左下角「实例选择」，左侧栏支持自动扫描、手动添加或新建多个 .minecraft 路径并随时切换。",
+                    "② 实例整理：在「实例设置 → 概览」可改名、换图标、设为星标收藏或隐藏实例（在实例列表页按 F11 可临时显示已隐藏实例）。",
+                    "③ 快捷方式与启动脚本：在「实例总览 → 高级管理」可生成桌面快捷方式或导出批处理启动脚本；在「世界存档」页还能为特定存档单独生成跳过主菜单直进世界的快捷方式。"
                 },
-                .Tip = "建议在全局设置保持「隔离可安装 Mod 的版本」开启，防止不同整合包的 mods 与 config 互相干扰。",
-                .ActionText = "打开版本选择",
+                .Tip = "建议在全局设置保持「隔离可安装 Mod 的实例」开启，防止不同整合包的 mods 与 config 互相干扰。",
+                .ActionText = "打开实例选择",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.InstanceSelect),
                 .SecondaryActionText = "当前实例总览",
                 .SecondaryCallback = Sub() OpenSelectedInstanceSubPage(FormMain.PageSubType.InstanceOverall)
@@ -299,7 +299,7 @@ Public Class PageHelp
                 .Badge = "防崩体检 / 跨版预检",
                 .Summary = "支持本地 Mod 启停、批量升级与检索，并在游戏启动前静态扫描 .jar 元数据，拦截重复、缺前置与错放加载器等隐患，也能预评估整合包向高版本 MC 升级的可行性。",
                 .Steps = {
-                    "① 6 类启动前体检：在「版本设置 → Mod 管理」默认开启「启动前自动体检冲突」，点「报错选项」或去「设置 → 启动」可分别开关 6 项检测（重复 Mod ID、加载器错放、缺失前置、MC 版本不匹配默认拦截；Breaks 声明冲突与误装纯服务端 Mod 默认仅作参考提醒）。",
+                    "① 6 类启动前体检：在「实例设置 → Mod 管理」默认开启「启动前自动体检冲突」，点「报错选项」或去「设置 → 启动」可分别开关 6 项检测（重复 Mod ID、加载器错放、缺失前置、MC 版本不匹配默认拦截；Breaks 声明冲突与误装纯服务端 Mod 默认仅作参考提醒）。",
                     "② 一键处理：体检弹出后支持一键把重复或错放的 Mod 改名为 .disabled 禁用而不直接删文件，避免误删自制资源。",
                     "③ 跨版本兼容预检：在 Mod 管理页点「跨版本兼容预检」，选定目标新版本与加载器后即可列出已支持新版、有替代和尚未适配的 Mod 清单。"
                 },
@@ -313,7 +313,7 @@ Public Class PageHelp
                 .Badge = "实时监控 / 脱敏报障",
                 .Summary = "游戏运行中实时过滤捕获异常流，游戏关闭或几小时后再启动也能在百宝箱随时扫描历史 crash-reports / hs_err / latest.log 并一键复制已脱敏路径的「群报障精简摘要」。",
                 .Steps = {
-                    "① 实时日志窗口：点标题栏右侧日志按钮或「版本总览 → 打开实时日志」，支持多进程切换、WARN/ERROR/Mod报错分级过滤、正则搜索、一键智能诊断与导出完整 .log。",
+                    "① 实时日志窗口：点标题栏右侧日志按钮或「实例总览 → 打开实时日志」，支持多进程切换、WARN/ERROR/Mod报错分级过滤、正则搜索、一键智能诊断与导出完整 .log。",
                     "② 百宝箱离线崩溃分析：打开「百宝箱 → Minecraft 崩溃与日志智能分析」，点「分析当前实例日志」（突破 3 分钟时间限制）自动扫描最新 crash-reports、hs_err 与 latest.log，或点「导入日志 / 崩溃包分析」手动挑选 .txt / .log / .zip（也可直接拖进启动器主窗口）。",
                     "③ 脱敏群报障摘要：诊断结果弹框点「复制群报障精简摘要」，自动整理实例版本、加载器、核心结论及堆栈，并将本机 Windows 用户名替换为 %USERPROFILE% 保护隐私。"
                 },
@@ -329,9 +329,9 @@ Public Class PageHelp
                 .Badge = "加载器修改 / 导出打包",
                 .Summary = "无需重下整个版本，即可直接加装、升级或卸载实例的 Mod 加载器，也能导出成完整整合包或轻量 .mrpack，并统一检查更新材质包与光影包。",
                 .Steps = {
-                    "① 修改加载器：打开实例「版本设置 → 修改」，支持给现有实例安全安装、升级或卸除 Forge、NeoForge、Fabric 与 OptiFine。",
-                    "② 导出整合包：进入「版本设置 → 导出」，选择需包含的目录、配置文件或附带 PCL 启动器后即可一键导出标准 .zip；不附带启动器时还能选择导出跨平台 .mrpack 格式。",
-                    "③ 材质与光影更新：在「版本设置 → 资源与光影」统一管理该实例的资源包和光影包并在线检查新版更新。"
+                    "① 修改加载器：打开实例「实例设置 → 修改」，支持给现有实例安全安装、升级或卸除 Forge、NeoForge、Fabric 与 OptiFine。",
+                    "② 导出整合包：进入「实例设置 → 导出」，选择需包含的目录、配置文件或附带 PCL 启动器后即可一键导出标准 .zip；不附带启动器时还能选择导出跨平台 .mrpack 格式。",
+                    "③ 材质与光影更新：在「实例设置 → 资源与光影」统一管理该实例的材质包和光影包并在线检查新版更新。"
                 },
                 .Tip = "仅做朋友间传输环境配置而不需要带启动器本体时，推荐使用「好友 → 实例同步 → 打包环境快照」或导出 .mrpack。",
                 .ActionText = "打开实例「修改」",
@@ -345,12 +345,12 @@ Public Class PageHelp
                 .Badge = "Diff / 键位迁移 / 瘦身",
                 .Summary = "装了多个整合包后快速找出双实例差异、免重配把旧版本顺手的快捷键与画面设置迁移过来，并按实际按下的按键排查 Mod 快捷键冲突。",
                 .Steps = {
-                    "① 实例对比 (Diff)：进入「版本总览 → 高级管理 → 实例对比 (Diff)」，选择对比目标实例后并排展示两边独有 Mod 及 config 差异，可勾选缺掉的在线 Mod 一键补齐。",
+                    "① 实例对比 (Diff)：进入「实例总览 → 高级管理 → 实例对比 (Diff)」，选择对比目标实例后并排展示两边独有 Mod 及 config 差异，可勾选缺掉的在线 Mod 一键补齐。",
                     "② 键位与设置迁移：点「迁移键位与设置」，勾选只迁移按键绑定 (key_*)、画面设置或音频滑条即可安全合并进目标 options.txt（写入前自动保留 .bak 备份）。",
                     "③ 按键冲突检测与瘦身：点「按键冲突检测」按触发键聚合并支持一键解绑冲突的 Mod 按键；点「一键瘦身清理」可批量清掉该实例陈旧日志与残留缓存释放磁盘空间。"
                 },
                 .Tip = "联机前如果自己单独加过客户端优化 Mod 怕影响对齐，Diff 是最快查明多了哪个文件的方法。",
-                .ActionText = "打开「版本总览」",
+                .ActionText = "打开「实例总览」",
                 .ActionCallback = Sub() OpenSelectedInstanceSubPage(FormMain.PageSubType.InstanceOverall),
                 .SecondaryActionText = "查看资源与光影",
                 .SecondaryCallback = Sub() OpenSelectedInstanceSubPage(FormMain.PageSubType.InstanceAssets)
@@ -361,7 +361,7 @@ Public Class PageHelp
                 .Badge = "GameRules / 卡服救援",
                 .Summary = "不用进游戏即可修改世界名称/难度/种子与常用 GameRules、安全将掉虚空或崩溃区卡死的玩家传回出生点、按停留时长瘦身废区块，并支持退出自动备份 saves。",
                 .Steps = {
-                    "① GameRules 与种子修改：进入「版本设置 → 世界存档」，选中任意存档后可开关死亡不掉落、昼夜/天气与常用规则，点击「修改种子 / 自定义规则…」即可直接改写 level.dat 并保留 level.dat_old 备份。",
+                    "① GameRules 与种子修改：进入「实例设置 → 世界存档」，选中任意存档后可开关死亡不掉落、昼夜/天气与常用规则，点击「修改种子 / 自定义规则…」即可直接改写 level.dat 并保留 level.dat_old 备份。",
                     "② 卡服玩家救援：展开下方「玩家状态、背包概览与卡服救援」，能预览玩家所在维度、坐标与生命值；遇玩家卡崩溃区或掉虚空，点击「卡服玩家安全回出生点」自动重置安全坐标、清空速度与火焰并备份 _old 文件。",
                     "③ 区块瘦身与退出自动备份：跑图后存档过大可用区块剪裁删掉低停留时间的 region/*.mca（默认备份到 RegionBackups）；在「实例设置 / 快照」勾上「退出自动备份存档」后正常退游且 saves 有变更会自动打备份。"
                 },
@@ -377,7 +377,7 @@ Public Class PageHelp
                 .Badge = "快照还原 / 启动备份",
                 .Summary = "折腾测试新 Mod 或改复杂配置前随手打个本地增量快照，若更新翻车哪怕游戏崩溃弹窗中也能直接一键恢复到修改前的稳定状态。",
                 .Steps = {
-                    "① 创建与自动保护：进入「版本设置 → 实例快照」，自选打包范围（mods / config / resourcepacks / shaderpacks / options / saves）与备注后生成快照；支持开启每次启动游戏前自动备份。",
+                    "① 创建与自动保护：进入「实例设置 → 实例快照」，自选打包范围（mods / config / resourcepacks / shaderpacks / options / saves）与备注后生成快照；支持开启每次启动游戏前自动备份。",
                     "② 一键恢复与崩溃回滚：点击历史快照的「恢复」会先在后台完整校验并解压到临时目录，安全通过后再替换原文件；当游戏闪退触发崩溃分析窗时也能直接选恢复最近可用快照。"
                 },
                 .Tip = "快照全部保存在实例目录的 PCL Linking\\Snapshots\\ 下，不会污染原版文件结构。",
@@ -390,8 +390,8 @@ Public Class PageHelp
                 .Badge = "时长排行 / 场景预设",
                 .Summary = "精准记录每个实例的历史游玩时长与启动次数，且能在「单人高画质」和「多人高帧联机」之间一键切换 JVM 参数、视距、帧率上限以及光影 Mod 开关。",
                 .Steps = {
-                    "① 游玩时长排行：正常启动和游玩结束后会自动把本次时长写入 PCL Linking\\Playtime.json，在「版本总览」顶部即可看到当前实例时长与「全部实例统计排行」。",
-                    "② 一键场景预设：进入「版本设置 → 设置」顶部「场景预设模式」栏，「单人画质向」自动拉高视距与优化 GC 并启用 Iris/Oculus 光影 Mod；「多人高帧联机向」调低视距并把纯客户端光影 Mod 改为 .disabled 提升帧数。",
+                    "① 游玩时长排行：正常启动和游玩结束后会自动把本次时长写入 PCL Linking\\Playtime.json，在「实例总览」顶部即可看到当前实例时长与「全部实例统计排行」。",
+                    "② 一键场景预设：进入「实例设置 → 设置」顶部「场景预设模式」栏，「单人画质向」自动拉高视距与优化 GC 并启用 Iris/Oculus 光影 Mod；「多人高帧联机向」调低视距并把纯客户端光影 Mod 改为 .disabled 提升帧数。",
                     "③ 保存个人预设：自己微调出最佳配置组合后点「将当前配置存为自定义预设」，随时一键套用。"
                 },
                 .Tip = "内置场景预设只调性能与视觉项，不会禁用会影响联机配方或生物群系的核心玩法 Mod。",
@@ -402,15 +402,15 @@ Public Class PageHelp
             },
             New HelpTopic With {
                 .Category = "实例定制",
-                .Title = "23. 百宝箱实用工具、3D 皮肤头像导出与多资源包冲突合并",
+                .Title = "23. 百宝箱实用工具、3D 皮肤头像导出与多材质包冲突合并",
                 .Badge = "百宝箱 / 3D皮肤 / 合并",
-                .Summary = "「百宝箱」顶部栏与左侧栏整合了实用工具、快捷键、开服与探测、Java 管理与社区扩展中心，并在「其他」分组提供皮肤 3D 预览、资源包合并、MC 计算与地图画制作。",
+                .Summary = "「百宝箱」顶部栏与左侧栏整合了实用工具、快捷键、开服与探测、Java 管理与社区扩展中心，并在「其他」分组提供皮肤 3D 预览、材质包合并、MC 计算与地图画制作。",
                 .Steps = {
                     "① 百宝箱常规工具：支持一键「清理垃圾」（只清临时文件与 7 天前旧压缩日志，绝不删存档与 Mod）、今日人品、生成桌面快捷方式、打开便携目录、HTTP/HTTPS 断点可取消下载，以及自定义标题文字生成高清像素风格「Minecraft 成就图标 PNG」。",
                     "② 3D 皮肤预览与头像导出：进入「百宝箱 → 其他 → 皮肤 3D 预览」，可加载当前账号、本地 PNG 或在线查询正版玩家名皮肤；支持细臂/粗臂 (Alex/Steve)、显示披风与鞘翅预览，并导出 3D 截图或 64×64 / 96×96 / 128×128 像素头像 PNG。",
-                    "③ 资源包冲突合并：在「百宝箱 → 其他 → 资源包合并」导入多个 .zip 或文件夹并调整上下覆盖顺序；若发现同名贴图或模型文件冲突，可点击逐项选定保留哪个包的资产，一键合成为全新单个资源包。"
+                    "③ 材质包冲突合并：在「百宝箱 → 其他 → 材质包合并」导入多个 .zip 或文件夹并调整上下覆盖顺序；若发现同名贴图或模型文件冲突，可点击逐项选定保留哪个包的资产，一键合成为全新单个材质包。"
                 },
-                .Tip = "顶部栏「使用帮助」（位于「百宝箱」与「设置」之间）可随时查看全功能指南；百宝箱底部提供直达 logs / GitHub Issues 的「反馈与日志」。",
+                .Tip = "顶部栏「帮助」（位于「更多」与「设置」之间）可随时查看全功能指南；「更多」底部提供直达 logs / GitHub Issues 的「反馈与日志」。",
                 .ActionText = "打开「百宝箱」",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsToolbox),
                 .SecondaryActionText = "打开「皮肤 3D 预览」",
@@ -480,12 +480,12 @@ Public Class PageHelp
             },
             New HelpTopic With {
                 .Category = "实例定制",
-                .Title = "28. 图片转地图画 / .litematic 投影，以及自定义唱片资源包",
+                .Title = "28. 图片转地图画 / .litematic 投影，以及自定义唱片材质包",
                 .Badge = "Litematica 投影 / .ogg 唱片包",
-                .Summary = "在「百宝箱 → 其他」各自展开对应独立卡片即可完成本地图片量化转标准 .litematic 投影文件或 .nbt 结构，或把 .ogg / MP3 / WAV 音轨打包为可即插即用的唱片资源包。",
+                .Summary = "在「百宝箱 → 其他」各自展开对应独立卡片即可完成本地图片量化转标准 .litematic 投影文件或 .nbt 结构，或把 .ogg / MP3 / WAV 音轨打包为可即插即用的唱片材质包。",
                 .Steps = {
                     "① 图片转地图画与 .litematic：选择图片与尺寸（64×64、1×1/1×2/2×2 地图等），勾选「仅用生存易获取方块」和「Floyd-Steinberg 抖动」后生成像素预览与材料统计，可直接导出 Litematica v6 (.litematic)、原版结构 (.nbt) 或预览 PNG。",
-                    "② 自定义音频唱片包：直接导入 .ogg 可零依赖一键生成资源包 .zip；导入 MP3/WAV/FLAC 时如本机未装 ffmpeg，点一次「一键下载精简 ffmpeg」即可自动转码打包，并可选直接放进当前实例 resourcepacks\\。"
+                    "② 自定义音频唱片包：直接导入 .ogg 可零依赖一键生成材质包 .zip；导入 MP3/WAV/FLAC 时如本机未装 ffmpeg，点一次「一键下载精简 ffmpeg」即可自动转码打包，并可选直接放进当前实例 resourcepacks\\。"
                 },
                 .Tip = "导出的 .litematic 投影放入当前实例 schematics\\ 后，在游戏内配合 Litematica 投影 Mod 即可直接渲染或自动建造地图画。",
                 .ActionText = "打开地图画与唱片",
@@ -678,5 +678,78 @@ Public Class PageHelp
         Card.Children.Add(Body)
         Return Card
     End Function
+
+    Private Sub BtnSearchWiki_Click() Handles BtnSearchWiki.Click
+        Dim Kw = If(TextSearchWiki.Text, "").Trim()
+        If String.IsNullOrWhiteSpace(Kw) Then
+            Hint("请输入要搜索的 Minecraft 中文关键词！", HintType.Blue)
+            Return
+        End If
+        BtnSearchWiki.IsEnabled = False
+        Hint($"正在检索中文 Minecraft Wiki：{Kw}……", HintType.Blue)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Entries = WikiAndCommunityCore.SearchZhMcWiki(Kw, 12)
+                RunInUi(
+                Sub()
+                    PanWikiResults.Children.Clear()
+                    If Not Entries.Any() Then
+                        PanWikiResults.Children.Add(New TextBlock With {
+                            .Text = LocalizationCore.TranslateText("未在中文 Minecraft Wiki 中检索到相关词条，可尝试更简短的关键词。"),
+                            .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush)
+                        })
+                    Else
+                        For Each It In Entries
+                            Dim LocalIt = It
+                            Dim Row As New Border With {
+                                .Margin = New Thickness(0, 0, 0, 6),
+                                .Padding = New Thickness(10, 7, 10, 7),
+                                .CornerRadius = New CornerRadius(6),
+                                .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+                            }
+                            Dim G As New Grid()
+                            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+                            G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                            Dim Left As New StackPanel()
+                            Left.Children.Add(New TextBlock With {
+                                .Text = LocalIt.Title,
+                                .FontWeight = FontWeights.SemiBold,
+                                .TextTrimming = TextTrimming.CharacterEllipsis
+                            })
+                            If Not String.IsNullOrEmpty(LocalIt.Snippet) Then
+                                Left.Children.Add(New TextBlock With {
+                                    .Text = LocalIt.Snippet,
+                                    .FontSize = 11.5,
+                                    .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
+                                    .TextWrapping = TextWrapping.Wrap
+                                })
+                            End If
+                            Grid.SetColumn(Left, 0)
+                            G.Children.Add(Left)
+                            Dim BtnOpen As New MyButton With {
+                                .Text = LocalizationCore.TranslateText("打开词条"),
+                                .Height = 26,
+                                .Padding = New Thickness(10, 0, 10, 0),
+                                .Margin = New Thickness(8, 0, 0, 0),
+                                .VerticalAlignment = VerticalAlignment.Center
+                            }
+                            AddHandler BtnOpen.Click, Sub() OpenWebsite(LocalIt.Url)
+                            Grid.SetColumn(BtnOpen, 1)
+                            G.Children.Add(BtnOpen)
+                            Row.Child = G
+                            PanWikiResults.Children.Add(Row)
+                        Next
+                    End If
+                    CardHelpWikiSearch.TriggerForceResize()
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "搜索中文 Minecraft Wiki 失败")
+                RunInUi(Sub() Hint($"搜索中文 Wiki 失败：{ex.Message}", HintType.Red))
+            Finally
+                RunInUi(Sub() BtnSearchWiki.IsEnabled = True)
+            End Try
+        End Sub, "Search ZhMcWiki")
+    End Sub
 
 End Class

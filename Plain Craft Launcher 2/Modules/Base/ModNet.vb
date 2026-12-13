@@ -220,14 +220,7 @@ Retry:
         Dim Request As HttpRequestMessage = Nothing, CancelToken As CancellationTokenSource = Nothing, Response As HttpResponseMessage = Nothing
         Try
             '构建 RequestClient
-            SyncLock RequestClientLock
-                If RequestClient Is Nothing Then
-                    RequestClient = New HttpClient(New HttpClientHandler With {
-                        .AutomaticDecompression = DecompressionMethods.Deflate Or DecompressionMethods.GZip,
-                        .UseCookies = False '不设为 False 就不能从 Header 手动传入 Cookies
-                    })
-                End If
-            End SyncLock
+            Dim ActiveClient As HttpClient = GetRequestClient()
             '构建请求
             Url = SecretCdnSign(Url)
             Request = New HttpRequestMessage(Method, Url)
@@ -254,7 +247,7 @@ Retry:
                 CancelToken?.Dispose() : CancelToken = New CancellationTokenSource(Timeout)
                 Dim ClonedRequest As HttpRequestMessage = Request.Clone() 'HttpRequestMessage 只能发送一次，重试时需要克隆一个新的
                 Try
-                    Response = RequestClient.SendAsync(ClonedRequest, HttpCompletionOption.ResponseHeadersRead, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+                    Response = ActiveClient.SendAsync(ClonedRequest, HttpCompletionOption.ResponseHeadersRead, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
                 Finally
                     ClonedRequest.Dispose()
                 End Try
@@ -293,15 +286,54 @@ Retry:
         End Try
     End Function
     Private RequestClient As HttpClient = Nothing
-    Private RequestClientLock As New Object
+    Private ThreadClient As HttpClient = Nothing
+    Private ReadOnly RequestClientLock As New Object
+
+    Private Function BuildConfiguredHandler(UseCookies As Boolean) As HttpClientHandler
+        Try
+            Dim Mode = CType(Settings.Get(Of Integer)("ToolNetProxyMode"), NetworkProxyCore.ProxyMode)
+            Dim Host = Settings.Get(Of String)("ToolNetProxyHost")
+            Dim Port = Settings.Get(Of Integer)("ToolNetProxyPort")
+            Dim User = Settings.Get(Of String)("ToolNetProxyUser")
+            Dim Pass = Settings.Get(Of String)("ToolNetProxyPass")
+            Return NetworkProxyCore.CreateHttpClientHandler(Mode, Host, Port, User, Pass, UseCookies)
+        Catch ex As Exception
+            Logger.Warn(ex, "初始化独立网络代理配置失败，回退为默认网络配置")
+            Return New HttpClientHandler With {
+                .AutomaticDecompression = DecompressionMethods.Deflate Or DecompressionMethods.GZip,
+                .UseCookies = UseCookies
+            }
+        End Try
+    End Function
+
+    Private Function GetRequestClient() As HttpClient
+        SyncLock RequestClientLock
+            If RequestClient Is Nothing Then
+                RequestClient = New HttpClient(BuildConfiguredHandler(UseCookies:=False))
+            End If
+            Return RequestClient
+        End SyncLock
+    End Function
+
+    Private Function GetThreadClient() As HttpClient
+        SyncLock RequestClientLock
+            If ThreadClient Is Nothing Then
+                ThreadClient = New HttpClient(BuildConfiguredHandler(UseCookies:=True))
+            End If
+            Return ThreadClient
+        End SyncLock
+    End Function
+
+    Public Sub ReloadProxySettings()
+        SyncLock RequestClientLock
+            RequestClient = Nothing
+            ThreadClient = Nothing
+        End SyncLock
+    End Sub
 
 #End Region
 
 #Region "多线程下载引擎"
-
-    Private ThreadClient As New HttpClient(New HttpClientHandler With {
-        .AutomaticDecompression = DecompressionMethods.Deflate Or DecompressionMethods.GZip
-    })
 
     ''' <summary>
     ''' 最大线程数。
@@ -914,7 +946,7 @@ StartThread:
                 CancelToken = New CancellationTokenSource(Timeout)
                 If Not Th.IsFirstThread Then HttpRequest.Headers.Range = New Headers.RangeHeaderValue(Th.DownloadStart, Nothing)
                 Dim ContentLength As Long = 0
-                Response = ThreadClient.SendAsync(HttpRequest, HttpCompletionOption.ResponseHeadersRead, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+                Response = GetThreadClient().SendAsync(HttpRequest, HttpCompletionOption.ResponseHeadersRead, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
                 If Not Response.IsSuccessStatusCode Then '状态码检查
                     Throw New HttpRequestCodeException($"错误码 {Response.StatusCode} ({CInt(Response.StatusCode)})，{Th.Source.Url}", Response.StatusCode, Nothing)
                 End If

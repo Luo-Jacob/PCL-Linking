@@ -183,8 +183,14 @@ Public Module ModJava
             If RecommendedComponent = "" Then RecommendedComponent = Nothing
         End If
 
+        'Cleanroom (1.12.2 现代 Java 运行环境)：要求 Java 21+，且不受传统 1.12 Forge/OptiFine <= Java 8 限制
+        Dim IsCleanroom As Boolean = Instance.Version.ModLoaders.HasFlagF(ModLoaders.Cleanroom)
+        If IsCleanroom Then
+            AddConstraint(ValueRange(Of Version).AtLeast(New Version(21, 0)))
+        End If
+
         'OptiFine 检测
-        If Instance.Version.HasOptiFine AndAlso Instance.Version.Valid Then '不管非标准版本
+        If Not IsCleanroom AndAlso Instance.Version.HasOptiFine AndAlso Instance.Version.Valid Then '不管非标准版本
             If Instance.Version.Vanilla.Major < 7 Then
                 '<1.7：至多 Java 8
                 AddConstraint(ValueRange(Of Version).LessThan(New Version(9, 0)))
@@ -198,7 +204,7 @@ Public Module ModJava
         End If
 
         'Forge 检测（部分测试结果见 #8432）
-        If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then
+        If Not IsCleanroom AndAlso Instance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then
             If Instance.Version.Vanilla >= New Version(6, 0, 1) AndAlso Instance.Version.Vanilla <= New Version(7, 0, 2) Then
                 '1.6.1 - 1.7.2：必须 Java 7
                 AddConstraint(ValueRange(Of Version).ClosedOpen(New Version(7, 0), New Version(8, 0)))
@@ -241,7 +247,7 @@ Public Module ModJava
             End If
         End If
 
-        'Fabric 检测
+        'Fabric / Quilt 检测
         If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) AndAlso Instance.Version.Valid Then '不管非标准版本
             If Instance.Version.Vanilla.Major >= 15 AndAlso Instance.Version.Vanilla.Major <= 16 Then
                 '1.15 - 1.16：Java 8+
@@ -253,6 +259,13 @@ Public Module ModJava
             If Instance.Version.ModLoaderVersions(ModLoaders.Fabric) <> "未知版本" AndAlso McUtils.CompareVersion(Instance.Version.ModLoaderVersions(ModLoaders.Fabric), "0.17.0") < 0 Then
                 'Fabric Loader 0.16.x 及更早版本的 Mixin/ASM 不兼容 Java 25
                 AddConstraint(ValueRange(Of Version).LessThan(New Version(25, 0)))
+            End If
+        End If
+        If Instance.Version.ModLoaders.HasFlagF(ModLoaders.Quilt) AndAlso Instance.Version.Valid Then
+            If Instance.Version.Vanilla.Major >= 15 AndAlso Instance.Version.Vanilla.Major <= 16 Then
+                AddConstraint(ValueRange(Of Version).AtLeast(New Version(8, 0)))
+            ElseIf Instance.Version.Vanilla.Major >= 18 Then
+                AddConstraint(ValueRange(Of Version).AtLeast(New Version(17, 0)))
             End If
         End If
 

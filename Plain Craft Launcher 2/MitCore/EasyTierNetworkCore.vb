@@ -169,7 +169,12 @@ Public Module EasyTierNetworkCore
         OutCode = ""
         OutVerify = ""
         If String.IsNullOrWhiteSpace(RawText) Then Return False
-        Dim MCode = Regex.Match(RawText, "邀请码[：:\s【\[]+([A-Za-z0-9\-]{10,})")
+        Dim TcCode As String = ""
+        If ScaffoldingProtocolCore.TryExtractTerracottaCode(RawText, TcCode) Then
+            OutCode = TcCode
+            Return True
+        End If
+        Dim MCode = Regex.Match(RawText, "邀请码[：:\s【\[]+([A-Za-z0-9\-/]{10,})")
         If Not MCode.Success Then
             MCode = Regex.Match(RawText, "\b(P[0-9A-Fa-f]{4}-[A-Za-z0-9]{4,8}-[A-Za-z0-9]{4,8}(?:-[A-Za-z0-9]{3,8})*)\b")
         End If
@@ -308,8 +313,7 @@ Public Module EasyTierNetworkCore
             Dim Args = BuildFirewallAddRuleArgs(RuleName, ExePath)
             Dim Psi As New ProcessStartInfo("netsh", Args) With {
                 .UseShellExecute = True,
-                .Verb = "runas",
-                .WindowStyle = ProcessWindowStyle.Hidden
+                .Verb = "runas"
             }
             Using Proc = Process.Start(Psi)
                 If Proc Is Nothing Then

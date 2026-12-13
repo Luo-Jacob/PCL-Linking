@@ -49,7 +49,7 @@ Public Class PageInstanceExport
     Private SubOptionBlackList As String() = {"Quark Programmer Art.zip", "+ EuphoriaPatches_", "PCL2 Skin.zip"}
 
     ''' <summary>
-    ''' 动态生成子文件夹下的选项，例如资源包、存档等。
+    ''' 动态生成子文件夹下的选项，例如材质包、存档等。
     ''' </summary>
     Private Sub ReloadAllSubOptions()
         ReloadSubOptions(PanOptionsResourcePacks, True, True, "resourcepacks", "texturepacks")
@@ -339,7 +339,7 @@ Public Class PageInstanceExport
             ConfigLines.Add("# 是否打包 PCL Linking 个性化内容，例如功能隐藏设置、主页、背景音乐和图片等。")
             ConfigLines.Add("IncludeLauncherCustom:" & CheckOptionsPclCustom.Checked)
             ConfigLines.Add("")
-            ConfigLines.Add("# 是否将 Mod、资源包、光影包的文件直接放入整合包中，这样在导入时就无需联网下载它们。")
+            ConfigLines.Add("# 是否将 Mod、材质包、光影包的文件直接放入整合包中，这样在导入时就无需联网下载它们。")
             ConfigLines.Add("# 建议仅在无法稳定连接 CurseForge 或 Modrinth 时才考虑启用。")
             ConfigLines.Add("# 二次分发可能违反使用协议，请尽量不要公开发布包含资源文件的整合包！")
             ConfigLines.Add("DontCheckHostedAssets:" & CheckAdvancedInclude.Checked)
@@ -753,12 +753,12 @@ Public Class PageInstanceExport
             BtnExport.IsEnabled = True
             HintJava.Visibility = Visibility.Visible
             HintJava.Theme = MyHint.Themes.Yellow
-            HintJava.Text = $"该版本设置要求 {vbLQ}使用指定的 Java{vbRQ}，这在导出后很可能会失效。建议修改为 {vbLQ}使用版本文件夹中的 Java{vbRQ}。"
+            HintJava.Text = $"该实例设置要求 {vbLQ}使用指定的 Java{vbRQ}，这在导出后很可能会失效。建议修改为 {vbLQ}使用实例文件夹中的 Java{vbRQ}。"
         ElseIf JavaType = 2 AndAlso JavaWorker.HasSucceeded AndAlso JavaWorker.LastResult Is Nothing Then
             BtnExport.IsEnabled = False
             HintJava.Visibility = Visibility.Visible
             HintJava.Theme = MyHint.Themes.Red
-            HintJava.Text = $"该版本设置要求 {vbLQ}使用版本文件夹中的 Java{vbRQ}，但版本文件夹中没能找到任何 Java。"
+            HintJava.Text = $"该实例设置要求 {vbLQ}使用实例文件夹中的 Java{vbRQ}，但实例文件夹中没能找到任何 Java。"
         Else
             BtnExport.IsEnabled = True
             HintJava.Visibility = Visibility.Collapsed
@@ -780,6 +780,78 @@ Public Class PageInstanceExport
     End Sub
     Private Sub CheckAdvancedModrinth_Change(sender As Object, user As Boolean) Handles CheckAdvancedModrinth.Change, CheckOptionsPcl.Change
         HintModrinthFormat.Visibility = (CheckAdvancedModrinth.Checked AndAlso CheckOptionsPcl.Checked).ToVisibility
+    End Sub
+
+    Private LastScannedServerMods As List(Of ClientToServerPackCore.ClientModInspectResult) = Nothing
+
+    Private Sub BtnScanServerMods_Click() Handles BtnScanServerMods.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        BtnScanServerMods.IsEnabled = False
+        LabServerPackPreview.Text = LocalizationCore.TranslateText("正在扫描实例 Mod 元数据……")
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Scanned = ClientToServerPackCore.ScanInstanceModsForServer(Instance.PathIndie)
+                LastScannedServerMods = Scanned
+                Dim Excluded = Scanned.Where(Function(m) m.IsClientOnly).ToList()
+                Dim KeptCount = Scanned.Count - Excluded.Count
+                Dim PreviewLines = Excluded.Take(12).Select(Function(m) $"• {m.FileName}（{m.Reason}）").ToList()
+                Dim Extra = If(Excluded.Count > 12, vbCrLf & $"……等共 {Excluded.Count} 个纯客户端 Mod", "")
+                Dim SummaryText = LocalizationCore.TranslateText($"共扫描 {Scanned.Count} 个启用 Mod：将保留 {KeptCount} 个服务端 Mod，剔除 {Excluded.Count} 个纯客户端 Mod。") &
+                    If(PreviewLines.Any(), vbCrLf & String.Join(vbCrLf, PreviewLines) & Extra, "")
+                RunInUi(
+                Sub()
+                    LabServerPackPreview.Text = SummaryText
+                    CardClientToServer.TriggerForceResize()
+                End Sub)
+            Catch ex As Exception
+                RunInUi(Sub()
+                            LabServerPackPreview.Text = LocalizationCore.TranslateText($"扫描 Mod 失败：{ex.Message}")
+                            Hint($"扫描失败：{ex.Message}", HintType.Red)
+                        End Sub)
+            Finally
+                RunInUi(Sub() BtnScanServerMods.IsEnabled = True)
+            End Try
+        End Sub, "Scan Client Mods For Server")
+    End Sub
+
+    Private Sub BtnBuildServerPack_Click() Handles BtnBuildServerPack.Click
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return
+        Dim TargetDir = Dialogs.SelectFolder(LocalizationCore.TranslateText("选择服务端包输出目录"), False).FirstOrDefault()
+        If String.IsNullOrWhiteSpace(TargetDir) Then Return
+        Dim FinalOutputDir = IO.Path.Combine(TargetDir, $"{Instance.Name}-Server")
+        Dim MemGb As Integer = 4
+        Integer.TryParse(If(TextServerMemoryGb.Text, "4").Trim(), MemGb)
+        Dim IncludeConfig = CheckServerIncludeConfig.Checked
+        BtnBuildServerPack.IsEnabled = False
+        LabServerPackPreview.Text = LocalizationCore.TranslateText("正在生成服务端包，请稍候……")
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Summary = ClientToServerPackCore.BuildServerPack(
+                    Instance.PathIndie, FinalOutputDir, Instance.Version.VanillaName,
+                    Instance.Version.ToString(), IncludeConfig, Nothing, MemGb)
+                RunInUi(
+                Sub()
+                    LabServerPackPreview.Text = LocalizationCore.TranslateText($"已生成服务端包：{Summary.OutputDir}（保留 {Summary.KeptCount} 个 Mod，剔除 {Summary.ExcludedMods.Count} 个纯客户端 Mod，复制 {Summary.CopiedConfigCount} 个配置文件）。")
+                    CardClientToServer.TriggerForceResize()
+                    If MyMsgBox($"服务端包生成完成！{vbCrLf}输出目录：{Summary.OutputDir}{vbCrLf}保留 Mod：{Summary.KeptCount} 个{vbCrLf}剔除客户端 Mod：{Summary.ExcludedMods.Count} 个{vbCrLf}{vbCrLf}提示：请将对应版本的服务端核心放入目录并重命名为 server.jar 后运行 start.bat。", "生成服务端包成功", "打开输出目录", "关闭") = 1 Then
+                        OpenExplorer(Summary.OutputDir)
+                    End If
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "生成服务端包失败")
+                RunInUi(
+                Sub()
+                    Hint($"生成服务端包失败：{ex.Message}", HintType.Red)
+                    LabServerPackPreview.Text = LocalizationCore.TranslateText($"生成失败：{ex.Message}")
+                End Sub)
+            Finally
+                RunInUi(Sub() BtnBuildServerPack.IsEnabled = True)
+            End Try
+        End Sub, "Build Server Pack")
     End Sub
 
 End Class

@@ -332,9 +332,9 @@ Public Module ModPreset
     ''' <summary>
     ''' 从指定 Minecraft 实例的 mods 与 resourcepacks 目录提取已托管在 Modrinth / CurseForge 的资源为常用清单。
     ''' </summary>
-    Public Function ExtractPresetFromInstance(Instance As McInstance) As (Pack As ModPresetPack, MatchedMods As Integer, MatchedResourcePacks As Integer, UnmatchedCount As Integer, ErrorMsg As String)
+    Public Function ExtractPresetFromInstance(Instance As McInstance) As (Pack As ModPresetPack, MatchedMods As Integer, MatchedResourcePacks As Integer, UnmatchedCount As Integer, UnmatchedNames As List(Of String), ErrorMsg As String)
         If Instance Is Nothing Then
-            Return (Nothing, 0, 0, 0, "当前没有选中的 Minecraft 实例！")
+            Return (Nothing, 0, 0, 0, New List(Of String), "当前没有选中的 Minecraft 实例！")
         End If
 
         Dim IndieDir = Instance.PathIndie
@@ -369,7 +369,7 @@ Public Module ModPreset
         End If
 
         If Not Candidates.Any() Then
-            Return (Nothing, 0, 0, 0, $"实例「{Instance.Name}」的 mods、resourcepacks 与 shaderpacks 目录中未找到可用的 .jar / .litemod / .zip 资源！")
+            Return (Nothing, 0, 0, 0, New List(Of String), $"实例「{Instance.Name}」的 mods、resourcepacks 与 shaderpacks 目录中未找到可用的 .jar / .litemod / .zip 资源！")
         End If
 
         Dim ResolvedByCandidate As New Dictionary(Of Integer, PresetResourceItem)()
@@ -532,8 +532,13 @@ Public Module ModPreset
             End If
         Next
 
-        Dim Unmatched = Candidates.Count - ResolvedByCandidate.Count
-        Return (Pack, ModCount, RpCount, Unmatched, Nothing)
+        Dim UnmatchedNames As New List(Of String)
+        For i As Integer = 0 To Candidates.Count - 1
+            If Not ResolvedByCandidate.ContainsKey(i) Then
+                UnmatchedNames.Add(Path.GetFileName(Candidates(i).LocalRes.File.FullName))
+            End If
+        Next
+        Return (Pack, ModCount, RpCount, UnmatchedNames.Count, UnmatchedNames, Nothing)
     End Function
 
 End Module

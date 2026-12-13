@@ -168,12 +168,6 @@ Public Module ModInstanceSync
         End SyncLock
     End Function
 
-    Public Function GetRemoteSnapshots() As List(Of RemoteSyncSnapshot)
-        SyncLock SyncLockObj
-            Return LoadConfigNoLock().RemoteSnapshots.OrderByDescending(Function(s) s.ReceivedUtc).ToList()
-        End SyncLock
-    End Function
-
     Private Function CloneBinding(B As InstanceSyncBinding) As InstanceSyncBinding
         If B Is Nothing Then Return Nothing
         Return New InstanceSyncBinding With {

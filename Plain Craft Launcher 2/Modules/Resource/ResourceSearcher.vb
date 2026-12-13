@@ -29,10 +29,14 @@ Public Class ResourceSearcher
                 If Type <> ResourceTypes.Plugin OrElse Not Sources.HasFlagF(ResourcePlatforms.SpigotMC) OrElse
                    (PluginLoaders = "velocity" AndAlso Sources <> ResourcePlatforms.SpigotMC) OrElse
                    (Tag <> "" AndAlso GetSpigetCategoryId(Tag) = "" AndAlso Sources <> ResourcePlatforms.SpigotMC) Then Storage.SpigotHasMore = False
+                If Not Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) OrElse GetPmcRssUrl(Type) = "" Then Storage.PmcHasMore = False
+                If Not Sources.HasFlagF(ResourcePlatforms.GitHub) Then Storage.GitHubHasMore = False
                 If Sources.HasFlagF(ResourcePlatforms.CurseForge) AndAlso (Storage.CurseForgeTotal = -1 OrElse Storage.CurseForgeOffset < Storage.CurseForgeTotal) Then Return True
                 If Type <> ResourceTypes.Map AndAlso Sources.HasFlagF(ResourcePlatforms.Modrinth) AndAlso (Storage.ModrinthTotal = -1 OrElse Storage.ModrinthOffset < Storage.ModrinthTotal) Then Return True
                 If Type = ResourceTypes.Plugin AndAlso Sources.HasFlagF(ResourcePlatforms.Hangar) AndAlso (Storage.HangarTotal = -1 OrElse Storage.HangarOffset < Storage.HangarTotal) Then Return True
                 If Type = ResourceTypes.Plugin AndAlso Sources.HasFlagF(ResourcePlatforms.SpigotMC) AndAlso Storage.SpigotHasMore Then Return True
+                If Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) AndAlso Storage.PmcHasMore AndAlso GetPmcRssUrl(Type) <> "" Then Return True
+                If Sources.HasFlagF(ResourcePlatforms.GitHub) AndAlso Storage.GitHubHasMore Then Return True
                 Return False
             End Get
         End Property
@@ -190,6 +194,29 @@ Public Class ResourceSearcher
         ''' <summary>
         ''' 获取对应的 SpigotMC (Spiget v2) API 请求链接。
         ''' </summary>
+        Public Shared Function GetPmcRssUrl(ResType As ResourceTypes) As String
+            Select Case ResType
+                Case ResourceTypes.ResourcePack : Return "https://www.planetminecraft.com/rss/texture_packs/"
+                Case ResourceTypes.Map : Return "https://www.planetminecraft.com/rss/maps/"
+                Case ResourceTypes.DataPack : Return "https://www.planetminecraft.com/rss/data_packs/"
+                Case ResourceTypes.Mod : Return "https://www.planetminecraft.com/rss/mods/"
+                Case Else : Return ""
+            End Select
+        End Function
+        Public Function GetGitHubSearchAddress(SearchText As String, Page As Integer) As String
+            Dim KindTerm As String = "minecraft"
+            Select Case Type
+                Case ResourceTypes.Mod : KindTerm = "minecraft mod"
+                Case ResourceTypes.ModPack : KindTerm = "minecraft modpack"
+                Case ResourceTypes.ResourcePack : KindTerm = "minecraft resourcepack"
+                Case ResourceTypes.Shader : KindTerm = "minecraft shader"
+                Case ResourceTypes.DataPack : KindTerm = "minecraft datapack"
+                Case ResourceTypes.Map : KindTerm = "minecraft map"
+                Case ResourceTypes.Plugin : KindTerm = "minecraft plugin"
+            End Select
+            Dim Query = If(String.IsNullOrWhiteSpace(SearchText), KindTerm, $"{SearchText.Trim()} {KindTerm}")
+            Return $"https://api.github.com/search/repositories?q={StringUtils.UrlEscape(Query)}&sort=stars&order=desc&per_page=20&page={Page}"
+        End Function
         Public Function GetSpigetAddress(SearchText As String) As String
             If Not String.IsNullOrEmpty(SearchText) Then
                 Return $"https://api.spiget.org/v2/search/resources/{StringUtils.UrlEscape(SearchText)}?size={RESULT_PAGE_SIZE}&page={Storage.SpigotPage}&sort=-downloads"
@@ -238,6 +265,10 @@ Public Class ResourceSearcher
 
         Public SpigotPage As Integer = 1
         Public SpigotHasMore As Boolean = True
+
+        Public PmcHasMore As Boolean = True
+        Public GitHubPage As Integer = 1
+        Public GitHubHasMore As Boolean = True
 
         '结果列表
 
@@ -430,7 +461,7 @@ NextPage:
                         Dim ProjectList As New List(Of ResourceProject)
                         For Each JsonEntry As JObject In RequestResult("data")
                             Dim Project As New ResourceProject(JsonEntry, ResourcePlatforms.CurseForge)
-                            If Request.Type = ResourceTypes.ResourcePack AndAlso Project.Tags.Contains("数据包") Then Continue For 'CurseForge 将一些数据包分类成了资源包
+                            If Request.Type = ResourceTypes.ResourcePack AndAlso Project.Tags.Contains("数据包") Then Continue For 'CurseForge 将一些数据包分类成了材质包
                             If Request.Type <> ResourceTypes.Any AndAlso Not Project.Types.HasFlagF(Request.Type) Then Continue For '过滤分区不匹配的搜索结果（#8265）
                             ProjectList.Add(Project)
                         Next
@@ -597,6 +628,71 @@ NextPage:
                 End Sub, "SpigotMC Search"))
             End If
 
+            'Planet Minecraft (PMC RSS) 搜索
+            Dim PmcRssUrl = SearchRequest.GetPmcRssUrl(Request.Type)
+            If Request.Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) AndAlso Storage.PmcHasMore AndAlso PmcRssUrl <> "" Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Logger.Info($"开始 Planet Minecraft RSS 拉取：{PmcRssUrl}")
+                        Dim XmlBody = WikiAndCommunityCore.FetchPmcRssFeed(PmcRssUrl)
+                        Dim Items = WikiAndCommunityCore.ParsePmcRssXml(XmlBody)
+                        If Not String.IsNullOrWhiteSpace(RawSearchText) Then
+                            Items = Items.Where(Function(it) it.Title.IndexOf(RawSearchText, StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                                                             it.Description.IndexOf(RawSearchText, StringComparison.OrdinalIgnoreCase) >= 0).ToList()
+                        End If
+                        For Each It In Items
+                            Dim Obj As New JObject From {
+                                {"id", It.ItemId},
+                                {"title", It.Title},
+                                {"description", It.Description},
+                                {"link", It.Link},
+                                {"thumb", It.ThumbnailUrl},
+                                {"pubDate", It.PublishedAt.ToString("o")},
+                                {"resType", CInt(Request.Type)}
+                            }
+                            SearchResults.Add(New ResourceProject(Obj, ResourcePlatforms.PlanetMinecraft))
+                        Next
+                        Storage.PmcHasMore = False
+                        Logger.Info($"从 Planet Minecraft 获取到 {Items.Count} 个条目")
+                    Catch ex As Exception
+                        Storage.PmcHasMore = False
+                        Logger.Warn(ex, "Planet Minecraft RSS 拉取受限或失败")
+                        Errors.Add((New Exception("Planet Minecraft 触发站点防护或网络超时，请直接在浏览器打开 PMC 搜索页。", ex), ResourcePlatforms.PlanetMinecraft))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.15
+                End Sub, "PMC RSS Search"))
+            End If
+
+            'GitHub Releases 开源仓库搜索
+            If Request.Sources.HasFlagF(ResourcePlatforms.GitHub) AndAlso Storage.GitHubHasMore Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim GhUrl = Request.GetGitHubSearchAddress(RawSearchText, Storage.GitHubPage)
+                        Logger.Info($"开始 GitHub 搜索：{GhUrl}")
+                        Dim JsonRoot = WikiAndCommunityCore.FetchGitHubJson(GhUrl)
+                        Dim Items = If(TryCast(JsonRoot("items"), JArray), New JArray())
+                        Dim CountAdded = 0
+                        For Each RepoTok In Items
+                            Dim RepoObj = TryCast(RepoTok, JObject)
+                            If RepoObj Is Nothing Then Continue For
+                            RepoObj("_resType") = CInt(Request.Type)
+                            SearchResults.Add(New ResourceProject(RepoObj, ResourcePlatforms.GitHub))
+                            CountAdded += 1
+                        Next
+                        Storage.GitHubPage += 1
+                        Storage.GitHubHasMore = (Items.Count >= 20 AndAlso Storage.GitHubPage <= 3)
+                        Logger.Info($"从 GitHub 搜索到 {CountAdded} 个开源项目")
+                    Catch ex As Exception
+                        Storage.GitHubHasMore = False
+                        Logger.Warn(ex, "GitHub 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.GitHub))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.15
+                End Sub, "GitHub Resource Search"))
+            End If
+
             '等待线程结束
             For Each Thread In WorkThreads
                 Thread.Join()
@@ -627,7 +723,8 @@ NextPage:
                 End If
             ElseIf Errors.Any() Then
                 '有结果但是有错误
-                Dim FailedNames = Errors.Select(Function(e) If(e.Source = ResourcePlatforms.SpigotMC, "SpigotMC", e.Source.ToString())).
+                Dim FailedNames = Errors.Select(Function(e) If(e.Source = ResourcePlatforms.SpigotMC, "SpigotMC",
+                                                               If(e.Source = ResourcePlatforms.PlanetMinecraft, "Planet Minecraft", e.Source.ToString()))).
                     Distinct().Join("、")
                 Storage.ErrorMessage = $"无法连接到 {FailedNames}，目前仅显示其他可用来源的内容，搜索结果可能不全。{vbCrLf}请稍后再试，或检查网络环境。"
             End If
@@ -642,14 +739,16 @@ NextPage:
 
 #Region "提取非重复项，存储于 RealResults"
 
-        '按 CurseForge -> Modrinth -> Hangar -> SpigotMC 固定顺序排列，避免加载结束顺序不同导致排名与去重不同
+        '按 CurseForge -> Modrinth -> Hangar -> SpigotMC -> GitHub -> PlanetMinecraft 固定顺序排列，避免加载结束顺序不同导致排名与去重不同
         Dim GetPlatformPriority =
         Function(P As ResourcePlatforms) As Integer
             Select Case P
                 Case ResourcePlatforms.CurseForge : Return 0
                 Case ResourcePlatforms.Modrinth : Return 1
                 Case ResourcePlatforms.Hangar : Return 2
-                Case Else : Return 3
+                Case ResourcePlatforms.SpigotMC : Return 3
+                Case ResourcePlatforms.GitHub : Return 4
+                Case Else : Return 5
             End Select
         End Function
         RawResults = RawResults.OrderBy(Function(x) GetPlatformPriority(x.Platform)).ToList
