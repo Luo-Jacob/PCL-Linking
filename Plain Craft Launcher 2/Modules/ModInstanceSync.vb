@@ -884,10 +884,11 @@ Public Module ModInstanceSync
                         WaitCount += 1
                     End While
 
-                    '先拉取一次最新离线推送
+                    '确认已有好友数据后等待首轮后台拉取，避免与 StartPolling 并发双拉
                     Dim D = ModFriends.GetData()
                     If D.Friends.Any() OrElse D.Groups.Any() Then
-                        ModFriends.PollOnce()
+                        ModFriends.TriggerImmediatePoll(Force:=True)
+                        Thread.Sleep(600)
                     End If
 
                     Dim Bindings = GetBindings().Where(Function(b) b.AutoSyncOnStartup).ToList()

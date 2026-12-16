@@ -4,7 +4,7 @@ Imports System.Text
 Imports Newtonsoft.Json.Linq
 
 ''' <summary>
-''' 服务端核心一键下载模块（Paper / Purpur / Leaf / Fabric Server / NeoForge Server）。
+''' 服务端核心一键下载模块（Paper / Folia / Purpur / Leaf / Fabric / NeoForge / Arclight / Mohist / Banner / Velocity / Waterfall / BungeeCord）。
 ''' </summary>
 Public Module ServerCoreDownloader
 
@@ -14,6 +14,13 @@ Public Module ServerCoreDownloader
         Leaf = 2
         FabricServer = 3
         NeoForgeServer = 4
+        Folia = 5
+        Arclight = 6
+        Mohist = 7
+        Banner = 8
+        Velocity = 9
+        Waterfall = 10
+        BungeeCord = 11
     End Enum
 
     Public Class ServerBuildInfo
@@ -30,11 +37,25 @@ Public Module ServerCoreDownloader
         Return NetRequestByClient(Url, HttpMethod.Get, Timeout:=15000, Accept:="application/json", MakeLog:=True)
     End Function
 
-    Public Function GetAvailableVersions(CoreType As ServerCoreType) As List(Of String)
+    Private Function GetFillV3ProjectName(CoreType As ServerCoreType) As String
         Select Case CoreType
-            Case ServerCoreType.Paper
-                Dim Obj = JObject.Parse(RequestJsonText("https://api.papermc.io/v2/projects/paper"))
-                Return Obj("versions").Select(Function(t) t.ToString()).Reverse().ToList()
+            Case ServerCoreType.Paper : Return "paper"
+            Case ServerCoreType.Folia : Return "folia"
+            Case ServerCoreType.Velocity : Return "velocity"
+            Case ServerCoreType.Waterfall : Return "waterfall"
+            Case Else : Return ""
+        End Select
+    End Function
+
+    Public Function GetAvailableVersions(CoreType As ServerCoreType) As List(Of String)
+        Dim FillProj = GetFillV3ProjectName(CoreType)
+        If FillProj <> "" Then
+            Dim Obj = JObject.Parse(RequestJsonText($"https://fill.papermc.io/v3/projects/{FillProj}/versions"))
+            Return CType(Obj("versions"), JArray).
+                Select(Function(t) If(t("version")?("id")?.ToString(), "")).
+                Where(Function(v) Not String.IsNullOrWhiteSpace(v)).ToList()
+        End If
+        Select Case CoreType
             Case ServerCoreType.Purpur
                 Dim Obj = JObject.Parse(RequestJsonText("https://api.purpurmc.org/v2/purpur"))
                 Return Obj("versions").Select(Function(t) t.ToString()).Reverse().ToList()
@@ -52,27 +73,50 @@ Public Module ServerCoreDownloader
                     Where(Function(id) id.StartsWith("1.20.") OrElse id.StartsWith("1.21.") OrElse id.StartsWith("26.")).
                     Take(30).ToList()
                 Return AllRel
+            Case ServerCoreType.Arclight
+                Dim Obj = JObject.Parse(RequestJsonText("https://files.hypoglycemia.icu/v1/files/arclight/minecraft"))
+                Return CType(Obj("files"), JArray).
+                    Select(Function(f) If(f("name")?.ToString(), "")).
+                    Where(Function(v) Not String.IsNullOrWhiteSpace(v)).ToList()
+            Case ServerCoreType.Mohist, ServerCoreType.Banner
+                Dim TargetName = If(CoreType = ServerCoreType.Mohist, "mohist", "banner")
+                Dim Arr = JArray.Parse(RequestJsonText("https://api.mohistmc.com/project/list"))
+                Dim Proj = Arr.OfType(Of JObject)().FirstOrDefault(Function(p) String.Equals(p("name")?.ToString(), TargetName, StringComparison.OrdinalIgnoreCase))
+                If Proj IsNot Nothing AndAlso TypeOf Proj("versions") Is JArray Then
+                    Return CType(Proj("versions"), JArray).
+                        Select(Function(v) If(v("name")?.ToString(), "")).
+                        Where(Function(v) Not String.IsNullOrWhiteSpace(v)).
+                        OrderByDescending(Function(v) v, StringComparer.OrdinalIgnoreCase).ToList()
+                End If
+            Case ServerCoreType.BungeeCord
+                Return New List(Of String) From {"latest (lastSuccessfulBuild)"}
         End Select
         Return New List(Of String)
     End Function
 
     Public Function GetLatestBuildDownload(CoreType As ServerCoreType, McVersion As String) As ServerBuildInfo
         If String.IsNullOrWhiteSpace(McVersion) Then Throw New ArgumentException("请选择游戏版本！")
+        Dim FillProj = GetFillV3ProjectName(CoreType)
+        If FillProj <> "" Then
+            Dim VerRoot = JObject.Parse(RequestJsonText($"https://fill.papermc.io/v3/projects/{FillProj}/versions"))
+            Dim VerEntry = CType(VerRoot("versions"), JArray).OfType(Of JObject)().
+                FirstOrDefault(Function(v) String.Equals(v("version")?("id")?.ToString(), McVersion, StringComparison.OrdinalIgnoreCase))
+            Dim Builds = TryCast(VerEntry?("builds"), JArray)
+            If Builds Is Nothing OrElse Not Builds.Any() Then Throw New Exception($"{CoreType} 暂无 {McVersion} 构建！")
+            Dim LatestBuild = Builds.Last().ToString()
+            Dim BuildObj = JObject.Parse(RequestJsonText($"https://fill.papermc.io/v3/projects/{FillProj}/versions/{Uri.EscapeDataString(McVersion)}/builds/{LatestBuild}"))
+            Dim DlObj = TryCast(BuildObj("downloads"), JObject)
+            Dim App = If(DlObj?("server:default"), DlObj?.Properties().FirstOrDefault()?.Value)
+            If App Is Nothing Then Throw New Exception($"{CoreType} #{LatestBuild} 未返回下载条目！")
+            Dim Name = If(App("name")?.ToString(), $"{FillProj}-{McVersion}-{LatestBuild}.jar")
+            Dim DlUrl = If(App("url")?.ToString(), "")
+            Dim Sha = If(App("checksums")?("sha256")?.ToString(), "")
+            Return New ServerBuildInfo With {
+                .CoreType = CoreType, .McVersion = McVersion, .BuildDisplay = $"{CoreType} #{LatestBuild}",
+                .FileName = Name, .Sha256 = Sha, .DownloadUrl = DlUrl
+            }
+        End If
         Select Case CoreType
-            Case ServerCoreType.Paper
-                Dim VerObj = JObject.Parse(RequestJsonText($"https://api.papermc.io/v2/projects/paper/versions/{Uri.EscapeDataString(McVersion)}"))
-                Dim Builds = CType(VerObj("builds"), JArray)
-                If Builds Is Nothing OrElse Not Builds.Any() Then Throw New Exception($"Paper 暂无 {McVersion} 构建！")
-                Dim LatestBuild = Builds.Last().ToString()
-                Dim BuildObj = JObject.Parse(RequestJsonText($"https://api.papermc.io/v2/projects/paper/versions/{Uri.EscapeDataString(McVersion)}/builds/{LatestBuild}"))
-                Dim App = BuildObj("downloads")("application")
-                Dim Name = App("name").ToString()
-                Return New ServerBuildInfo With {
-                    .CoreType = CoreType, .McVersion = McVersion, .BuildDisplay = $"Paper #{LatestBuild}",
-                    .FileName = Name, .Sha256 = If(App("sha256")?.ToString(), ""),
-                    .DownloadUrl = $"https://api.papermc.io/v2/projects/paper/versions/{Uri.EscapeDataString(McVersion)}/builds/{LatestBuild}/downloads/{Name}"
-                }
-
             Case ServerCoreType.Purpur
                 Dim VerObj = JObject.Parse(RequestJsonText($"https://api.purpurmc.org/v2/purpur/{Uri.EscapeDataString(McVersion)}"))
                 Dim LatestBuild = VerObj("builds")?("latest")?.ToString()
@@ -127,6 +171,45 @@ Public Module ServerCoreDownloader
                     .FileName = $"neoforge-{VerName}-installer.jar",
                     .DownloadUrl = OfficialUrl,
                     .IsInstallerOnly = True
+                }
+
+            Case ServerCoreType.Arclight
+                Dim LoadersObj = JObject.Parse(RequestJsonText($"https://files.hypoglycemia.icu/v1/files/arclight/minecraft/{Uri.EscapeDataString(McVersion)}/loaders"))
+                Dim LoaderNames = CType(LoadersObj("files"), JArray).Select(Function(f) If(f("name")?.ToString(), "")).Where(Function(s) s <> "").ToList()
+                If Not LoaderNames.Any() Then Throw New Exception($"Arclight 暂无 {McVersion} 加载器构建！")
+                Dim PickedLoader = If(LoaderNames.FirstOrDefault(Function(l) l.Equals("neoforge", StringComparison.OrdinalIgnoreCase)),
+                    If(LoaderNames.FirstOrDefault(Function(l) l.Equals("forge", StringComparison.OrdinalIgnoreCase)), LoaderNames(0)))
+                Dim LoaderDir = JObject.Parse(RequestJsonText($"https://files.hypoglycemia.icu/v1/files/arclight/minecraft/{Uri.EscapeDataString(McVersion)}/loaders/{Uri.EscapeDataString(PickedLoader)}"))
+                Dim Channels = CType(LoaderDir("files"), JArray).Select(Function(f) If(f("name")?.ToString(), "")).ToList()
+                Dim TargetChannel = If(Channels.Contains("latest-stable"), "latest-stable", "latest-snapshot")
+                Return New ServerBuildInfo With {
+                    .CoreType = CoreType, .McVersion = McVersion,
+                    .BuildDisplay = $"Arclight {McVersion} ({PickedLoader} / {TargetChannel})",
+                    .FileName = $"arclight-{PickedLoader}-{McVersion}.jar",
+                    .DownloadUrl = $"https://files.hypoglycemia.icu/v1/files/arclight/minecraft/{Uri.EscapeDataString(McVersion)}/loaders/{Uri.EscapeDataString(PickedLoader)}/{TargetChannel}"
+                }
+
+            Case ServerCoreType.Mohist, ServerCoreType.Banner
+                Dim ProjName = If(CoreType = ServerCoreType.Mohist, "mohist", "banner")
+                Dim BuildsArr = JArray.Parse(RequestJsonText($"https://api.mohistmc.com/project/{ProjName}/{Uri.EscapeDataString(McVersion)}/builds"))
+                If BuildsArr Is Nothing OrElse Not BuildsArr.Any() Then Throw New Exception($"{CoreType} 暂无 {McVersion} 构建！")
+                Dim LatestObj = BuildsArr.OfType(Of JObject)().OrderByDescending(Function(b) If(b("id")?.ToObject(Of Integer)(), 0)).First()
+                Dim BuildId = LatestObj("id").ToObject(Of Integer)()
+                Dim Sha = If(LatestObj("file_sha256")?.ToString(), "")
+                Return New ServerBuildInfo With {
+                    .CoreType = CoreType, .McVersion = McVersion,
+                    .BuildDisplay = $"{CoreType} #{BuildId}",
+                    .FileName = $"{ProjName}-{McVersion}-{BuildId}.jar",
+                    .Sha256 = Sha,
+                    .DownloadUrl = $"https://api.mohistmc.com/project/{ProjName}/{Uri.EscapeDataString(McVersion)}/builds/{BuildId}/download"
+                }
+
+            Case ServerCoreType.BungeeCord
+                Return New ServerBuildInfo With {
+                    .CoreType = CoreType, .McVersion = "latest",
+                    .BuildDisplay = "BungeeCord latest",
+                    .FileName = "BungeeCord.jar",
+                    .DownloadUrl = "https://ci.md-5.net/job/BungeeCord/lastSuccessfulBuild/artifact/bootstrap/target/BungeeCord.jar"
                 }
         End Select
         Throw New Exception("未知服务端类型")

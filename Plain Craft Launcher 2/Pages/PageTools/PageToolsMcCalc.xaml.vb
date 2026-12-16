@@ -44,6 +44,8 @@ Public Class PageToolsMcCalc
         Dim Body As FrameworkElement = Nothing
         Select Case If(Key, "").Trim().ToLowerInvariant()
             Case "coord" : Body = PanCoordBody
+            Case "distance" : Body = PanDistanceBody
+            Case "storage" : Body = PanStorageBody
             Case "circle" : Body = PanCircleBody
             Case "motd" : Body = PanMotdBody
             Case "uuid" : Body = PanUuidBody

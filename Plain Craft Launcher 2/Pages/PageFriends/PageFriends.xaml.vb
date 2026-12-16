@@ -160,7 +160,7 @@
         For Each G In D.Groups
             PanFriends.Children.Add(BuildGroupItem(G, CurrentIsGroup AndAlso String.Equals(G.Id, CurrentFriendId, StringComparison.OrdinalIgnoreCase)))
         Next
-        For Each F In D.Friends
+        For Each F In D.Friends.OrderByDescending(Function(x) x.IsPinned).ThenBy(Function(x) x.GroupTag).ThenBy(Function(x) x.DisplayName)
             PanFriends.Children.Add(BuildFriendItem(F, (Not CurrentIsGroup) AndAlso String.Equals(F.Id, CurrentFriendId, StringComparison.OrdinalIgnoreCase)))
         Next
     End Sub
@@ -174,16 +174,20 @@
     End Function
 
     Private Function BuildFriendItem(F As ModFriends.FriendEntry, IsSelected As Boolean) As Border
-        Dim DisplayTitle = If(String.IsNullOrWhiteSpace(F.Remark), F.Id, F.Remark)
-        Dim AvatarChar = DisplayTitle.Substring(0, 1).ToUpperInvariant()
+        Dim BaseTitle = If(String.IsNullOrWhiteSpace(F.Remark), F.Id, F.Remark)
+        Dim PinPrefix = If(F.IsPinned, "★ ", "")
+        Dim GroupPrefix = If(String.IsNullOrWhiteSpace(F.GroupTag), "", $"[{F.GroupTag}] ")
+        Dim DisplayTitle = PinPrefix & GroupPrefix & BaseTitle
+        Dim AvatarChar = BaseTitle.Substring(0, 1).ToUpperInvariant()
         Dim LastMsg = ModFriends.GetLastMessage(F.Id)
         Dim Preview = FormatMsgPreview(LastMsg, F.Id, False)
         Dim Unread = ModFriends.GetUnread(F.Id)
-        Return BuildConversationListItem(F.Id, False, DisplayTitle, AvatarChar, Preview, Unread, IsSelected, F.VerifiedUtc > 0)
+        Return BuildConversationListItem(F.Id, False, DisplayTitle, AvatarChar, Preview, Unread, IsSelected, F.VerifiedUtc > 0, F.IsPinned, F.GroupTag)
     End Function
 
     Private Function BuildConversationListItem(TargetId As String, IsGroup As Boolean, DisplayTitle As String, AvatarChar As String,
-                                               Preview As String, Unread As Integer, IsSelected As Boolean, IsVerifiedFriend As Boolean) As Border
+                                               Preview As String, Unread As Integer, IsSelected As Boolean, IsVerifiedFriend As Boolean,
+                                               Optional IsPinned As Boolean = False, Optional GroupTag As String = "") As Border
         Dim Card As New Border With {
             .CornerRadius = New CornerRadius(6),
             .Padding = New Thickness(10, 8, 10, 8),
@@ -283,6 +287,21 @@
             Sub()
                 SelectConversation(TargetId, IsGroup)
             End Sub
+
+        If Not IsGroup Then
+            Dim Menu As New ContextMenu()
+            Dim ItemPin As New MenuItem With {.Header = LocalizationCore.TranslateText(If(IsPinned, "取消置顶好友", "置顶该好友"))}
+            AddHandler ItemPin.Click, Sub() ModFriends.SetFriendPinned(TargetId, Not IsPinned)
+            Dim ItemGroup As New MenuItem With {.Header = LocalizationCore.TranslateText("设置好友分组标签…")}
+            AddHandler ItemGroup.Click,
+                Sub()
+                    Dim NewGroup = MyMsgBoxInput("设置好友分组", "输入分组名（留空可清除分组）：", GroupTag)
+                    If NewGroup IsNot Nothing Then ModFriends.SetFriendGroupTag(TargetId, NewGroup)
+                End Sub
+            Menu.Items.Add(ItemPin)
+            Menu.Items.Add(ItemGroup)
+            Card.ContextMenu = Menu
+        End If
 
         Return Card
     End Function
@@ -1234,7 +1253,7 @@
         Dim Head As New StackPanel With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 4)}
         Dim TagBadge As New Border With {.CornerRadius = New CornerRadius(4), .Padding = New Thickness(6, 2, 6, 2), .Margin = New Thickness(0, 0, 7, 0)}
         TagBadge.SetResourceReference(Border.BackgroundProperty, "ColorBrush3")
-        TagBadge.Child = New TextBlock With {.Text = "实例同步", .Foreground = Brushes.White, .FontSize = 10.5, .FontWeight = FontWeights.Bold}
+        TagBadge.Child = New TextBlock With {.Text = LocalizationCore.TranslateText("实例同步"), .Foreground = Brushes.White, .FontSize = 10.5, .FontWeight = FontWeights.Bold}
         Head.Children.Add(TagBadge)
         Dim ChTb As New TextBlock With {.Text = $"{M.SyncChannel} (r{M.SyncRev})", .FontWeight = FontWeights.Bold, .FontSize = 13, .TextTrimming = TextTrimming.CharacterEllipsis, .MaxWidth = 210}
         ChTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush1")
@@ -1254,7 +1273,7 @@
             AddHandler BtnBindAuto.Click,
                 Sub()
                     If McInstanceSelected Is Nothing Then
-                        Hint("请先在主界面/版本选择中选中要接收同步的本地游戏实例！", HintType.Red)
+                        Hint("请先在主界面/实例选择中选中要接收同步的本地游戏实例！", HintType.Red)
                         Return
                     End If
                     Dim PromptChoice = MyMsgBox($"将把本地实例「{McInstanceSelected.Name}」绑定订阅到频道「{CapMsg.SyncChannel}」：每次启动 PCL Linking 将自动检测并对齐差异。{vbCrLf}{vbCrLf}是否同时自动禁用本地多出来的 Mod（重命名为 .disabled，不删除）？",

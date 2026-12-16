@@ -61,16 +61,15 @@
                             <local:MyComboBoxItem Content="愚人节实例" />
                         </local:MyComboBox>
                     </Grid>
-                    <Grid Margin="0,15,0,7" Height="35">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                        </Grid.ColumnDefinitions>
-                        <local:MyButton x:Name="BtnDisplayRename" Text="修改实例名" MinWidth="140" Padding="13,0" Margin="0,0,20,0" />
-                        <local:MyButton x:Name="BtnDisplayDesc" Text="修改实例描述" MinWidth="140" Padding="13,0" Margin="0,0,20,0" Grid.Column="1" />
-                        <local:MyButton x:Name="BtnDisplayStar" Text="加入收藏夹" MinWidth="140" Padding="13,0" Margin="0,0,20,0" Grid.Column="2" />
-                    </Grid>
+                    <WrapPanel Margin="0,14,0,4">
+                        <local:MyButton x:Name="BtnDisplayRename" Text="修改实例名" MinWidth="130" Height="32" Padding="13,0" Margin="0,0,12,6" />
+                        <local:MyButton x:Name="BtnDisplayDesc" Text="修改实例描述" MinWidth="130" Height="32" Padding="13,0" Margin="0,0,12,6" />
+                        <local:MyButton x:Name="BtnDisplayStar" Text="加入收藏夹" MinWidth="130" Height="32" Padding="13,0" Margin="0,0,12,6" />
+                        <local:MyButton x:Name="BtnDisplayPin" Text="置顶收藏" MinWidth="120" Height="32" Padding="13,0" Margin="0,0,12,6"
+                                        ToolTip="将该实例置顶到「实例选择」与启动页仪表盘最前方。" />
+                        <local:MyButton x:Name="BtnDisplayTags" Text="自定义标签" MinWidth="120" Height="32" Padding="13,0" Margin="0,0,0,6"
+                                        ToolTip="为实例添加便于筛选和识别的标签（如：生电, 多人联机, 长期养老）。" />
+                    </WrapPanel>
                 </StackPanel>
             </local:MyCard>
             <local:MyCard Margin="0,0,0,15" Title="快捷方式" x:Name="PanFolder">
@@ -96,6 +95,8 @@
                                     ToolTip="扫描当前实例 options.txt 中重复绑定的冲突按键，并支持一键解绑冲突的非原版 Mod 按键。" />
                     <local:MyButton x:Name="BtnManageInstanceSlim" Text="一键瘦身清理" MinWidth="130" Padding="13,0" Margin="0,10,16,0" Height="35"
                                     ToolTip="扫描并清理历史崩溃报告、旧日志归档、Mixin 调试输出与临时文件，释放磁盘空间。" />
+                    <local:MyButton x:Name="BtnManageBatchUpdate" Text="批量更新 Mod/资源" MinWidth="145" Padding="13,0" Margin="0,10,16,0" Height="35" ColorType="Highlight"
+                                    ToolTip="扫描当前实例 mods、resourcepacks、shaderpacks 目录的最新兼容版本，支持勾选一键更新并自动保留旧版 .bak 备份。" />
                     <local:MyButton x:Name="BtnManageCheck" Text="补全文件" MinWidth="130" Padding="13,0" Margin="0,10,16,0" Height="35" ToolTip="校验实例依赖文件是否完整，并重新下载 Assets 索引与缺失、校验失败的文件。&#xa;若游戏缺失音效，请尝试此项。" />
                     <local:MyButton x:Name="BtnManageDelete" Text="删除实例" MinWidth="120" Padding="13,0" Margin="0,10,0,0" Height="35" ColorType="Red" />
                 </WrapPanel>

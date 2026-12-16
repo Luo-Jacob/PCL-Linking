@@ -27,6 +27,25 @@ Public Class PageSelectRight
             '加载 UI
             PanMain.Children.Clear()
 
+            '置顶收藏实例（最优先展示）
+            Dim PinnedInstances As New List(Of McInstance)
+            For Each Card As KeyValuePair(Of McInstanceCardType, List(Of McInstance)) In McInstanceList.ToArray
+                If Card.Key = McInstanceCardType.Hidden Xor ShowHidden Then Continue For
+                For Each Inst In Card.Value
+                    If McInstanceLock.IsLocked(Inst) Then Continue For
+                    If Settings.Get(Of Boolean)("VersionPinned", Instance:=Inst) Then PinnedInstances.Add(Inst)
+                Next
+            Next
+            If PinnedInstances.Any() Then
+                Dim PinCard As New MyCard With {.Title = $"★ 置顶收藏实例 ({PinnedInstances.Count})", .Margin = New Thickness(0, 0, 0, 15)}
+                Dim PinStack As New StackPanel With {.Margin = New Thickness(20, MyCard.SwapedHeight, 18, 0), .VerticalAlignment = VerticalAlignment.Top, .RenderTransform = New TranslateTransform(0, 0)}
+                PinCard.Children.Add(PinStack)
+                PinCard.SwapControl = PinStack
+                PinCard.SetContentBuilder(PinnedInstances, Function(Instance) Instance.ToListItem(AddressOf McInstanceListContent))
+                PanMain.Children.Add(PinCard)
+                PinCard.BuildContent()
+            End If
+
             '自定义分组（优先级高于默认分类，避免重复显示）
             Dim GroupedInstances As New Dictionary(Of String, List(Of McInstance))(StringComparer.OrdinalIgnoreCase)
             Dim CustomGroupedSet As New HashSet(Of McInstance)
@@ -269,7 +288,7 @@ Public Class PageSelectRight
         Catch ex As OperationCanceledException
             Logger.Warn(ex, $"删除版本 {Instance.Name} 被主动取消")
         Catch ex As Exception
-            Logger.Error(ex, $"删除版本 {Instance.Name} 失败", LogBehavior.Alert)
+            Logger.Error(ex, $"删除实例 {Instance.Name} 失败", LogBehavior.Alert)
         End Try
     End Sub
 

@@ -451,7 +451,7 @@ Public Class PageToolsServerPing
 
     Private Sub WriteAddressToCurrentInstanceServersDat(ServerName As String, ServerIp As String)
         If McInstanceSelected Is Nothing Then
-            Hint("请先在左侧/版本选择中选中一个游戏实例！", HintType.Red)
+            Hint("请先在左侧/实例选择中选中一个游戏实例！", HintType.Red)
             Return
         End If
         Try

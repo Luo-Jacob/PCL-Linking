@@ -7,6 +7,20 @@
       mc:Ignorable="d" 
       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Orientation="Vertical" Margin="25">
+        <Border x:Name="BarTargetInstance" Margin="0,0,0,12" Padding="14,8" CornerRadius="8"
+                Background="{DynamicResource ColorBrushSurface}" BorderBrush="{DynamicResource ColorBrush6}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="目标安装实例" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource ColorBrush1}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock x:Name="LabTargetInstHint" Grid.Column="1" Text="未选择实例（将保存到公共目录）" FontSize="12.5" Foreground="{DynamicResource ColorBrush3}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                <local:MyComboBox x:Name="ComboQuickInstance" Grid.Column="2" MinWidth="210" Height="26"
+                                  ToolTip="切换要安装资源的目标游戏实例，切换后实时生效" />
+            </Grid>
+        </Border>
         <local:MyCard Title="搜索XXX" Margin="0,0,0,15" x:Name="PanAlways">
             <StackPanel Margin="25,40,25,15">
                 <Grid Margin="0,0,0,11" HorizontalAlignment="Stretch">
@@ -71,11 +85,25 @@
                                     ToolTip="直接粘贴 Modrinth / CurseForge 项目页链接，或 .mrpack/.zip 整合包直链，一键识别并打开安装。" />
                     <local:MyButton x:Name="BtnSearchInstallModPack" Text="安装已有整合包" MinWidth="135" Height="35" Padding="13,0" Margin="0,0,14,6"
                                     ToolTip="在当前选择的 Minecraft 文件夹下安装整合包" />
-                    <local:MyButton x:Name="BtnSearchThirdPartyPacks" Text="FTB / ATLauncher / Technic" MinWidth="178" Height="35" Padding="13,0" Margin="0,0,14,6"
-                                    Visibility="Collapsed" ToolTip="前往下载管理与工具中的第三方整合包源（FTB 官方源 / ATLauncher / Technic）" />
                     <local:MyCheckBox x:Name="CheckLockInstance" Height="26" Margin="2,4,0,6" VerticalAlignment="Center"
                                       Text="锁定当前实例"
                                       ToolTip="自动带入当前主界面选中实例的 MC 版本与 Mod 加载器，并在搜索结果中高亮标记「已安装 / 有新版」。" />
+                </WrapPanel>
+                <WrapPanel x:Name="PanQuickActions" Margin="0,0,0,4" Visibility="Collapsed">
+                    <local:MyButton x:Name="BtnQuickMcMod" Text="在 MC 百科中搜索" MinWidth="136" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
+                                    ToolTip="前往 MC 百科 (mcmod.cn) 搜索当前关键词的中文资料、合成表与教程。" />
+                    <local:MyButton x:Name="BtnQuickCfpaLang" Text="一键安装 CFPA 模组汉化包" MinWidth="178" Height="30" Padding="12,0" Margin="0,0,10,6" ColorType="Highlight" Visibility="Collapsed"
+                                    ToolTip="从 CFPAOrg GitHub Releases 获取适配当前实例版本的最新版汉化包并安装到 resourcepacks 目录。" />
+                    <local:MyButton x:Name="BtnQuickLocale" Text="汉化补丁" MinWidth="92" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
+                                    ToolTip="快捷筛选「含语言 / 汉化」材质包" />
+                    <local:MyButton x:Name="BtnQuickFonts" Text="字体包" MinWidth="82" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
+                                    ToolTip="快捷筛选「含字体」材质包" />
+                    <local:MyButton x:Name="BtnQuickAudio" Text="声音包" MinWidth="82" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
+                                    ToolTip="快捷筛选「含声音」材质包" />
+                    <local:MyButton x:Name="BtnQuickVanillaTweaks" Text="Vanilla Tweaks" MinWidth="126" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
+                                    ToolTip="前往 Vanilla Tweaks 官方定制生成器网站挑选模块化原版增强包。" />
+                    <local:MyButton x:Name="BtnQuickBuiltByBit" Text="BuiltByBit 免费插件" MinWidth="148" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
+                                    ToolTip="前往 BuiltByBit 免费服务端插件分类网页。" />
                 </WrapPanel>
             </StackPanel>
         </local:MyCard>
@@ -98,6 +126,16 @@
                             HorizontalAlignment="Left" ColorType="Highlight" Visibility="Collapsed" />
             <local:MyCard x:Name="CardProjects" UseAnimation="False">
                 <StackPanel x:Name="PanProjects" Margin="12" />
+            </local:MyCard>
+            <local:MyCard x:Name="CardEmptyState" Margin="0,0,0,15" Visibility="Collapsed">
+                <StackPanel Margin="24,26" HorizontalAlignment="Center">
+                    <TextBlock Text="当前条件下未找到匹配资源" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,0,6" />
+                    <TextBlock Text="可能是关键词过于具体、版本号/加载器筛选过严，或所选来源暂未收录该资源。" FontSize="12.5" HorizontalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <WrapPanel HorizontalAlignment="Center">
+                        <local:MyButton x:Name="BtnEmptyReset" Text="清空筛选并重新搜索" Height="30" Padding="14,0" Margin="0,0,10,0" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnEmptyRetry" Text="仅重试搜索" Height="30" Padding="14,0" />
+                    </WrapPanel>
+                </StackPanel>
             </local:MyCard>
             <local:MyCard Margin="0,15,0,0" x:Name="CardPages" HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Height="23" Margin="10,7">

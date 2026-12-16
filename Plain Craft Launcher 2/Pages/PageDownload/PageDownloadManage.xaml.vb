@@ -53,8 +53,20 @@ Public Class PageDownloadManage
     Private Sub RefreshAllSections()
         RefreshInstanceDropdown()
         RefreshCartList()
-        RefreshUpdatablePacksList()
-        RefreshHistoryList()
+        If CardPackUpdate IsNot Nothing AndAlso Not CardPackUpdate.IsSwapped Then RefreshUpdatablePacksList()
+        If CardHistory IsNot Nothing AndAlso Not CardHistory.IsSwapped Then RefreshHistoryList()
+    End Sub
+
+    Private Sub CardPackUpdate_Swap(sender As Object, e As RouteEventArgs) Handles CardPackUpdate.Swap
+        If Not CardPackUpdate.IsSwapped Then RefreshUpdatablePacksList()
+    End Sub
+
+    Private Sub CardHistory_Swap(sender As Object, e As RouteEventArgs) Handles CardHistory.Swap
+        If Not CardHistory.IsSwapped Then RefreshHistoryList()
+    End Sub
+
+    Private Sub CardCasPool_Swap(sender As Object, e As RouteEventArgs) Handles CardCasPool.Swap
+        If Not CardCasPool.IsSwapped AndAlso LastCasSummary Is Nothing Then RenderCasModList()
     End Sub
 
     Private Sub OnCartChanged()
@@ -62,7 +74,7 @@ Public Class PageDownloadManage
     End Sub
 
     Private Sub OnHistoryChanged()
-        RunInUi(Sub() RefreshHistoryList())
+        RunInUi(Sub() If CardHistory Is Nothing OrElse Not CardHistory.IsSwapped Then RefreshHistoryList())
     End Sub
 
 #Region "1. 批量待装队列（购物车）"
@@ -103,6 +115,7 @@ Public Class PageDownloadManage
             CheckQuickEnableCart.Checked = Settings.Get(Of Boolean)("ToolDownloadEnableCart")
             CheckQuickShowLatest.Checked = Settings.Get(Of Boolean)("ToolDownloadShowLatestOnly")
             CheckQuickAutoDeps.Checked = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
+            If CheckCartAutoDeps IsNot Nothing Then CheckCartAutoDeps.Checked = CheckQuickAutoDeps.Checked
         Finally
             IsSyncingQuickToggles = False
         End Try
@@ -113,6 +126,8 @@ Public Class PageDownloadManage
         Settings.Set("ToolDownloadEnableCart", CheckQuickEnableCart.Checked)
         Settings.Set("ToolDownloadShowLatestOnly", CheckQuickShowLatest.Checked)
         Settings.Set("ToolDownloadAutoDeps", CheckQuickAutoDeps.Checked)
+        If CheckCartAutoDeps IsNot Nothing Then CheckCartAutoDeps.Checked = CheckQuickAutoDeps.Checked
+        DownloadCartCore.NotifyCartChanged()
         RefreshCartList()
         Hint("下载便捷开关已保存！", HintType.Green)
     End Sub
@@ -120,6 +135,7 @@ Public Class PageDownloadManage
     Private Sub BtnEnableCartFeature_Click() Handles BtnEnableCartFeature.Click
         Settings.Set("ToolDownloadEnableCart", True)
         SyncQuickDownloadToggles()
+        DownloadCartCore.NotifyCartChanged()
         RefreshCartList()
         Hint("已启用「添加到待装清单」！现在去 Mod / 光影 / 材质包页面即可看到「+」加购按钮。", HintType.Green)
     End Sub
@@ -138,7 +154,7 @@ Public Class PageDownloadManage
 
         For Each Entry In Items
             Dim LocalEntry = Entry
-            Dim PlatLabel = If(LocalEntry.Project.Platform = ResourcePlatforms.CurseForge, "CurseForge", "Modrinth")
+            Dim PlatLabel = If(LocalEntry.Project.Platform = ResourcePlatforms.PlanetMinecraft, "PMC", LocalEntry.Project.Platform.ToString())
             Dim TypeLabel = "Mod"
             Select Case LocalEntry.ResourceType
                 Case ResourceTypes.ResourcePack : TypeLabel = "材质包"
@@ -152,15 +168,17 @@ Public Class PageDownloadManage
                 .Type = MyListItem.CheckType.Clickable,
                 .Logo = "pack://application:,,,/images/Blocks/CommandBlock.png"
             }
-            Dim BtnOpen As New MyIconButton With {.ToolTip = "查看资源详情", .Logo = Logo.IconButtonOpen}
-            AddHandler BtnOpen.Click,
+            Dim BtnOpen As New MyIconButton With {.ToolTip = LocalizationCore.TranslateText("查看资源详情"), .Logo = Logo.IconButtonOpen}
+            Dim OpenDetailAction =
             Sub()
                 FrmMain.PageChange(New FormMain.PageStackData With {
                     .Page = FormMain.PageType.ResourceDetail,
                     .Additional = {LocalEntry.Project, New List(Of String), Nothing, ModLoaders.None, LocalEntry.ResourceType}
                 })
             End Sub
-            Dim BtnRemove As New MyIconButton With {.ToolTip = "移出待装队列", .Logo = Logo.IconButtonDelete}
+            AddHandler BtnOpen.Click, OpenDetailAction
+            AddHandler Row.Click, OpenDetailAction
+            Dim BtnRemove As New MyIconButton With {.ToolTip = LocalizationCore.TranslateText("移出待装队列"), .Logo = Logo.IconButtonDelete}
             AddHandler BtnRemove.Click,
             Sub()
                 DownloadCartCore.RemoveItem(LocalEntry.Project.Id, LocalEntry.Project.Platform)
@@ -168,6 +186,7 @@ Public Class PageDownloadManage
             Row.Buttons = {BtnOpen, BtnRemove}
             PanCartItems.Children.Add(Row)
         Next
+        CardCart.TriggerForceResize()
     End Sub
 
     Private Sub BtnCartInstallAll_Click() Handles BtnCartInstallAll.Click
@@ -595,6 +614,13 @@ Public Class PageDownloadManage
     End Sub
 
     Private Sub StartThirdPartyPackInstall(Pack As ThirdPartyModpackCore.ThirdPartyPackSummary)
+        InstallThirdPartyModpack(Pack)
+    End Sub
+
+    Public Shared Sub InstallThirdPartyModpack(Pack As ThirdPartyModpackCore.ThirdPartyPackSummary)
+        If Pack Is Nothing Then Return
+        '整合包下载前先测速并择优下载
+        DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
         Dim DefaultName = Pack.Name.Trim()
         For Each Ch In IO.Path.GetInvalidFileNameChars()
             DefaultName = DefaultName.Replace(Ch, "_"c)

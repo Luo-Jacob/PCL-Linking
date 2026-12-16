@@ -48,10 +48,14 @@ Public Class PageInstanceOverall
 
         '刷新游玩时长统计
         Dim PtRec = ModPlaytime.GetRecord(PageInstanceLeft.Instance)
+        Dim TagsRaw = If(Settings.Get(Of String)("VersionCustomTags", Instance:=PageInstanceLeft.Instance), "").Trim()
+        Dim IsPinned = Settings.Get(Of Boolean)("VersionPinned", Instance:=PageInstanceLeft.Instance)
+        If BtnDisplayPin IsNot Nothing Then BtnDisplayPin.Text = LocalizationCore.TranslateText(If(IsPinned, "已置顶 ★", "置顶收藏"))
+        Dim TagSuffix = If(String.IsNullOrEmpty(TagsRaw), "", $"  ·  标签：{TagsRaw}")
         If PtRec Is Nothing Then
-            LabPlaytimeSummary.Text = "累计游玩：0 分钟  ·  有效启动：0 次  ·  最近：尚未游玩"
+            LabPlaytimeSummary.Text = "累计游玩：0 分钟  ·  有效启动：0 次  ·  最近：尚未游玩" & TagSuffix
         Else
-            LabPlaytimeSummary.Text = $"累计游玩：{ModPlaytime.FormatDuration(PtRec.TotalSeconds)}  ·  有效启动：{PtRec.SessionCount} 次  ·  最近：{ModPlaytime.FormatLastPlayed(PtRec.LastPlayedUtc)}"
+            LabPlaytimeSummary.Text = $"累计游玩：{ModPlaytime.FormatDuration(PtRec.TotalSeconds)}  ·  有效启动：{PtRec.SessionCount} 次  ·  最近：{ModPlaytime.FormatLastPlayed(PtRec.LastPlayedUtc)}{TagSuffix}"
         End If
 
         AniControlEnabled -= 1
@@ -179,6 +183,30 @@ Public Class PageInstanceOverall
         Catch ex As Exception
             Logger.Error(ex, $"版本 {PageInstanceLeft.Instance.Name} 收藏状态更改失败", LogBehavior.Alert)
         End Try
+    End Sub
+
+    Private Sub BtnDisplayPin_Click() Handles BtnDisplayPin.Click
+        If PageInstanceLeft.Instance Is Nothing Then Return
+        Dim Cur = Settings.Get(Of Boolean)("VersionPinned", Instance:=PageInstanceLeft.Instance)
+        Settings.Set("VersionPinned", Not Cur, Instance:=PageInstanceLeft.Instance)
+        Reload()
+        McInstanceListForceRefresh = True
+        LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\")
+        Hint(If(Not Cur, $"已置顶收藏「{PageInstanceLeft.Instance.Name}」", $"已取消置顶「{PageInstanceLeft.Instance.Name}」"), HintType.Green)
+    End Sub
+
+    Private Sub BtnDisplayTags_Click() Handles BtnDisplayTags.Click
+        If PageInstanceLeft.Instance Is Nothing Then Return
+        Dim Cur = If(Settings.Get(Of String)("VersionCustomTags", Instance:=PageInstanceLeft.Instance), "")
+        Dim Updated = MyMsgBoxInput("设置实例自定义标签", "多个标签请用逗号或空格分隔（如：生电, 多人联机, 长期养老）：", Cur)
+        If Updated Is Nothing Then Return
+        Settings.Set("VersionCustomTags", Updated.Trim(), Instance:=PageInstanceLeft.Instance)
+        Reload()
+        Hint("实例标签已保存！", HintType.Green)
+    End Sub
+
+    Private Sub BtnManageBatchUpdate_Click() Handles BtnManageBatchUpdate.Click
+        ResourceBatchUpdaterCore.PromptAndRunBatchUpdate(PageInstanceLeft.Instance, Sub() Reload())
     End Sub
 
 #End Region

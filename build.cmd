@@ -98,9 +98,24 @@ if not exist dist mkdir dist
 del /q "dist\*.*" >nul 2>nul
 if exist "dist\lib" rmdir /s /q "dist\lib"
 
-copy /y "!OUT!\PCLLK.exe" "dist\PCLLK.exe" >nul
+rem Extract VersionBaseName from ModBase.vb (e.g. "v 1.3.0" -> "PCL Linking v1.3.0.exe")
+set "VER_TAG="
+for /f "tokens=2 delims==" %%a in ('findstr /c:"VersionBaseName As String" "Plain Craft Launcher 2\Modules\Base\ModBase.vb"') do (
+    for /f "tokens=1 delims='" %%b in ("%%a") do set "VER_TAG=%%b"
+)
+if defined VER_TAG (
+    set "VER_TAG=!VER_TAG:"=!"
+    set "VER_TAG=!VER_TAG: =!"
+)
+if defined VER_TAG (
+    set "DIST_EXE=PCL Linking !VER_TAG!.exe"
+) else (
+    set "DIST_EXE=PCL Linking.exe"
+)
+
+copy /y "!OUT!\PCLLK.exe" "dist\!DIST_EXE!" >nul
 if errorlevel 1 (
-    echo [ERROR] Could not copy PCLLK.exe from "!OUT!"
+    echo [ERROR] Could not copy PCLLK.exe to "dist\!DIST_EXE!" from "!OUT!"
     goto fail
 )
 rem Single-file distribution: PCLCS / MeloongCore and runtime DLLs are
@@ -116,19 +131,19 @@ for /f "usebackq delims=" %%d in (`powershell -NoProfile -Command "[Environment]
 if not defined DESKTOP set "DESKTOP=%USERPROFILE%\Desktop"
 set "DESKTOP_COPIED=0"
 if exist "!DESKTOP!" (
-    copy /y "dist\PCLLK.exe" "!DESKTOP!\PCLLK.exe" >nul
+    copy /y "dist\!DIST_EXE!" "!DESKTOP!\!DIST_EXE!" >nul
     if not errorlevel 1 (
         set "DESKTOP_COPIED=1"
     ) else (
-        echo [warn] Failed to copy PCLLK.exe to Desktop ^(!DESKTOP!^); file may be in use.
+        echo [warn] Failed to copy "!DIST_EXE!" to Desktop ^(!DESKTOP!^); file may be in use.
     )
 )
 
 echo.
 echo ================================================================
-echo  Done:  %cd%\dist\PCLLK.exe
-if "!DESKTOP_COPIED!"=="1" echo  Desktop: !DESKTOP!\PCLLK.exe
-for %%f in ("%cd%\dist\PCLLK.exe") do echo  PCLLK.exe: %%~zf bytes
+echo  Done:  %cd%\dist\!DIST_EXE!
+if "!DESKTOP_COPIED!"=="1" echo  Desktop: !DESKTOP!\!DIST_EXE!
+for %%f in ("%cd%\dist\!DIST_EXE!") do echo  !DIST_EXE!: %%~zf bytes
 if exist "dist\EasyTier.zip" for %%f in ("dist\EasyTier.zip") do echo  EasyTier.zip: %%~zf bytes
 echo ================================================================
 if not defined CI start "" explorer "%cd%\dist"

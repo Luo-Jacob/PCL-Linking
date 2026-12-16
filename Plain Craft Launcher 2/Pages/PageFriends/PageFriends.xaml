@@ -7,7 +7,7 @@
     mc:Ignorable="d" x:Class="PageFriends" PanScroll="PanBack">
     <Grid Margin="22,12">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="336" />
+            <ColumnDefinition Width="288" />
             <ColumnDefinition Width="1*" />
         </Grid.ColumnDefinitions>
 
@@ -24,11 +24,11 @@
                         <StackPanel>
                             <Grid Cursor="Hand" Background="Transparent" ToolTip="点击仅复制 ID" MouseLeftButtonUp="LabMyId_Click">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="1*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="ID" Foreground="{DynamicResource ColorBrushGray3}" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="0" Text="ID" MinWidth="40" Margin="0,0,8,0" Foreground="{DynamicResource ColorBrushGray3}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" x:Name="LabMyId" Text="正在生成……" FontWeight="Bold" FontSize="13.5"
                                            Foreground="{DynamicResource ColorBrush1}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="2" Text="复制" Foreground="{DynamicResource ColorBrush3}" FontSize="11.5" VerticalAlignment="Center" />
@@ -36,11 +36,11 @@
                             <Border Height="1" Background="{DynamicResource ColorBrushGray5}" Opacity="0.3" Margin="0,7" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="1*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="密码" Foreground="{DynamicResource ColorBrushGray3}" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="0" Text="密码" MinWidth="40" Margin="0,0,8,0" Foreground="{DynamicResource ColorBrushGray3}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" x:Name="LabMyPassword" Text="••••••••••••••••••••" FontSize="12.5"
                                            Foreground="{DynamicResource ColorBrush1}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 <local:MyIconButton Grid.Column="2" x:Name="BtnTogglePwd" Width="22" Height="22" Theme="Black"
@@ -50,11 +50,11 @@
                             <Border Height="1" Background="{DynamicResource ColorBrushGray5}" Opacity="0.3" Margin="0,7" />
                             <Grid Cursor="Hand" Background="Transparent" ToolTip="点击修改群聊展示昵称" MouseLeftButtonUp="LabMyNickname_Click">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="1*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="昵称" Foreground="{DynamicResource ColorBrushGray3}" FontSize="12" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="0" Text="昵称" MinWidth="40" Margin="0,0,8,0" Foreground="{DynamicResource ColorBrushGray3}" FontSize="12" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" x:Name="LabMyNickname" Text="玩家" FontSize="12.5"
                                            Foreground="{DynamicResource ColorBrush1}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="2" Text="修改" Foreground="{DynamicResource ColorBrush3}" FontSize="11.5" VerticalAlignment="Center" />
@@ -62,18 +62,11 @@
                         </StackPanel>
                     </Border>
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="1*" />
-                        </Grid.ColumnDefinitions>
-                        <local:MyButton Grid.Column="0" x:Name="BtnCopyCard" Text="复制名片" Height="28" Padding="6,0" ColorType="Highlight" />
-                        <local:MyButton Grid.Column="2" x:Name="BtnSetPassword" Text="设密码" Height="28" Padding="6,0" />
-                        <local:MyButton Grid.Column="4" x:Name="BtnRegenerate" Text="重置" Height="28" Padding="6,0" ToolTip="重新生成随机 20 位密码" />
-                    </Grid>
+                    <WrapPanel Orientation="Horizontal">
+                        <local:MyButton x:Name="BtnCopyCard" Text="复制名片" Height="28" Padding="10,0" Margin="0,0,6,4" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnSetPassword" Text="设密码" Height="28" Padding="10,0" Margin="0,0,6,4" />
+                        <local:MyButton x:Name="BtnRegenerate" Text="重置" Height="28" Padding="10,0" Margin="0,0,0,4" ToolTip="重新生成随机 20 位密码" />
+                    </WrapPanel>
 
                     <TextBlock Text="私下互加名片即可聊天，消息逐条验密并端到端加密。" TextWrapping="Wrap"
                                Foreground="{DynamicResource ColorBrushGray3}" FontSize="11.5" Margin="0,9,0,0" LineHeight="16" />
@@ -83,21 +76,22 @@
             <!-- 卡片 2：好友与群聊列表 -->
             <local:MyCard Grid.Row="1" Title="好友与群" CornerRadius="6">
                 <Grid>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,12,0">
-                        <TextBlock x:Name="LabFriendCount" Text="0 好友" Foreground="{DynamicResource ColorBrushGray3}" FontSize="11.5"
-                                   VerticalAlignment="Center" Margin="0,0,7,0" />
-                        <local:MyButton x:Name="BtnBroadcastInvite" Text="群发邀请" Height="24" Padding="8,0" Margin="0,0,5,0"
-                                        ToolTip="将当前创建的联机房间邀请一键群发给好友列表中的所有好友" />
-                        <local:MyButton x:Name="BtnAddFriend" Text="+ 添加" Height="24" Padding="9,0" ColorType="Highlight" />
-                    </StackPanel>
-
                     <Grid Margin="12,38,12,12">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="1*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0">
+                        <WrapPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                            <TextBlock x:Name="LabFriendCount" Text="0 好友" Foreground="{DynamicResource ColorBrushGray3}" FontSize="11.5"
+                                       VerticalAlignment="Center" Margin="0,0,8,4" />
+                            <local:MyButton x:Name="BtnBroadcastInvite" Text="群发邀请" Height="24" Padding="8,0" Margin="0,0,5,4"
+                                            ToolTip="将当前创建的联机房间邀请一键群发给好友列表中的所有好友" />
+                            <local:MyButton x:Name="BtnAddFriend" Text="+ 添加" Height="24" Padding="9,0" Margin="0,0,0,4" ColorType="Highlight" />
+                        </WrapPanel>
+
+                        <Grid Grid.Row="1">
                             <local:MyScrollViewer x:Name="PanFriendsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel x:Name="PanFriends" Margin="0,2" />
                             </local:MyScrollViewer>
@@ -111,7 +105,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <Grid Grid.Row="1" Margin="2,8,2,0">
+                        <Grid Grid.Row="2" Margin="2,8,2,0">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
@@ -149,26 +143,29 @@
 
                 <!-- 聊天顶栏 -->
                 <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="1*" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" x:Name="AvatarChatBorder" Width="34" Height="34" CornerRadius="17"
+                    <Border Grid.Row="0" Grid.Column="0" x:Name="AvatarChatBorder" Width="34" Height="34" CornerRadius="17"
                             Background="{DynamicResource ColorBrush3}" Margin="0,0,10,0" Visibility="Collapsed">
                         <TextBlock x:Name="LabChatAvatar" Text="?" Foreground="White" FontWeight="Bold" FontSize="14"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <StackPanel Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="LabChatTitle" Text="选择一位好友开始聊天" FontWeight="Bold" FontSize="14.5"
                                    Foreground="{DynamicResource ColorBrush1}" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="LabChatSubTitle" Text="点击左侧好友列表，或先添加新好友" FontSize="11.5"
                                    Foreground="{DynamicResource ColorBrushGray3}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                     </StackPanel>
 
-                    <WrapPanel Grid.Column="2" x:Name="PanChatActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="520">
+                    <WrapPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" x:Name="PanChatActions" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,8,0,0">
                         <local:MyButton x:Name="BtnRemark" Text="备注" Height="27" Padding="8,0" Margin="0,2,5,2" ToolTip="修改好友备注名" />
                         <local:MyButton x:Name="BtnGroupCard" Text="群名片" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" ToolTip="复制当前群号与密钥分享给好友" />
                         <local:MyButton x:Name="BtnInviteToGroup" Text="拉好友" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" ToolTip="选择好友直接向其发送入群邀请卡片" />

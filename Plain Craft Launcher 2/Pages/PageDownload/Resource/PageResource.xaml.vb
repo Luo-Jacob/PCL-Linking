@@ -56,36 +56,70 @@ Public Class PageResource
             If _Type = Value Then Return
             _Type = Value
             BtnSearchInstallModPack.Visibility = If(Value = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
-            If BtnSearchThirdPartyPacks IsNot Nothing Then
-                BtnSearchThirdPartyPacks.Visibility = If(Value = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
-            End If
+            UpdateQuickActionBar()
             ConfigureSourceOptions()
         End Set
     End Property
     Private _Type As ResourceTypes = -1
     Private _ConfiguredSourceType As ResourceTypes = -1
 
+    Private Sub UpdateQuickActionBar()
+        If PanQuickActions Is Nothing Then Return
+        BtnQuickMcMod.Visibility = If(_Type = ResourceTypes.Mod OrElse _Type = ResourceTypes.ModPack OrElse _Type = ResourceTypes.DataPack, Visibility.Visible, Visibility.Collapsed)
+        BtnQuickCfpaLang.Visibility = If(_Type = ResourceTypes.ResourcePack, Visibility.Visible, Visibility.Collapsed)
+        BtnQuickLocale.Visibility = If(_Type = ResourceTypes.ResourcePack, Visibility.Visible, Visibility.Collapsed)
+        BtnQuickFonts.Visibility = If(_Type = ResourceTypes.ResourcePack, Visibility.Visible, Visibility.Collapsed)
+        BtnQuickAudio.Visibility = If(_Type = ResourceTypes.ResourcePack, Visibility.Visible, Visibility.Collapsed)
+        BtnQuickVanillaTweaks.Visibility = If(_Type = ResourceTypes.ResourcePack OrElse _Type = ResourceTypes.DataPack, Visibility.Visible, Visibility.Collapsed)
+        BtnQuickBuiltByBit.Visibility = If(_Type = ResourceTypes.Plugin, Visibility.Visible, Visibility.Collapsed)
+        Dim AnyVisible = _Type = ResourceTypes.Mod OrElse _Type = ResourceTypes.ModPack OrElse _Type = ResourceTypes.DataPack OrElse _Type = ResourceTypes.ResourcePack OrElse _Type = ResourceTypes.Plugin
+        PanQuickActions.Visibility = If(AnyVisible, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
     Private Sub ConfigureSourceOptions()
         If ComboSearchSource Is Nothing OrElse PageType = -1 OrElse _ConfiguredSourceType = PageType Then Return
         _ConfiguredSourceType = PageType
         ComboSearchSource.Items.Clear()
         If PageType = ResourceTypes.Plugin Then
-            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部"), .Tag = "15", .IsSelected = True})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部"), .Tag = "2063", .IsSelected = True})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Modrinth", .Tag = "2"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "BukkitDev", .Tag = "1024"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Hangar (PaperMC)", .Tag = "4"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "SpigotMC", .Tag = "8"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("Polymart (免费)"), .Tag = "2048"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
-            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 GitHub）"), .Tag = "47"})
-            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth、CurseForge、Hangar (PaperMC)、SpigotMC 与 GitHub Releases。" & vbCrLf &
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 GitHub）"), .Tag = "2095"})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 Modrinth、CurseForge、BukkitDev、Hangar (PaperMC)、SpigotMC、Polymart 与 GitHub Releases。" & vbCrLf &
                 "可在「设置 → 全局设置 → 下载选项」设置默认列出的社区来源与下载线路。")
+        ElseIf PageType = ResourceTypes.ModPack Then
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（官方 + 第三方）"), .Tag = CStr(CInt(ResourcePlatforms.AllModPacks)), .IsSelected = True})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge + Modrinth", .Tag = "3"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Modrinth", .Tag = "2"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "FTB (Feed The Beast)", .Tag = "64"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "ATLauncher", .Tag = "128"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Technic", .Tag = "256"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 GitHub）"), .Tag = CStr(CInt(ResourcePlatforms.AllModPacks Or ResourcePlatforms.GitHub))})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持同时搜索 CurseForge、Modrinth、FTB、ATLauncher、Technic 与 GitHub Releases。")
+        ElseIf PageType = ResourceTypes.DataPack Then
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 Smithed）"), .Tag = CStr(CInt(ResourcePlatforms.AllDataPacks)), .IsSelected = True})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge + Modrinth", .Tag = "3"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Modrinth", .Tag = "2"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Smithed", .Tag = "512"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Planet Minecraft (PMC)", .Tag = "16"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
+            ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 PMC / GitHub）"), .Tag = CStr(CInt(ResourcePlatforms.AllDataPacks Or ResourcePlatforms.PlanetMinecraft Or ResourcePlatforms.GitHub))})
+            ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持搜索 Modrinth、CurseForge、Smithed、Planet Minecraft (PMC) 与 GitHub Releases。")
         ElseIf PageType = ResourceTypes.Map Then
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1", .IsSelected = True})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Planet Minecraft (PMC)", .Tag = "16"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "GitHub Releases", .Tag = "32"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部（含 PMC / GitHub）"), .Tag = "49"})
             ComboSearchSource.ToolTip = LocalizationCore.TranslateText("支持搜索 CurseForge、Planet Minecraft (PMC) 与 GitHub 公开地图仓库。")
-        ElseIf PageType = ResourceTypes.ResourcePack OrElse PageType = ResourceTypes.DataPack OrElse PageType = ResourceTypes.Mod Then
+        ElseIf PageType = ResourceTypes.ResourcePack OrElse PageType = ResourceTypes.Mod Then
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("全部"), .Tag = "3", .IsSelected = True})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "Modrinth", .Tag = "2"})
             ComboSearchSource.Items.Add(New MyComboBoxItem With {.Content = "CurseForge", .Tag = "1"})
@@ -164,6 +198,7 @@ Public Class PageResource
         CardCartBar.Visibility = If(Cnt > 0, Visibility.Visible, Visibility.Collapsed)
         If Cnt > 0 Then
             LabCartSummary.Text = LocalizationCore.TranslateText($"批量待装清单：已加入 {Cnt} 项资源（可直接批量装入同一实例并合并前置）")
+            CardCartBar.TriggerForceResize()
         End If
     End Sub
 
@@ -171,11 +206,69 @@ Public Class PageResource
         RunInUi(Sub() RefreshCartBar())
     End Sub
 
+    Private _IsSyncingQuickInst As Boolean = False
+
+    Private Sub RefreshQuickInstanceSelector()
+        If ComboQuickInstance Is Nothing OrElse LabTargetInstHint Is Nothing Then Return
+        _IsSyncingQuickInst = True
+        Try
+            ComboQuickInstance.Items.Clear()
+            Dim AllInst = McInstanceList.Values.SelectMany(Function(l) l).Distinct().OrderBy(Function(i) i.Name).ToList()
+            If Not AllInst.Any() Then
+                ComboQuickInstance.Items.Add(New MyComboBoxItem With {.Content = LocalizationCore.TranslateText("暂无可用游戏实例"), .IsSelected = True})
+                ComboQuickInstance.IsEnabled = False
+                LabTargetInstHint.Text = LocalizationCore.TranslateText("未检测到实例，资源将下载到当前默认目录")
+                Return
+            End If
+            ComboQuickInstance.IsEnabled = True
+            Dim SelectedItem As MyComboBoxItem = Nothing
+            For Each Inst In AllInst
+                Dim It As New MyComboBoxItem With {
+                    .Content = $"{Inst.Name} ({Inst.Version.VanillaName})",
+                    .Tag = Inst
+                }
+                If McInstanceSelected IsNot Nothing AndAlso McInstanceSelected = Inst Then
+                    It.IsSelected = True
+                    SelectedItem = It
+                End If
+                ComboQuickInstance.Items.Add(It)
+            Next
+            If SelectedItem Is Nothing AndAlso ComboQuickInstance.Items.Count > 0 Then
+                CType(ComboQuickInstance.Items(0), MyComboBoxItem).IsSelected = True
+            End If
+            If McInstanceSelected IsNot Nothing Then
+                LabTargetInstHint.Text = LocalizationCore.TranslateText($"将装入：{McInstanceSelected.Name}（MC {McInstanceSelected.Version.VanillaName}）")
+            Else
+                LabTargetInstHint.Text = LocalizationCore.TranslateText("未选中实例，可从右侧快速选择目标实例")
+            End If
+        Finally
+            _IsSyncingQuickInst = False
+        End Try
+    End Sub
+
+    Private Sub ComboQuickInstance_SelectionChanged() Handles ComboQuickInstance.SelectionChanged
+        If _IsSyncingQuickInst OrElse ComboQuickInstance Is Nothing Then Return
+        Dim SelItem = TryCast(ComboQuickInstance.SelectedItem, MyComboBoxItem)
+        Dim Target = TryCast(SelItem?.Tag, McInstance)
+        If Target Is Nothing OrElse McInstanceSelected = Target Then Return
+        McInstanceSelected = Target
+        If Not McInstanceSelected.IsLoaded Then McInstanceSelected.Load()
+        LabTargetInstHint.Text = LocalizationCore.TranslateText($"将装入：{Target.Name}（MC {Target.Version.VanillaName}）")
+        FrmLaunchLeft?.RefreshButtonsUI()
+        FrmLaunchLeft?.RefreshPage(False, False)
+        If CheckLockInstance.Checked Then
+            ApplyInstanceFilter(Target)
+            If _IsFirstLoaded Then StartNewSearch()
+        End If
+        Hint($"目标安装实例已切换为：{Target.Name}", HintType.Green)
+    End Sub
+
     Private Sub PageResource_Loaded(sender As Object, e As EventArgs) Handles Me.Loaded
         ConfigureSourceOptions()
         RemoveHandler DownloadCartCore.CartChanged, AddressOf OnGlobalCartChanged
         AddHandler DownloadCartCore.CartChanged, AddressOf OnGlobalCartChanged
         RefreshCartBar()
+        RefreshQuickInstanceSelector()
 
         If Not _IsFirstLoaded Then
             _IsSyncingLockUi = True
@@ -248,9 +341,108 @@ Public Class PageResource
         Hint("已清空批量待装清单", HintType.Blue)
     End Sub
 
-    Private Sub BtnSearchThirdPartyPacks_Click(sender As Object, e As EventArgs) Handles BtnSearchThirdPartyPacks.Click
-        FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadManage)
-        RunInUi(Sub() FrmDownloadManage?.FocusThirdPartyPacksCard())
+    Private Sub BtnQuickMcMod_Click(sender As Object, e As EventArgs) Handles BtnQuickMcMod.Click
+        Dim Kw = If(TextSearchName.Text, "").Trim()
+        OpenWebsite(If(String.IsNullOrEmpty(Kw), "https://www.mcmod.cn/", "https://search.mcmod.cn/s?key=" & StringUtils.UrlEscape(Kw)))
+    End Sub
+
+    Private Sub BtnQuickVanillaTweaks_Click(sender As Object, e As EventArgs) Handles BtnQuickVanillaTweaks.Click
+        OpenWebsite(If(PageType = ResourceTypes.DataPack, "https://vanillatweaks.net/picker/datapacks/", "https://vanillatweaks.net/picker/resource-packs/"))
+    End Sub
+
+    Private Sub BtnQuickBuiltByBit_Click(sender As Object, e As EventArgs) Handles BtnQuickBuiltByBit.Click
+        OpenWebsite("https://builtbybit.com/resources/categories/mc-plugins.1/?price=0")
+    End Sub
+
+    Private Sub SelectTagAndSearch(TargetSuffix As String)
+        If ComboSearchTag Is Nothing Then Return
+        For Each Item As MyComboBoxItem In ComboSearchTag.Items
+            Dim TagStr = If(Item.Tag?.ToString(), "")
+            If TagStr.EndsWith(TargetSuffix, StringComparison.OrdinalIgnoreCase) Then
+                ComboSearchTag.SelectedItem = Item
+                StartNewSearch()
+                Return
+            End If
+        Next
+        Hint("未找到对应标签，已为你显示搜索列表。", HintType.Blue)
+    End Sub
+
+    Private Sub BtnQuickLocale_Click(sender As Object, e As EventArgs) Handles BtnQuickLocale.Click
+        SelectTagAndSearch("/locale")
+    End Sub
+
+    Private Sub BtnQuickFonts_Click(sender As Object, e As EventArgs) Handles BtnQuickFonts.Click
+        SelectTagAndSearch("/fonts")
+    End Sub
+
+    Private Sub BtnQuickAudio_Click(sender As Object, e As EventArgs) Handles BtnQuickAudio.Click
+        SelectTagAndSearch("/audio")
+    End Sub
+
+    Private Sub BtnQuickCfpaLang_Click(sender As Object, e As EventArgs) Handles BtnQuickCfpaLang.Click
+        Dim TargetMcVer = If(McInstanceSelected IsNot Nothing, McInstanceSelected.Version.VanillaName, "")
+        Dim DestFolder = If(McInstanceSelected IsNot Nothing, $"{McInstanceSelected.PathIndie}resourcepacks\", $"{McFolderSelected}resourcepacks\")
+        Hint("正在从 CFPAOrg GitHub 获取最新模组汉化包发布列表...", Log:=False)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim RelArr = CType(WikiAndCommunityCore.FetchGitHubJson("https://api.github.com/repos/CFPAOrg/Minecraft-Mod-Language-Package/releases?per_page=8"), JArray)
+                Dim Candidates As New List(Of (Tag As String, Name As String, Url As String, Score As Integer))
+                Dim MajorMinor = If(TargetMcVer.Count(Function(c) c = "."c) >= 2, TargetMcVer.BeforeLast("."), TargetMcVer)
+                For Each Rel As JObject In RelArr
+                    Dim TagName = If(Rel("tag_name")?.ToString(), "")
+                    Dim Assets = TryCast(Rel("assets"), JArray)
+                    If Assets Is Nothing Then Continue For
+                    For Each Ast As JObject In Assets
+                        Dim AName = If(Ast("name")?.ToString(), "")
+                        Dim AUrl = If(Ast("browser_download_url")?.ToString(), "")
+                        If String.IsNullOrWhiteSpace(AUrl) OrElse Not AName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then Continue For
+                        Dim Score As Integer = 0
+                        If Not String.IsNullOrEmpty(TargetMcVer) AndAlso AName.Contains(TargetMcVer) Then
+                            Score += 100
+                        ElseIf Not String.IsNullOrEmpty(MajorMinor) AndAlso MajorMinor.Contains(".") AndAlso AName.Contains(MajorMinor) Then
+                            Score += 50
+                        End If
+                        If AName.IndexOf("update", StringComparison.OrdinalIgnoreCase) < 0 Then Score += 10
+                        Candidates.Add((TagName, AName, AUrl, Score))
+                    Next
+                Next
+                If Not Candidates.Any() Then Throw New Exception("GitHub Releases 未返回可下载的 .zip 汉化包。")
+                Candidates = Candidates.OrderByDescending(Function(c) c.Score).Take(12).ToList()
+                RunInUi(
+                Sub()
+                    Dim Radios As New List(Of IMyRadio)
+                    For Each Cand In Candidates
+                        Radios.Add(New MyRadioBox With {.Text = $"{Cand.Name}  (Release: {Cand.Tag})"})
+                    Next
+                    If Radios.Any() Then CType(Radios(0), MyRadioBox).Checked = True
+                    Dim InstLabel = If(McInstanceSelected IsNot Nothing, $"实例「{McInstanceSelected.Name}」(MC {TargetMcVer})", "当前 .minecraft 公共目录")
+                    Dim Picked = MyMsgBoxSelect(Radios.ToArray(), $"选择要下载到 {InstLabel} resourcepacks 的 CFPA 汉化包：", "下载并安装", "取消")
+                    If Not Picked.HasValue Then Return
+                    Dim Chosen = Candidates(Picked.Value)
+                    IO.Directory.CreateDirectory(DestFolder)
+                    Dim DestPath = IO.Path.Combine(DestFolder, Chosen.Name)
+                    Dim Dl As New LoaderDownload($"下载 CFPA 汉化包：{Chosen.Name}", New List(Of NetFile) From {New NetFile({Chosen.Url}, DestPath)}) With {.ProgressWeight = 10, .Block = True}
+                    Dim TaskCombo As New LoaderCombo(Of Integer)($"下载 CFPA 汉化包：{Chosen.Name}", New List(Of LoaderBase) From {Dl})
+                    TaskCombo.OnStateChanged =
+                    Sub(MyLoader)
+                        If MyLoader.State = LoadState.Finished Then
+                            Hint($"CFPA 模组汉化包「{Chosen.Name}」已安装到 resourcepacks，可在游戏内材质包界面启用！", HintType.Green)
+                        ElseIf MyLoader.State = LoadState.Failed Then
+                            Hint($"下载 CFPA 汉化包失败：{MyLoader.Error.GetDisplay(False)}", HintType.Red)
+                        End If
+                    End Sub
+                    TaskCombo.Start(1)
+                    LoaderTaskbarAdd(TaskCombo)
+                    FrmMain.BtnExtraDownload.ShowRefresh()
+                    FrmMain.BtnExtraDownload.Ribble()
+                    Hint($"已开始下载 CFPA 汉化包：{Chosen.Name}", HintType.Blue)
+                End Sub)
+            Catch ex As Exception
+                Logger.Warn(ex, "获取 CFPA 模组汉化包失败")
+                RunInUi(Sub() Hint($"获取 CFPA 汉化包失败：{ex.Message}", HintType.Red))
+            End Try
+        End Sub, "Fetch CFPA Lang Pack")
     End Sub
 
     Private Sub BtnOpenPmcWeb_Click(sender As Object, e As EventArgs) Handles BtnOpenPmcWeb.Click
@@ -346,15 +538,23 @@ Public Class PageResource
                             ItemUi.SetupCartButton(CaptureProj, PageType)
                         End Sub))
                 Next
+                CardProjects.Visibility = Visibility.Visible
+                If CardEmptyState IsNot Nothing Then CardEmptyState.Visibility = Visibility.Collapsed
+            Else
+                CardProjects.Visibility = Visibility.Collapsed
+                If CardEmptyState IsNot Nothing Then CardEmptyState.Visibility = Visibility.Visible
             End If
             '页码
             Dim SpigotCanLoadMore As Boolean = PageType = ResourceTypes.Plugin AndAlso Storage.SpigotHasMore AndAlso
                 Loader.Input IsNot Nothing AndAlso Loader.Input.Sources.HasFlagF(ResourcePlatforms.SpigotMC)
+            Dim PolymartCanLoadMore As Boolean = PageType = ResourceTypes.Plugin AndAlso Storage.PolymartHasMore AndAlso
+                Loader.Input IsNot Nothing AndAlso Loader.Input.Sources.HasFlagF(ResourcePlatforms.Polymart)
             Dim HasMoreRemote As Boolean =
                 Storage.CurseForgeOffset < Storage.CurseForgeTotal OrElse
                 Storage.ModrinthOffset < Storage.ModrinthTotal OrElse
                 Storage.HangarOffset < Storage.HangarTotal OrElse
-                SpigotCanLoadMore
+                Storage.BukkitDevOffset < Storage.BukkitDevTotal OrElse
+                SpigotCanLoadMore OrElse PolymartCanLoadMore
             CardPages.Visibility = If(Storage.Results.Count > 40 OrElse HasMoreRemote, Visibility.Visible, Visibility.Collapsed)
             LabPage.Text = Page + 1
             BtnPageFirst.IsEnabled = Page > 1
@@ -394,6 +594,15 @@ Public Class PageResource
                     CType(Parent, MyPageRight).PageLoaderRestart()
                 End If
         End Select
+    End Sub
+
+    Private Sub BtnEmptyReset_Click() Handles BtnEmptyReset.Click
+        ResetFilter()
+        StartNewSearch()
+    End Sub
+    Private Sub BtnEmptyRetry_Click() Handles BtnEmptyRetry.Click
+        Loader.LastFinishedTime = 0
+        StartNewSearch()
     End Sub
 
     '切换页码
@@ -443,7 +652,16 @@ Public Class PageResource
             Return
         End If
         Dim TargetTag As Integer = Settings.Get(Of Integer)("ToolDownloadResourceSource")
-        If PageType = ResourceTypes.Plugin AndAlso TargetTag = 3 Then TargetTag = CInt(ResourcePlatforms.AllPlugins)
+        If PageType = ResourceTypes.Plugin Then
+            If TargetTag = 3 Then TargetTag = 2063
+            If TargetTag = 51 Then TargetTag = 2095
+        ElseIf PageType = ResourceTypes.ModPack Then
+            If TargetTag = 3 Then TargetTag = CInt(ResourcePlatforms.AllModPacks)
+            If TargetTag = 51 Then TargetTag = CInt(ResourcePlatforms.AllModPacks Or ResourcePlatforms.GitHub)
+        ElseIf PageType = ResourceTypes.DataPack Then
+            If TargetTag = 3 Then TargetTag = CInt(ResourcePlatforms.AllDataPacks)
+            If TargetTag = 51 Then TargetTag = CInt(ResourcePlatforms.AllDataPacks Or ResourcePlatforms.PlanetMinecraft Or ResourcePlatforms.GitHub)
+        End If
         For Each Item As MyComboBoxItem In ComboSearchSource.Items
             If Val(Item.Tag) = TargetTag Then
                 ComboSearchSource.SelectedItem = Item

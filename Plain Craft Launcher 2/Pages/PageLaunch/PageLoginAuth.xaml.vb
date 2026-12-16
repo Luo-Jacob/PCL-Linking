@@ -43,7 +43,7 @@ Public Class PageLoginAuth
     ''' </summary>
     Public Shared Function IsVaild(LoginData As McLoginServer) As String
         Dim RawServer As String = If(LoginData.BaseUrl, "").BeforeLast("/authserver").Trim()
-        If RawServer = "" OrElse Not String.IsNullOrEmpty(New ValidateHttp().Validate(RawServer)) Then Return "请先在「版本设置 → 服务器与外置登录」中填写正确的 Yggdrasil API 地址！"
+        If RawServer = "" OrElse Not String.IsNullOrEmpty(New ValidateHttp().Validate(RawServer)) Then Return "请先在「实例设置 → 服务器与外置登录」中填写正确的 Yggdrasil API 地址！"
         If LoginData.UserName = "" Then Return "账号不能为空！"
         Dim HasValidCache As Boolean =
             Settings.Get(Of String)("CacheAuthAccess") <> "" AndAlso

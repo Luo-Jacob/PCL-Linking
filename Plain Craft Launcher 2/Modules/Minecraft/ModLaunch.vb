@@ -179,8 +179,9 @@ Public Module ModLaunch
                 Dim ArgIndex = Loaders.FindIndex(Function(l) l.Name = "获取启动参数")
                 If ArgIndex >= 0 Then Loaders.Insert(ArgIndex, New LoaderTask(Of Integer, Integer)("自动套用通用游戏设置模板", AddressOf McLaunchAutoApplyOptionsTemplate) With {.ProgressWeight = 1, .Block = True})
             End If
-            '启动前自动备份实例快照（功能 5）
-            If Not IsSavingBatch AndAlso Settings.Get(Of Boolean)("VersionAdvanceAutoBackup", Instance:=McInstanceSelected) Then
+            '启动前自动备份实例快照（功能 5 / 全局存档防丢保护）
+            If Not IsSavingBatch AndAlso (Settings.Get(Of Boolean)("VersionAdvanceAutoBackup", Instance:=McInstanceSelected) OrElse
+                                          Settings.Get(Of Boolean)("LaunchAutoBackupSavesBeforeLaunch")) Then
                 Dim RunIndex = Loaders.FindIndex(Function(l) l.Name = "启动进程")
                 If RunIndex >= 0 Then Loaders.Insert(RunIndex, New LoaderTask(Of Integer, Integer)("启动前自动备份", AddressOf McLaunchAutoBackup) With {.ProgressWeight = 5, .Block = True})
             End If
@@ -2398,10 +2399,16 @@ IgnoreCustomSkin:
             If Loader.IsCanceled Then Return
             Dim TargetInstance = McInstanceSelected
             If TargetInstance Is Nothing Then Return
-            Dim IncludeSaves = Settings.Get(Of Boolean)("VersionAdvanceAutoBackupSaves", Instance:=TargetInstance)
-            Dim KeepCount = Math.Max(1, Settings.Get(Of Integer)("VersionAdvanceAutoBackupKeep", Instance:=TargetInstance))
-            Dim Scopes As New List(Of String) From {"mods", "config", "options"}
-            If IncludeSaves Then Scopes.Add("saves")
+            Dim InstAutoBackup = Settings.Get(Of Boolean)("VersionAdvanceAutoBackup", Instance:=TargetInstance)
+            Dim GlobalSavesBackup = Settings.Get(Of Boolean)("LaunchAutoBackupSavesBeforeLaunch")
+            Dim IncludeSaves = Settings.Get(Of Boolean)("VersionAdvanceAutoBackupSaves", Instance:=TargetInstance) OrElse GlobalSavesBackup
+            Dim KeepCount = Math.Max(1, If(InstAutoBackup,
+                Settings.Get(Of Integer)("VersionAdvanceAutoBackupKeep", Instance:=TargetInstance),
+                Settings.Get(Of Integer)("LaunchAutoBackupKeepCount")))
+            Dim Scopes As New List(Of String)
+            If InstAutoBackup Then Scopes.AddRange({"mods", "config", "options"})
+            If IncludeSaves AndAlso IO.Directory.Exists(IO.Path.Combine(TargetInstance.PathIndie, "saves")) Then Scopes.Add("saves")
+            If Not Scopes.Any() Then Return
 
             McLaunchLog($"正在创建启动前自动备份快照（包含存档：{IncludeSaves}，保留 {KeepCount} 份）...")
             Dim Snap = ModSnapshot.CreateSnapshotCore(

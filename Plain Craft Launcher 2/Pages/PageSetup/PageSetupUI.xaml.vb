@@ -292,16 +292,36 @@ Refresh:
     Public Shared Sub OnMainPageTypeChanged()
         If FrmSetupUI Is Nothing Then Return
         Select Case CInt(Settings.Get(Of Integer)("UiCustomType"))
-            Case 0 '无
+            Case 0 '默认仪表盘
                 FrmSetupUI.PanCustomPreset.Visibility = Visibility.Collapsed
                 FrmSetupUI.PanCustomLocal.Visibility = Visibility.Collapsed
                 FrmSetupUI.PanCustomNet.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomServers.Visibility = Visibility.Visible
+                FrmSetupUI.HintCustom.Visibility = Visibility.Collapsed
+                FrmSetupUI.HintCustomWarn.Visibility = Visibility.Collapsed
+                FrmSetupUI.RefreshHomeServersList()
+            Case 5 '服务器展示
+                FrmSetupUI.PanCustomPreset.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomLocal.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomNet.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomServers.Visibility = Visibility.Visible
+                FrmSetupUI.HintCustom.Visibility = Visibility.Visible
+                FrmSetupUI.HintCustomWarn.Visibility = Visibility.Collapsed
+                FrmSetupUI.HintCustom.Text = "在「启动」页以服务器展示模式运行，实时探测下方添加的 Minecraft 服务器状态（IP / 延迟 / 版本 / 在线人数 / MOTD）。"
+                CustomEventService.SetEventType(FrmSetupUI.HintCustom, CustomEvent.EventType.None)
+                FrmSetupUI.RefreshHomeServersList()
+            Case 4 '空白
+                FrmSetupUI.PanCustomPreset.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomLocal.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomNet.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomServers.Visibility = Visibility.Collapsed
                 FrmSetupUI.HintCustom.Visibility = Visibility.Collapsed
                 FrmSetupUI.HintCustomWarn.Visibility = Visibility.Collapsed
             Case 1 '本地
                 FrmSetupUI.PanCustomPreset.Visibility = Visibility.Collapsed
                 FrmSetupUI.PanCustomLocal.Visibility = Visibility.Visible
                 FrmSetupUI.PanCustomNet.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomServers.Visibility = Visibility.Collapsed
                 FrmSetupUI.HintCustom.Visibility = Visibility.Visible
                 FrmSetupUI.HintCustomWarn.Visibility = If(Settings.Get(Of Boolean)("HintCustomWarn"), Visibility.Collapsed, Visibility.Visible)
                 FrmSetupUI.HintCustom.Text = $"从 PCL Linking 文件夹下的 Custom.xaml 读取主页内容。{vbCrLf}你可以手动编辑该文件，向主页添加文本、图片、常用网站、快捷启动等功能。"
@@ -310,6 +330,7 @@ Refresh:
                 FrmSetupUI.PanCustomPreset.Visibility = Visibility.Collapsed
                 FrmSetupUI.PanCustomLocal.Visibility = Visibility.Collapsed
                 FrmSetupUI.PanCustomNet.Visibility = Visibility.Visible
+                FrmSetupUI.PanCustomServers.Visibility = Visibility.Collapsed
                 FrmSetupUI.HintCustom.Visibility = Visibility.Visible
                 FrmSetupUI.HintCustomWarn.Visibility = If(Settings.Get(Of Boolean)("HintCustomWarn"), Visibility.Collapsed, Visibility.Visible)
                 FrmSetupUI.HintCustom.Text = $"从指定网址联网获取主页内容。服主也可以用于动态更新服务器公告。{vbCrLf}如果你制作了稳定运行的联网主页，可以点击这条提示前往上游 PCL 仓库投稿！"
@@ -319,10 +340,114 @@ Refresh:
                 FrmSetupUI.PanCustomPreset.Visibility = Visibility.Visible
                 FrmSetupUI.PanCustomLocal.Visibility = Visibility.Collapsed
                 FrmSetupUI.PanCustomNet.Visibility = Visibility.Collapsed
+                FrmSetupUI.PanCustomServers.Visibility = Visibility.Collapsed
                 FrmSetupUI.HintCustom.Visibility = Visibility.Collapsed
                 FrmSetupUI.HintCustomWarn.Visibility = Visibility.Collapsed
         End Select
         FrmSetupUI.CardCustom.TriggerForceResize()
+        If FrmLaunchRight IsNot Nothing Then RunInUi(Sub() FrmLaunchRight.RefreshDashboardVisibility())
+    End Sub
+
+    Public Sub RefreshHomeServersList(Optional ProbeResults As Dictionary(Of String, SlpProbeEngine.ServerProbeResult) = Nothing)
+        If PanHomeServersList Is Nothing Then Return
+        PanHomeServersList.Children.Clear()
+        Dim Servers = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+        If Not Servers.Any() Then
+            Dim EmptyHomeSrvTb As New TextBlock With {
+                .Text = LocalizationCore.TranslateText("暂未添加服务器，可在上方输入 IP/域名 后点击「添加服务器」。"),
+                .FontSize = 12,
+                .Margin = New Thickness(2, 2, 0, 2)
+            }
+            EmptyHomeSrvTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+            PanHomeServersList.Children.Add(EmptyHomeSrvTb)
+            CardCustom.TriggerForceResize()
+            Return
+        End If
+        For idx As Integer = 0 To Servers.Count - 1
+            Dim LocalIdx = idx
+            Dim S = Servers(idx)
+            Dim DispTitle = If(String.IsNullOrWhiteSpace(S.Name), S.Address, $"{S.Name}  ({S.Address})")
+            Dim ProbeText = "点击右侧「探测全部」检测延迟与人数"
+            Dim LogoIcon = "pack://application:,,,/images/Blocks/CommandBlock.png"
+            If ProbeResults IsNot Nothing AndAlso ProbeResults.ContainsKey(S.Address) Then
+                Dim R = ProbeResults(S.Address)
+                If R.Online Then
+                    ProbeText = $"在线 · {R.LatencyMs} ms · {R.OnlinePlayers}/{R.MaxPlayers} 人 · {R.VersionName}" &
+                                If(String.IsNullOrWhiteSpace(R.Motd), "", $" · {R.Motd}")
+                    LogoIcon = "pack://application:,,,/images/Blocks/Grass.png"
+                Else
+                    ProbeText = $"离线 / 不可达：{R.ErrorMessage}"
+                    LogoIcon = "pack://application:,,,/images/Blocks/RedstoneBlock.png"
+                End If
+            End If
+            Dim Row As New MyListItem With {
+                .Title = DispTitle,
+                .Info = ProbeText,
+                .Height = 42,
+                .Type = MyListItem.CheckType.Clickable,
+                .Logo = LogoIcon
+            }
+            Dim BtnDel As New MyIconButton With {.ToolTip = "移除此服务器", .Logo = Logo.IconButtonDelete}
+            AddHandler BtnDel.Click,
+            Sub()
+                Dim ListNow = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+                If LocalIdx >= 0 AndAlso LocalIdx < ListNow.Count Then
+                    ListNow.RemoveAt(LocalIdx)
+                    Settings.Set("UiHomeServers", McServerPingCore.SerializeServerConfigList(ListNow))
+                    RefreshHomeServersList(ProbeResults)
+                    If FrmLaunchRight IsNot Nothing Then FrmLaunchRight.RefreshDashboard(ForceProbeServers:=False)
+                End If
+            End Sub
+            Row.Buttons = {BtnDel}
+            PanHomeServersList.Children.Add(Row)
+        Next
+        CardCustom.TriggerForceResize()
+    End Sub
+
+    Private Sub BtnAddHomeServer_Click() Handles BtnAddHomeServer.Click
+        Dim Addr = If(TextHomeServerAddr?.Text, "").Trim()
+        Dim Host As String = "", Port As Integer = 25565
+        If Not SlpProbeEngine.ParseHostAndPort(Addr, Host, Port) Then
+            Hint("请输入有效的 Minecraft 服务器 IP 或域名（支持 host:port 格式）！", HintType.Red)
+            Return
+        End If
+        Dim Name = If(TextHomeServerName?.Text, "").Trim()
+        Dim ListNow = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+        ListNow.Add(New McServerPingCore.ServerConfigEntry With {.Name = Name, .Address = Addr})
+        Settings.Set("UiHomeServers", McServerPingCore.SerializeServerConfigList(ListNow))
+        TextHomeServerName.Text = ""
+        TextHomeServerAddr.Text = ""
+        RefreshHomeServersList()
+        If FrmLaunchRight IsNot Nothing Then FrmLaunchRight.RefreshDashboard(ForceProbeServers:=True)
+        Hint($"已添加主页服务器：{If(String.IsNullOrEmpty(Name), Addr, Name)}", HintType.Green)
+    End Sub
+
+    Private Sub BtnProbeHomeServers_Click() Handles BtnProbeHomeServers.Click
+        Dim Servers = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+        If Not Servers.Any() Then
+            Hint("请先添加至少一个服务器地址！", HintType.Blue)
+            Return
+        End If
+        BtnProbeHomeServers.IsEnabled = False
+        Hint($"正在探测 {Servers.Count} 个服务器状态…", Log:=False)
+        RunInNewThread(
+        Sub()
+            Dim ResMap As New Dictionary(Of String, SlpProbeEngine.ServerProbeResult)(StringComparer.OrdinalIgnoreCase)
+            Threading.Tasks.Parallel.ForEach(Servers, New Threading.Tasks.ParallelOptions With {.MaxDegreeOfParallelism = 4},
+            Sub(S)
+                Dim R = McServerPingCore.ProbeServer(S.Address, 3500)
+                SyncLock ResMap
+                    ResMap(S.Address) = R
+                End SyncLock
+            End Sub)
+            RunInUi(
+            Sub()
+                BtnProbeHomeServers.IsEnabled = True
+                RefreshHomeServersList(ResMap)
+                Dim OnlineCnt = ResMap.Values.Where(Function(x) x.Online).ToList().Count
+                Hint($"服务器探测完成：{OnlineCnt}/{Servers.Count} 台在线。", HintType.Green)
+            End Sub)
+        End Sub, "Setup Probe Servers")
     End Sub
     Private Sub BtnCustomFolder_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnCustomFolder.Click
         Dim CustomPath As String = Paths.Base & "PCL Linking\Custom.xaml"
@@ -383,8 +508,11 @@ Refresh:
         Try
             '顶部栏
             If Not HiddenForceShow AndAlso Settings.Get(Of Boolean)("UiHiddenPageDownload") AndAlso Settings.Get(Of Boolean)("UiHiddenPageLink") AndAlso Settings.Get(Of Boolean)("UiHiddenPageSetup") Then
-                '顶部栏已被全部隐藏
-                FrmMain.PanTitleSelect.Visibility = Visibility.Collapsed
+                '主功能栏均被隐藏，保留顶部其余可用入口
+                FrmMain.PanTitleSelect.Visibility = Visibility.Visible
+                FrmMain.BtnTitleSelect1.Visibility = Visibility.Collapsed
+                FrmMain.BtnTitleSelect2.Visibility = Visibility.Collapsed
+                FrmMain.BtnTitleSelect3.Visibility = Visibility.Collapsed
             Else
                 '顶部栏未被全部隐藏
                 FrmMain.PanTitleSelect.Visibility = Visibility.Visible

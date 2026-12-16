@@ -200,12 +200,12 @@ Public Class PageDownloadInstall
             BtnOptiFineClear.Visibility = Visibility.Collapsed
             ImgOptiFine.Visibility = Visibility.Collapsed
             LabOptiFine.Text = LocalizationCore.TranslateText(If(OptiFineError, "可以添加"))
-            LabOptiFine.Foreground = ColorGray4
+            LabOptiFine.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
         Else
             BtnOptiFineClear.Visibility = Visibility.Visible
             ImgOptiFine.Visibility = Visibility.Visible
             LabOptiFine.Text = SelectedOptiFine.DisplayName.Replace(VanillaName & " ", "")
-            LabOptiFine.Foreground = ColorGray1
+            LabOptiFine.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
         End If
         'LiteLoader
         If VanillaDrop >= 130 Then
@@ -220,12 +220,12 @@ Public Class PageDownloadInstall
                 BtnLiteLoaderClear.Visibility = Visibility.Collapsed
                 ImgLiteLoader.Visibility = Visibility.Collapsed
                 LabLiteLoader.Text = LocalizationCore.TranslateText(If(LiteLoaderError, "可以添加"))
-                LabLiteLoader.Foreground = ColorGray4
+                LabLiteLoader.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnLiteLoaderClear.Visibility = Visibility.Visible
                 ImgLiteLoader.Visibility = Visibility.Visible
                 LabLiteLoader.Text = SelectedLiteLoader.Inherit
-                LabLiteLoader.Foreground = ColorGray1
+                LabLiteLoader.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'Forge
@@ -241,12 +241,12 @@ Public Class PageDownloadInstall
                 BtnForgeClear.Visibility = Visibility.Collapsed
                 ImgForge.Visibility = Visibility.Collapsed
                 LabForge.Text = LocalizationCore.TranslateText(If(ForgeError, "可以添加"))
-                LabForge.Foreground = ColorGray4
+                LabForge.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnForgeClear.Visibility = Visibility.Visible
                 ImgForge.Visibility = Visibility.Visible
                 LabForge.Text = SelectedForge.VersionName
-                LabForge.Foreground = ColorGray1
+                LabForge.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'NeoForge
@@ -262,12 +262,12 @@ Public Class PageDownloadInstall
                 BtnNeoForgeClear.Visibility = Visibility.Collapsed
                 ImgNeoForge.Visibility = Visibility.Collapsed
                 LabNeoForge.Text = LocalizationCore.TranslateText(If(NeoForgeError, "可以添加"))
-                LabNeoForge.Foreground = ColorGray4
+                LabNeoForge.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnNeoForgeClear.Visibility = Visibility.Visible
                 ImgNeoForge.Visibility = Visibility.Visible
                 LabNeoForge.Text = SelectedNeoForge.VersionName
-                LabNeoForge.Foreground = ColorGray1
+                LabNeoForge.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'Fabric
@@ -283,12 +283,12 @@ Public Class PageDownloadInstall
                 BtnFabricClear.Visibility = Visibility.Collapsed
                 ImgFabric.Visibility = Visibility.Collapsed
                 LabFabric.Text = LocalizationCore.TranslateText(If(FabricError, "可以添加"))
-                LabFabric.Foreground = ColorGray4
+                LabFabric.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnFabricClear.Visibility = Visibility.Visible
                 ImgFabric.Visibility = Visibility.Visible
                 LabFabric.Text = SelectedFabric.Replace("+build", "")
-                LabFabric.Foreground = ColorGray1
+                LabFabric.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'Quilt
@@ -304,12 +304,12 @@ Public Class PageDownloadInstall
                 BtnQuiltClear.Visibility = Visibility.Collapsed
                 ImgQuilt.Visibility = Visibility.Collapsed
                 LabQuilt.Text = LocalizationCore.TranslateText(If(QuiltError, "可以添加"))
-                LabQuilt.Foreground = ColorGray4
+                LabQuilt.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnQuiltClear.Visibility = Visibility.Visible
                 ImgQuilt.Visibility = Visibility.Visible
                 LabQuilt.Text = SelectedQuilt.Replace("+build", "")
-                LabQuilt.Foreground = ColorGray1
+                LabQuilt.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'Cleanroom (1.12.2 现代 Java 21+ 运行环境)
@@ -325,12 +325,12 @@ Public Class PageDownloadInstall
                 BtnCleanroomClear.Visibility = Visibility.Collapsed
                 ImgCleanroom.Visibility = Visibility.Collapsed
                 LabCleanroom.Text = LocalizationCore.TranslateText(If(CleanroomError, "1.12.2 现代 Java 21+ 运行环境（可替代 Forge）"))
-                LabCleanroom.Foreground = ColorGray4
+                LabCleanroom.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnCleanroomClear.Visibility = Visibility.Visible
                 ImgCleanroom.Visibility = Visibility.Visible
                 LabCleanroom.Text = SelectedCleanroom.VersionName
-                LabCleanroom.Foreground = ColorGray1
+                LabCleanroom.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'FabricApi
@@ -346,12 +346,12 @@ Public Class PageDownloadInstall
                 BtnFabricApiClear.Visibility = Visibility.Collapsed
                 ImgFabricApi.Visibility = Visibility.Collapsed
                 LabFabricApi.Text = LocalizationCore.TranslateText(If(FabricApiError, "可以添加"))
-                LabFabricApi.Foreground = ColorGray4
+                LabFabricApi.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnFabricApiClear.Visibility = Visibility.Visible
                 ImgFabricApi.Visibility = Visibility.Visible
                 LabFabricApi.Text = SelectedFabricApi.Display.Split("]")(1).Replace("Fabric API ", "").Replace(" build ", ".").Split("+").First.Trim
-                LabFabricApi.Foreground = ColorGray1
+                LabFabricApi.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         'OptiFabric
@@ -367,12 +367,12 @@ Public Class PageDownloadInstall
                 BtnOptiFabricClear.Visibility = Visibility.Collapsed
                 ImgOptiFabric.Visibility = Visibility.Collapsed
                 LabOptiFabric.Text = LocalizationCore.TranslateText(If(OptiFabricError, "可以添加"))
-                LabOptiFabric.Foreground = ColorGray4
+                LabOptiFabric.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray4")
             Else
                 BtnOptiFabricClear.Visibility = Visibility.Visible
                 ImgOptiFabric.Visibility = Visibility.Visible
                 LabOptiFabric.Text = SelectedOptiFabric.Display.Lower.Replace("optifabric-", "").Replace(".jar", "").Trim.TrimStart("v")
-                LabOptiFabric.Foreground = ColorGray1
+                LabOptiFabric.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushGray1")
             End If
         End If
         '主警告
@@ -1326,9 +1326,9 @@ Public Class PageDownloadInstall
         '确认版本隔离
         If (SelectedForge IsNot Nothing OrElse SelectedNeoForge IsNot Nothing OrElse SelectedFabric IsNot Nothing OrElse SelectedQuilt IsNot Nothing OrElse SelectedCleanroom IsNot Nothing) AndAlso
            (Settings.Get(Of Integer)("LaunchArgumentIndieV2") = 0 OrElse Settings.Get(Of Integer)("LaunchArgumentIndieV2") = 2) Then
-            If MyMsgBox("你尚未开启版本隔离，多个 MC 版本会共用同一个 Mod 文件夹。" & vbCrLf &
-                        "因此，游戏可能会因为读取到与当前版本不符的 Mod 而崩溃。" & vbCrLf &
-                        "推荐先在 设置 → 启动选项 → 默认版本隔离 中开启版本隔离！", "版本隔离提示", "取消下载", "继续") = 1 Then
+            If MyMsgBox("你尚未开启实例隔离，多个 MC 实例会共用同一个 Mod 文件夹。" & vbCrLf &
+                        "因此，游戏可能会因为读取到与当前实例不符的 Mod 而崩溃。" & vbCrLf &
+                        "推荐先在 设置 → 启动选项 → 默认实例隔离 中开启实例隔离！", "实例隔离提示", "取消下载", "继续") = 1 Then
                 Return
             End If
         End If

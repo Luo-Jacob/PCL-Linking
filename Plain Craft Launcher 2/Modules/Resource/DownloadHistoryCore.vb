@@ -258,7 +258,27 @@ Public Module DownloadHistoryCore
         RetryDownload(Entry, DestDir)
     End Sub
 
-    Public Function TestAllDownloadSources() As List(Of SourceSpeedResult)
+    Private _LastAutoSpeedTestTime As Date = Date.MinValue
+    Private ReadOnly _AutoSpeedTestLock As New Object()
+
+    ''' <summary>
+    ''' 在下载前自动对常用镜像与官方下载源进行快速测速，并切换至最快的可用线路（10 分钟内复用结果）。
+    ''' </summary>
+    Public Sub EnsureFastestSourceBeforeDownload(Optional ForceRefresh As Boolean = False)
+        Try
+            SyncLock _AutoSpeedTestLock
+                If Not ForceRefresh AndAlso (Date.Now - _LastAutoSpeedTestTime).TotalMinutes < 10 Then Return
+                Dim Results = TestAllDownloadSources(TimeoutSeconds:=3)
+                Dim Msg = ApplyFastestDownloadSource(Results)
+                _LastAutoSpeedTestTime = Date.Now
+                Logger.Info($"[预下载自动测速] {Msg}")
+            End SyncLock
+        Catch ex As Exception
+            Logger.Warn(ex, "预下载自动测速失败，继续使用当前线路")
+        End Try
+    End Sub
+
+    Public Function TestAllDownloadSources(Optional TimeoutSeconds As Integer = 6) As List(Of SourceSpeedResult)
         Dim MirrorHost As String = GetModMirrorHost()
         Dim Probes As New List(Of SourceSpeedResult) From {
             New SourceSpeedResult With {.Key = "bmclapi", .Category = "game", .DisplayName = "BMCLAPI 国内镜像（游戏核心/库）", .TestUrl = "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json"},
@@ -270,7 +290,7 @@ Public Module DownloadHistoryCore
         }
 
         Dim Handler As New HttpClientHandler With {.AutomaticDecompression = DecompressionMethods.GZip Or DecompressionMethods.Deflate}
-        Using Client As New HttpClient(Handler) With {.Timeout = TimeSpan.FromSeconds(6)}
+        Using Client As New HttpClient(Handler) With {.Timeout = TimeSpan.FromSeconds(Math.Max(2, TimeoutSeconds))}
             Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/" & VersionBaseName.Replace(" ", ""))
             Dim Threads As New List(Of Thread)
             For Each Probe In Probes

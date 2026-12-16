@@ -85,7 +85,7 @@ Public Class PageHelp
                     "② 离线与皮肤：切到「离线」可直接输入或管理多个游戏名；在「设置 → 启动 → 离线皮肤」可选择 Steve / Alex / 随机默认模板，或指定本地 64×64 CustomSkin.png。",
                     "③ 外置登录与单实例指定：可将外置认证服务器（如 LittleSkin）链接直接拖入主窗口添加；若某个实例固定需正版/离线/指定皮肤站，可在对应实例「实例设置 → 设置 → 服务器与登录」单独覆盖全局账号与直连服务器地址。"
                 },
-                .Tip = "微软令牌与自定义 Client ID 均经 Windows DPAPI 绑定当前用户加密保存在本地；多离线账号可配合「百宝箱 → 全局快捷键」一键轮换。",
+                .Tip = "微软令牌与自定义 Client ID 均经 Windows DPAPI 绑定当前用户加密保存在本地；多离线账号可配合「更多 → 全局快捷键」一键轮换。",
                 .ActionText = "回到启动页",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.Launch),
                 .SecondaryActionText = "前往启动设置",
@@ -223,7 +223,7 @@ Public Class PageHelp
                     "② 免切屏切会话回复：点顶部的 ‹ / › 切换好友与群聊，输入后按 Enter 直接发送加密消息；收到联机邀请点按钮直接加入。",
                     "③ 无边框全屏：点击右上角「无边框」可将运行中的 Minecraft 窗口全屏无标题栏贴合显示器（再点一次还原），多显示器下游戏设为「窗口化」切屏完全不黑屏。"
                 },
-                .Tip = "推荐去「百宝箱 → 全局快捷键」绑定一个顺手组合键，随时呼出/收起浮窗或秒切无边框。",
+                .Tip = "推荐去「更多 → 全局快捷键」绑定一个顺手组合键，随时呼出/收起浮窗或秒切无边框。",
                 .ActionText = "呼出浮层看看",
                 .ActionCallback = Sub() WinInGameOverlay.ToggleOverlay(),
                 .SecondaryActionText = "去绑快捷键",
@@ -235,7 +235,7 @@ Public Class PageHelp
                 .Badge = "Paper / Fabric 等",
                 .Summary = "支持 Paper、Purpur、Vanilla、Fabric、NeoForge、Forge 一键生成与管理本地服务端，免路由器端口映射，开服后点一下就能接入 EasyTier 房间分享给朋友。",
                 .Steps = {
-                    "① 一键建服：打开「百宝箱 → 服务器生成/管理」，留空目录默认建在 PCL Linking\\Servers\\核心-版本\\ 并自动识别历史已有服务端。",
+                    "① 一键建服：打开「更多 → 服务器生成/管理」，留空目录默认建在 PCL Linking\\Servers\\核心-版本\\ 并自动识别历史已有服务端。",
                     "② 可视化参数：设定核心、MC 版本、Java 路径，直接图形化调整端口（默认 25565）、最大人数、MOTD、游戏模式、正版验证 (online-mode) 与分配内存。",
                     "③ 启动与分享联机：点击生成后「启动服务端」，启动就绪后点「一键共享到联机房间」，自动按当前开服端口开启 EasyTier 房间并复制邀请码。"
                 },
@@ -267,7 +267,7 @@ Public Class PageHelp
                 .Badge = "TCP 探针 / 巡检",
                 .Summary = "不用启动游戏，直接发起原生 TCP SLP 握手获取任何服务器的在线人数、RTT 延迟、版本、MOTD 与在线玩家样本，支持一键写回服务器列表。",
                 .Steps = {
-                    "① 填写目标地址：进入「百宝箱 → 服务器状态探测」，手动输入 IP:端口，或一键自动填入本地开服地址 / 当前已加入的 EasyTier 虚网映射地址。",
+                    "① 填写目标地址：进入「更多 → 服务器状态探测」，手动输入 IP:端口，或一键自动填入本地开服地址 / 当前已加入的 EasyTier 虚网映射地址。",
                     "② 探活与关注列表：点击「立即探测」查看实时反馈；常用外服可加入「关注列表」，下次点击「全部刷新」批量巡检全部关注服状态。",
                     "③ 写服或直连：探测成功后支持直接「写入当前实例服务器列表 (servers.dat)」或「用当前实例直连启动」。"
                 },
@@ -314,11 +314,11 @@ Public Class PageHelp
                 .Summary = "游戏运行中实时过滤捕获异常流，游戏关闭或几小时后再启动也能在百宝箱随时扫描历史 crash-reports / hs_err / latest.log 并一键复制已脱敏路径的「群报障精简摘要」。",
                 .Steps = {
                     "① 实时日志窗口：点标题栏右侧日志按钮或「实例总览 → 打开实时日志」，支持多进程切换、WARN/ERROR/Mod报错分级过滤、正则搜索、一键智能诊断与导出完整 .log。",
-                    "② 百宝箱离线崩溃分析：打开「百宝箱 → Minecraft 崩溃与日志智能分析」，点「分析当前实例日志」（突破 3 分钟时间限制）自动扫描最新 crash-reports、hs_err 与 latest.log，或点「导入日志 / 崩溃包分析」手动挑选 .txt / .log / .zip（也可直接拖进启动器主窗口）。",
+                    "② 离线崩溃分析：打开「更多 → Minecraft 崩溃与日志智能分析」，点「分析当前实例日志」（突破 3 分钟时间限制）自动扫描最新 crash-reports、hs_err 与 latest.log，或点「导入日志 / 崩溃包分析」手动挑选 .txt / .log / .zip（也可直接拖进启动器主窗口）。",
                     "③ 脱敏群报障摘要：诊断结果弹框点「复制群报障精简摘要」，自动整理实例版本、加载器、核心结论及堆栈，并将本机 Windows 用户名替换为 %USERPROFILE% 保护隐私。"
                 },
                 .Tip = "去交流群报 Bug 或求助时优先复制「群报障精简摘要」，既清楚又不会泄露电脑用户名。",
-                .ActionText = "打开「百宝箱」分析",
+                .ActionText = "打开「更多 → 百宝箱」分析",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsToolbox),
                 .SecondaryActionText = "打开实时日志",
                 .SecondaryCallback = Sub() WinGameLog.ShowOrActivate()
@@ -404,14 +404,14 @@ Public Class PageHelp
                 .Category = "实例定制",
                 .Title = "23. 百宝箱实用工具、3D 皮肤头像导出与多材质包冲突合并",
                 .Badge = "百宝箱 / 3D皮肤 / 合并",
-                .Summary = "「百宝箱」顶部栏与左侧栏整合了实用工具、快捷键、开服与探测、Java 管理与社区扩展中心，并在「其他」分组提供皮肤 3D 预览、材质包合并、MC 计算与地图画制作。",
+                .Summary = "「更多」顶部栏与左侧栏整合了实用工具、快捷键、开服与探测、Java 管理与社区扩展中心，并在「其他」分组提供皮肤 3D 预览、材质包合并、MC 计算与地图画制作。",
                 .Steps = {
                     "① 百宝箱常规工具：支持一键「清理垃圾」（只清临时文件与 7 天前旧压缩日志，绝不删存档与 Mod）、今日人品、生成桌面快捷方式、打开便携目录、HTTP/HTTPS 断点可取消下载，以及自定义标题文字生成高清像素风格「Minecraft 成就图标 PNG」。",
-                    "② 3D 皮肤预览与头像导出：进入「百宝箱 → 其他 → 皮肤 3D 预览」，可加载当前账号、本地 PNG 或在线查询正版玩家名皮肤；支持细臂/粗臂 (Alex/Steve)、显示披风与鞘翅预览，并导出 3D 截图或 64×64 / 96×96 / 128×128 像素头像 PNG。",
-                    "③ 材质包冲突合并：在「百宝箱 → 其他 → 材质包合并」导入多个 .zip 或文件夹并调整上下覆盖顺序；若发现同名贴图或模型文件冲突，可点击逐项选定保留哪个包的资产，一键合成为全新单个材质包。"
+                    "② 3D 皮肤预览与头像导出：进入「更多 → 其他 → 皮肤 3D 预览」，可加载当前账号、本地 PNG 或在线查询正版玩家名皮肤；支持细臂/粗臂 (Alex/Steve)、显示披风与鞘翅预览，并导出 3D 截图或 64×64 / 96×96 / 128×128 像素头像 PNG。",
+                    "③ 材质包冲突合并：在「更多 → 其他 → 材质包合并」导入多个 .zip 或文件夹并调整上下覆盖顺序；若发现同名贴图或模型文件冲突，可点击逐项选定保留哪个包的资产，一键合成为全新单个材质包。"
                 },
                 .Tip = "顶部栏「帮助」（位于「更多」与「设置」之间）可随时查看全功能指南；「更多」底部提供直达 logs / GitHub Issues 的「反馈与日志」。",
-                .ActionText = "打开「百宝箱」",
+                .ActionText = "打开「更多」",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsToolbox),
                 .SecondaryActionText = "打开「皮肤 3D 预览」",
                 .SecondaryCallback = Sub() OpenToolsOtherSection("skin3d")
@@ -438,14 +438,14 @@ Public Class PageHelp
                 .Badge = "17 种热键 / 隐私 / 更新",
                 .Summary = "支持为 17 项核心操作录制全局快捷键，全部个人数据均采用便携目录与 Windows DPAPI 保护；提供 GitHub 版本检查更新与高频故障标准排查路径。",
                 .Steps = {
-                    "① 17 项全局快捷键：前往「百宝箱 → 全局快捷键」，支持录制快捷启动选中实例、打开最新日志、打开目录、轮换离线账号、显隐启动器、切换游戏内浮窗、切换无边框全屏及直跳页面等 17 个动作（可勾选仅窗体聚焦时响应，默认全空防抢热键）。",
+                    "① 17 项全局快捷键：前往「更多 → 全局快捷键」，支持录制快捷启动选中实例、打开最新日志、打开目录、轮换离线账号、显隐启动器、切换游戏内浮窗、切换无边框全屏及直跳页面等 17 个动作（可勾选仅窗体聚焦时响应，默认全空防抢热键）。",
                     "② 便携目录与安全架构：全部配置、好友记录、事件总线安全审计与日志均保存在启动器同级 PCL Linking\\ 文件夹；所有令牌与存储密钥（微软 / CurseForge / 粘性房码 / Pixeldrain / WebDAV / S3）全量经 Windows DPAPI 加密，无内置遥测。",
-                    "③ 版本自动更新与排障速查：在「设置 → 关于」默认开启「自动下载 GitHub 最新版并覆盖重启」（关闭需二次确认），检测到 GitHub Releases 新版本后会自动校验 SHA-256 下载覆盖当前程序并重启；遇联机不通先跑大厅「网络与防火墙诊断 + UAC 放行 + 节点测速」；遇游戏闪退先跑「Mod 体检 + 百宝箱崩溃分析」再考虑快照回滚。"
+                    "③ 版本自动更新与排障速查：在「设置 → 版本与关于」默认开启「自动下载 GitHub 最新版并覆盖重启」（关闭需二次确认），检测到 GitHub Releases 新版本后会自动校验 SHA-256 下载覆盖当前程序并重启（默认不保留 .exe.old 备份，需要时可勾选开启）；遇联机不通先跑大厅「网络与防火墙诊断 + UAC 放行 + 节点测速」；遇游戏闪退先跑「Mod 体检 + 崩溃分析」再考虑快照回滚。"
                 },
-                .Tip = "如需向社区群反馈 Bug，建议附带「百宝箱崩溃分析」或「联机诊断」生成的脱敏摘要以及 Log1.txt（切勿包含个人私钥）。",
+                .Tip = "如需向社区群反馈 Bug，建议附带「更多崩溃分析」或「联机诊断」生成的脱敏摘要以及 Log1.txt（切勿包含个人私钥）。",
                 .ActionText = "配置「全局快捷键」",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsHotkeys),
-                .SecondaryActionText = "打开「设置 → 关于」",
+                .SecondaryActionText = "打开「设置 → 版本与关于」",
                 .SecondaryCallback = Sub() FrmMain.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupAbout)
             },
             New HelpTopic With {
@@ -458,7 +458,7 @@ Public Class PageHelp
                     "② 自动脚本与目录联动：默认自动在保存目录生成已同意协议的 eula.txt 与启动脚本 start.bat，并一键绑定为「服务器管理」默认目录。",
                     "③ 搭配插件直装：设置好服务端目录后，前往「下载 → 插件」挑选任意插件时详情页按钮即可直接将插件装入该服务端的 plugins\\。"
                 },
-                .Tip = "如果需要使用图形化改端口/白名单/插件升级/定时备份控制台，下载完核心后直接打开「百宝箱 → 服务器生成/管理」即可。",
+                .Tip = "如果需要使用图形化改端口/白名单/插件升级/定时备份控制台，下载完核心后直接打开「更多 → 服务器生成/管理」即可。",
                 .ActionText = "下载服务端核心",
                 .ActionCallback = Sub() FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadServerCore),
                 .SecondaryActionText = "去下服务端插件",
@@ -468,7 +468,7 @@ Public Class PageHelp
                 .Category = "实例定制",
                 .Title = "27. 百宝箱 MC 计算器、圆/椭圆网格、MOTD 渐变与 UUID 查询",
                 .Badge = "坐标 / 建材 / MOTD / UUID",
-                .Summary = "打开「百宝箱 → 其他」，内含相互独立的折叠卡片：坐标/区块/建材换算、圆/椭圆像素网格生成器、彩色 MOTD / /tellraw / Hex 渐变生成器以及 UUID / 玩家名查询。",
+                .Summary = "打开「更多 → 其他」，内含相互独立的折叠卡片：坐标/区块/建材换算、圆/椭圆像素网格生成器、彩色 MOTD / /tellraw / Hex 渐变生成器以及 UUID / 玩家名查询。",
                 .Steps = {
                     "① 坐标、区块与建材：主世界与下界 1:8 双向互算、定位区块坐标与 r.x.z.mca 区域文件名；输入方块总数实时拆分成潜影盒 + 组 + 个。",
                     "② 圆/椭圆像素生成：设定横向/纵向半径及空心或实心填充，生成高清网格并统计总方块数量。",
@@ -482,7 +482,7 @@ Public Class PageHelp
                 .Category = "实例定制",
                 .Title = "28. 图片转地图画 / .litematic 投影，以及自定义唱片材质包",
                 .Badge = "Litematica 投影 / .ogg 唱片包",
-                .Summary = "在「百宝箱 → 其他」各自展开对应独立卡片即可完成本地图片量化转标准 .litematic 投影文件或 .nbt 结构，或把 .ogg / MP3 / WAV 音轨打包为可即插即用的唱片材质包。",
+                .Summary = "在「更多 → 其他」各自展开对应独立卡片即可完成本地图片量化转标准 .litematic 投影文件或 .nbt 结构，或把 .ogg / MP3 / WAV 音轨打包为可即插即用的唱片材质包。",
                 .Steps = {
                     "① 图片转地图画与 .litematic：选择图片与尺寸（64×64、1×1/1×2/2×2 地图等），勾选「仅用生存易获取方块」和「Floyd-Steinberg 抖动」后生成像素预览与材料统计，可直接导出 Litematica v6 (.litematic)、原版结构 (.nbt) 或预览 PNG。",
                     "② 自定义音频唱片包：直接导入 .ogg 可零依赖一键生成材质包 .zip；导入 MP3/WAV/FLAC 时如本机未装 ffmpeg，点一次「一键下载精简 ffmpeg」即可自动转码打包，并可选直接放进当前实例 resourcepacks\\。"
@@ -497,7 +497,7 @@ Public Class PageHelp
                 .Badge = "Java 体检 / 一键安装",
                 .Summary = "集中体检本机 Java 8、17、21 完备情况，支持一键便携下载 Eclipse Temurin 对应版本并自动校验 SHA-256 与注册，也可估算磁盘占用并卸载无用便携 Java。",
                 .Steps = {
-                    "① 健康看板与扫描：进入「百宝箱 → Java 环境管理」直观查看 1.16.5-(Java 8)、1.17~1.20.4(Java 17)、1.20.5+(Java 21) 就绪状态，可点击「重新扫描本机 Java」或手动导入 java.exe。",
+                    "① 健康看板与扫描：进入「更多 → Java 环境管理」直观查看 1.16.5-(Java 8)、1.17~1.20.4(Java 17)、1.20.5+(Java 21) 就绪状态，可点击「重新扫描本机 Java」或手动导入 java.exe。",
                     "② 一键便携安装与清理：缺少任意主版本直接点击「下载 Java 8 / 17 / 21」，将从 Adoptium 自动拉取、安全解压到 PCL Linking\\Java\\ 并注册；点击列表条目可计算文件夹体积并安全卸载便携版本。"
                 },
                 .Tip = "老版本 Forge（如 1.12.2）切记保留 Java 8，现代整合包（1.20.5+）优先使用 Java 21。",
@@ -510,7 +510,7 @@ Public Class PageHelp
                 .Badge = "全能双轨扩展",
                 .Summary = "扩展可以是任何内容：下载源、自定义 UI 面板/页面、快捷工作流、主题配色、常用配置预设、实用工具或第三方 .NET DLL 插件。声明式扩展默认安全运行，DLL 扩展默认拦截。",
                 .Steps = {
-                    "① 体验与管理：进入「百宝箱 → 社区扩展中心」，可点「生成示例扩展」一键创建示范扩展并立刻查看效果，也可导入 .pcllkext / .zip 扩展包，随时启停或卸载。",
+                    "① 安装与管理：进入「更多 → 社区扩展中心」，可导入 .pcllkext / .zip 扩展包，或点「新建空白扩展模板」按需编写扩展并随时启停或卸载。",
                     "② 扩展任意内容：声明式扩展可自定义任意 kind 分类标签，注册下载条目与镜像站，注入安全 XAML 卡片、自定义扩展页面与按钮动作（打开网页、HTTPS 下载、解析 Modrinth/CurseForge 链接、跳转功能页、切换配色、打开目录、复制文本等）。",
                     "③ 高级 DLL 代码扩展：只有当你完全信任某开源/开发者扩展并手动勾选「允许加载第三方 .NET DLL 代码扩展」后，启动器才会加载实现了 IPcllkExtension 的程序集（支持事件发布与完整宿主 API）。"
                 },
@@ -695,19 +695,20 @@ Public Class PageHelp
                 Sub()
                     PanWikiResults.Children.Clear()
                     If Not Entries.Any() Then
-                        PanWikiResults.Children.Add(New TextBlock With {
-                            .Text = LocalizationCore.TranslateText("未在中文 Minecraft Wiki 中检索到相关词条，可尝试更简短的关键词。"),
-                            .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush)
-                        })
+                        Dim EmptyWikiTb As New TextBlock With {
+                            .Text = LocalizationCore.TranslateText("未在中文 Minecraft Wiki 中检索到相关词条，可尝试更简短的关键词。")
+                        }
+                        EmptyWikiTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+                        PanWikiResults.Children.Add(EmptyWikiTb)
                     Else
                         For Each It In Entries
                             Dim LocalIt = It
                             Dim Row As New Border With {
                                 .Margin = New Thickness(0, 0, 0, 6),
                                 .Padding = New Thickness(10, 7, 10, 7),
-                                .CornerRadius = New CornerRadius(6),
-                                .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+                                .CornerRadius = New CornerRadius(6)
                             }
+                            Row.SetResourceReference(Border.BackgroundProperty, "ColorBrushHalfWhite")
                             Dim G As New Grid()
                             G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
                             G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
@@ -718,12 +719,13 @@ Public Class PageHelp
                                 .TextTrimming = TextTrimming.CharacterEllipsis
                             })
                             If Not String.IsNullOrEmpty(LocalIt.Snippet) Then
-                                Left.Children.Add(New TextBlock With {
+                                Dim SnipTb As New TextBlock With {
                                     .Text = LocalIt.Snippet,
                                     .FontSize = 11.5,
-                                    .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
                                     .TextWrapping = TextWrapping.Wrap
-                                })
+                                }
+                                SnipTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+                                Left.Children.Add(SnipTb)
                             End If
                             Grid.SetColumn(Left, 0)
                             G.Children.Add(Left)

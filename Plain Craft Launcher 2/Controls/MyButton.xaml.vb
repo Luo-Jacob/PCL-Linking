@@ -104,7 +104,7 @@ Public Class MyButton
                     End Select
                 Else
                     '不可用（Gray 4）
-                    AniStart({AaColor(PanFore, Border.BorderBrushProperty, ColorGray4 - PanFore.BorderBrush, AnimationColorOut)}, "MyButton Color " & Uuid)
+                    AniStart({AaColor(PanFore, Border.BorderBrushProperty, "ColorBrushGray4", AnimationColorOut)}, "MyButton Color " & Uuid)
                 End If
             Else
 
@@ -131,7 +131,7 @@ Public Class MyButton
                             End If
                     End Select
                 Else
-                    PanFore.BorderBrush = ColorGray4
+                    PanFore.SetResourceReference(Border.BorderBrushProperty, "ColorBrushGray4")
                 End If
 
             End If

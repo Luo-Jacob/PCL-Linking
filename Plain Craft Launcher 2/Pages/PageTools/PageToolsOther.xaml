@@ -17,7 +17,7 @@
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <local:MySearchBox Grid.Column="0" x:Name="SearchToolsBox" HintText="搜索工具关键词（如：坐标、潜影盒、UUID、投影、唱片、皮肤、MOTD…）" Margin="0" />
+                        <local:MySearchBox Grid.Column="0" x:Name="SearchToolsBox" HintText="搜索工具关键词（如：坐标、潜影盒、UUID、投影、唱片、皮肤、MOTD…）" Margin="0" Effect="{x:Null}" />
                         <local:MyButton Grid.Column="2" x:Name="BtnExpandAllOther" Text="全部展开" Height="30" Padding="12,0" VerticalAlignment="Center" />
                         <local:MyButton Grid.Column="4" x:Name="BtnCollapseAllOther" Text="全部收起" Height="30" Padding="12,0" VerticalAlignment="Center" />
                     </Grid>
@@ -27,7 +27,7 @@
             </local:MyCard>
 
             <local:MyHint x:Name="LabToolsSearchEmpty" Visibility="Collapsed" Theme="Yellow" Margin="0,0,0,15"
-                          Text="没有找到匹配的工具卡片，请尝试更短或换一个关键词（清空搜索框即可显示全部 8 项工具）。" />
+                          Text="没有找到匹配的工具卡片，请尝试更短或换一个关键词（清空搜索框即可显示全部 10 项工具）。" />
 
             <local:MyCard x:Name="CardOtherSkin3D" Title="皮肤 3D 预览" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
                 <StackPanel x:Name="PanHostSkin3D" Margin="8,36,8,10" />
@@ -37,8 +37,16 @@
                 <StackPanel x:Name="PanHostResourceMerge" Margin="8,36,8,10" />
             </local:MyCard>
 
-            <local:MyCard x:Name="CardOtherCoord" Title="坐标 · 测距 · 箱盒换算" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+            <local:MyCard x:Name="CardOtherCoord" Title="主世界 / 下界坐标与区块换算" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
                 <StackPanel x:Name="PanHostCoord" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherDistance" Title="两点坐标测距" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostDistance" />
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardOtherStorage" Title="方块与箱盒 / 潜影盒换算" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanHostStorage" />
             </local:MyCard>
 
             <local:MyCard x:Name="CardOtherCircle" Title="圆 / 椭圆像素网格生成器" CanSwap="True" IsSwapped="True" Margin="0,0,0,15">

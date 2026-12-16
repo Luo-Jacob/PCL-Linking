@@ -103,8 +103,10 @@ Public Class FormMain
         '加载窗口
         ThemeRefreshMain()
         Try
-            Height = Settings.Get(Of Integer)("WindowHeight")
-            Width = Settings.Get(Of Integer)("WindowWidth")
+            Dim MaxWorkW = Math.Max(MinWidth, GetWPFSize(My.Computer.Screen.WorkingArea.Width) - 24)
+            Dim MaxWorkH = Math.Max(MinHeight, GetWPFSize(My.Computer.Screen.WorkingArea.Height) - 24)
+            Height = Math.Max(MinHeight, Math.Min(MaxWorkH, Settings.Get(Of Integer)("WindowHeight")))
+            Width = Math.Max(MinWidth, Math.Min(MaxWorkW, Settings.Get(Of Integer)("WindowWidth")))
         Catch ex As Exception '修复 #2019
             Logger.Error(ex, "读取窗口默认大小失败", LogBehavior.Toast)
             Height = MinHeight + 100
@@ -164,12 +166,20 @@ Public Class FormMain
                 Logger.Warn(ex, "分步初始化快捷键失败")
             End Try
             Try
+                Dim BurstCount As Integer = 0
+                Dim BurstResetTick As Long = 0
                 AddHandler ModFriends.FriendMessageReceived,
                     Sub(Msg As ModFriends.FriendMessage)
                         If IsProgramEnding Then Return
                         RunInUi(
                             Sub()
                                 If IsProgramEnding Then Return
+                                Dim NowTk = Environment.TickCount
+                                If Math.Abs(NowTk - BurstResetTick) > 1500 Then
+                                    BurstCount = 0
+                                    BurstResetTick = NowTk
+                                End If
+                                BurstCount += 1
                                 Dim SenderLabel As String
                                 If Msg.IsGroup Then
                                     Dim Grp = ModFriends.FindGroup(Msg.PeerId)
@@ -179,10 +189,14 @@ Public Class FormMain
                                     Dim F = ModFriends.FindFriend(Msg.PeerId)
                                     SenderLabel = "好友 " & If(F Is Nothing OrElse String.IsNullOrWhiteSpace(F.Remark), Msg.PeerId, F.Remark)
                                 End If
-                                If ModWatcher.HasRunningMinecraft OrElse Not Me.IsActive OrElse Me.WindowState = WindowState.Minimized Then
+                                If BurstCount <= 3 AndAlso (ModWatcher.HasRunningMinecraft OrElse Not Me.IsActive OrElse Me.WindowState = WindowState.Minimized) Then
                                     WinInGameOverlay.ShowMessageToast(Msg)
                                 End If
-                                If Msg.Kind = "invite" Then
+                                If BurstCount > 3 AndAlso Msg.Kind <> "invite" AndAlso Msg.Kind <> "inst_sync" AndAlso Msg.Kind <> "group_invite" Then
+                                    If BurstCount = 4 AndAlso Not PageCurrent = PageType.Friends Then
+                                        Hint($"收到多条离线好友/群聊消息，请前往「好友」页面查看！", HintType.Blue)
+                                    End If
+                                ElseIf Msg.Kind = "invite" Then
                                     Hint($"{SenderLabel} 发来联机邀请，请到「好友」页面点击加入！", HintType.Green)
                                 ElseIf Msg.Kind = "inst_sync" Then
                                     Hint($"{SenderLabel} 推送了实例同步：{Msg.SyncChannel} (r{Msg.SyncRev})", HintType.Green)
@@ -200,17 +214,11 @@ Public Class FormMain
                 AddHandler ModFriends.MessagesChanged,
                     Sub()
                         If IsProgramEnding Then Return
-                        RunInUi(
-                            Sub()
-                                If IsProgramEnding Then Return
-                                Dim Total = ModFriends.TotalUnread()
-                                BtnTitleSelect4.Text = If(Total > 0, $"好友 ({If(Total > 99, "99+", Total.ToString())})", "好友")
-                            End Sub)
+                        RunInUi(AddressOf RefreshFriendsUnreadBadge)
                     End Sub
                 ModFriends.GetData()
                 ModInstanceSync.Init()
-                Dim InitUnread = ModFriends.TotalUnread()
-                If InitUnread > 0 Then BtnTitleSelect4.Text = $"好友 ({If(InitUnread > 99, "99+", InitUnread.ToString())})"
+                RunInUi(AddressOf RefreshFriendsUnreadBadge)
                 ModFriends.StartPolling()
                 ModInstanceSync.RunStartupAutoSyncAsync()
             Catch ex As Exception
@@ -251,7 +259,7 @@ Public Class FormMain
                             "PCL Linking修改版 是基于 PCL 2.14.0.0 开源版二次开发的非盈利爱好者增强启动器，可与官方 PCL 共存（日常使用也建议使用官方 PCL）。" & vbCrLf & vbCrLf &
                             "1. 本软件与 Mojang、Microsoft 无官方授权或隶属关系，请支持并持有合法 Minecraft 授权。" & vbCrLf &
                             "2. 联机、好友聊天与公共节点仅作技术辅助，不提供商业稳定性保障；使用联机与社交功能请遵守中国法律法规，风险由用户自行承担。" & vbCrLf &
-                            "3. 点击「同意」即表示你已阅读并接受上述协议与免责声明，详情可在「设置 → 关于」中查看。",
+                            "3. 点击「同意」即表示你已阅读并接受上述协议与免责声明，详情可在「设置 → 版本与关于」中查看。",
                             "用户协议与免责声明", "关闭"))
                     Case 1
                         Settings.Set("SystemEulaVersion", EulaVersion)
@@ -275,10 +283,19 @@ Public Class FormMain
             Catch ex As Exception
                 Logger.Error(ex, "初始化加载池运行失败")
             End Try
-            'PCL Linking：清理上一次自动覆盖更新残留的 .old 备份
+            'PCL Linking：仅在未开启“保留回退备份”时清理上次自动覆盖更新残留的 .old，并清理临时缓存的旧 exe
             Try
                 Dim OldSelfExe = PathExe & ".old"
-                If IO.File.Exists(OldSelfExe) Then IO.File.Delete(OldSelfExe)
+                If Not Settings.Get(Of Boolean)("SystemKeepUpdateBackup") AndAlso IO.File.Exists(OldSelfExe) Then IO.File.Delete(OldSelfExe)
+                Dim CacheDir = IO.Path.Combine(PathTemp, "Cache")
+                If IO.Directory.Exists(CacheDir) Then
+                    For Each OldTmp In IO.Directory.GetFiles(CacheDir, "PCLLK_Old_*.exe")
+                        Try : IO.File.Delete(OldTmp) : Catch : End Try
+                    Next
+                    For Each OldRb In IO.Directory.GetFiles(CacheDir, "PCLLK_Rollback_*.exe")
+                        Try : IO.File.Delete(OldRb) : Catch : End Try
+                    Next
+                End If
             Catch
             End Try
             'PCL Linking：自动更新 / 启动时检查 GitHub Releases 最新版本
@@ -286,6 +303,9 @@ Public Class FormMain
             Dim AutoUpdateEnabled = Settings.Get(Of Boolean)("SystemAutoUpdate")
             If Not IsSmokeTestMode AndAlso (AutoUpdateEnabled OrElse Settings.Get(Of Boolean)("SystemCheckUpdateOnStartup")) Then
                 RunInUi(Sub() PageSetupAbout.CheckGitHubUpdateAsync(SilentIfLatest:=True, AutoDownloadAndApply:=AutoUpdateEnabled))
+            End If
+            If Not IsSmokeTestMode Then
+                RunInUi(AddressOf ShowFirstRunGuideIfNeeded)
             End If
             '上报（已禁用）
             Telemetry("启动")
@@ -459,8 +479,240 @@ Public Class FormMain
         PanForm.Height = BorderForm.ActualHeight + 0.001
         PanMain.Width = PanForm.Width
         PanMain.Height = Math.Max(0, PanForm.Height - PanTitle.ActualHeight)
+        UpdateResponsiveNavLayout()
         If WindowState = WindowState.Maximized Then WindowState = WindowState.Normal '修复 #1938
     End Sub
+
+    Public Sub RefreshFriendsUnreadBadge()
+        If IsProgramEnding OrElse BtnTitleSelect4 Is Nothing Then Return
+        Dim Total = ModFriends.TotalUnread()
+        If BadgeFriendsUnread IsNot Nothing AndAlso LabFriendsUnread IsNot Nothing Then
+            If Total > 0 Then
+                LabFriendsUnread.Text = If(Total > 99, "99+", Total.ToString())
+                BadgeFriendsUnread.Visibility = Visibility.Visible
+                BtnTitleSelect4.ToolTip = LocalizationCore.TranslateText($"好友（{Total} 条未读消息）")
+            Else
+                BadgeFriendsUnread.Visibility = Visibility.Collapsed
+                BtnTitleSelect4.ToolTip = LocalizationCore.TranslateText("好友")
+            End If
+        End If
+    End Sub
+
+    Public Sub UpdateResponsiveNavLayout()
+        If PanTitleSelect Is Nothing Then Return
+        Dim CompactIcons = ActualWidth < 790
+        Dim TightPadding = ActualWidth < 910
+        Dim NavDefs As (Btn As MyRadioButton, Title As String)() = {
+            (BtnTitleSelect0, "启动"),
+            (BtnTitleSelect1, "下载"),
+            (BtnTitleSelect2, "联机"),
+            (BtnTitleSelect4, "好友"),
+            (BtnTitleSelect5, "更多"),
+            (BtnTitleSelect6, "帮助"),
+            (BtnTitleSelect3, "设置")
+        }
+        For Each Entry In NavDefs
+            If Entry.Btn Is Nothing Then Continue For
+            Entry.Btn.Text = If(CompactIcons, "", LocalizationCore.TranslateText(Entry.Title))
+            Entry.Btn.Padding = If(CompactIcons, New Thickness(4, 0, 4, 0), If(TightPadding, New Thickness(1, 0, 1, 0), New Thickness(2, 0, 2, 0)))
+            If Entry.Btn IsNot BtnTitleSelect4 Then
+                Entry.Btn.ToolTip = If(CompactIcons, LocalizationCore.TranslateText(Entry.Title), Nothing)
+            End If
+        Next
+    End Sub
+
+#Region "全局命令面板 (Ctrl+K) 与首次引导"
+
+    Private Class CmdPaletteEntry
+        Public Property Category As String = ""
+        Public Property Title As String = ""
+        Public Property Keywords As String = ""
+        Public Property Action As Action
+    End Class
+
+    Private CmdSelectedIndex As Integer = 0
+    Private CmdCurrentMatches As New List(Of CmdPaletteEntry)
+
+    Private Function BuildCommandPaletteItems() As List(Of CmdPaletteEntry)
+        Dim Items As New List(Of CmdPaletteEntry) From {
+            New CmdPaletteEntry With {.Category = "主页面", .Title = "启动主页与仪表盘", .Keywords = "启动 主页 仪表盘 launch home dashboard", .Action = Sub() PageChange(PageType.Launch)},
+            New CmdPaletteEntry With {.Category = "主页面", .Title = "下载中心 · 原版安装", .Keywords = "下载 原版 安装 version install download", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadInstall)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "Mod 模组下载", .Keywords = "mod 模组 下载 curseforge modrinth", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadMod)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "整合包下载 (CurseForge / Modrinth / FTB / ATLauncher / Technic)", .Keywords = "整合包 modpack ftb atlauncher technic", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPack)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "数据包下载 (含 Smithed)", .Keywords = "数据包 datapack smithed", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadDataPack)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "材质包与 CFPA 模组汉化包", .Keywords = "材质包 资源包 汉化 cfpa 字体 声音 resourcepack", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadResourcePack)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "光影包下载", .Keywords = "光影 shader iris optifine", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadShader)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "服务端插件 (Modrinth / CurseForge / BukkitDev / Hangar / Spigot / Polymart)", .Keywords = "插件 plugin spigot bukkit paper hangar polymart", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPlugin)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "地图存档下载", .Keywords = "地图 map world pmc", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadMap)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "投影蓝图 (.litematic / .schem)", .Keywords = "投影 蓝图 schematic litematic abfielder", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadSchematics)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "服务端核心 (Paper / Folia / Purpur / Leaf / Arclight / Mohist / Velocity...)", .Keywords = "服务端 核心 开服 paper folia purpur velocity bungeecord arclight mohist", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadServerCore)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "常用配置清单与一键装配", .Keywords = "常用配置 清单 preset", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPresets)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "下载管理、测速与待装清单", .Keywords = "下载管理 待装清单 测速 cas 去重 历史", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadManage)},
+            New CmdPaletteEntry With {.Category = "社交", .Title = "联机大厅 (EasyTier P2P)", .Keywords = "联机 多人 房间 邀请码 easytier link", .Action = Sub() PageChange(PageType.Link)},
+            New CmdPaletteEntry With {.Category = "社交", .Title = "好友与加密文件传输", .Keywords = "好友 聊天 传输 存档接力 friends", .Action = Sub() PageChange(PageType.Friends)},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "百宝箱 · 崩溃分析 / 常用工具", .Keywords = "百宝箱 更多 崩溃 分析 工具 toolbox crash", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsToolbox)},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "Java 运行环境管理与下载", .Keywords = "java jdk runtime", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsJava)},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "本地服务器生成与管理", .Keywords = "本地 开服 服务器 server", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsServer)},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "皮肤 3D 预览与在线皮肤库", .Keywords = "皮肤 3d 披风 littleskin namemc skin", .Action = Sub() OpenOtherToolByKey("skin3d")},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "坐标 / 区块 / 测距 / 箱盒换算", .Keywords = "坐标 测距 区块 潜影盒 箱盒 calc", .Action = Sub() OpenOtherToolByKey("coord")},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "图片转地图画 / .litematic 投影生成", .Keywords = "地图画 像素画 litematic mapart", .Action = Sub() OpenOtherToolByKey("mapart")},
+            New CmdPaletteEntry With {.Category = "设置", .Title = "个性化、深浅色与主页服务器设置", .Keywords = "设置 个性化 深色 浅色 主页 服务器 theme dark", .Action = Sub() PageChange(PageType.Setup, PageSubType.SetupUI)},
+            New CmdPaletteEntry With {.Category = "设置", .Title = "全局启动与下载设置", .Keywords = "设置 启动 下载 内存 代理 isolation", .Action = Sub() PageChange(PageType.Setup, PageSubType.SetupLaunch)},
+            New CmdPaletteEntry With {.Category = "快捷动作", .Title = "全节点下载测速并自动择优", .Keywords = "测速 择优 镜像 速度 speedtest", .Action = Sub() RunCommandSpeedTest()},
+            New CmdPaletteEntry With {.Category = "快捷动作", .Title = "切换 浅色 / 深色 模式", .Keywords = "深色 浅色 暗黑 dark light", .Action = Sub()
+                                                                                                                               Dim Cur = Settings.Get(Of Integer)("UiColorMode")
+                                                                                                                               Settings.Set("UiColorMode", If(Cur = 1, 0, 1))
+                                                                                                                           End Sub},
+            New CmdPaletteEntry With {.Category = "快捷动作", .Title = "检测当前实例可更新 Mod / 资源", .Keywords = "更新 mod update check", .Action = Sub() ResourceBatchUpdaterCore.PromptAndRunBatchUpdate(McInstanceSelected)}
+        }
+        For Each Inst In McInstanceList.Values.SelectMany(Function(l) l).Distinct().Take(30)
+            Dim LocalInst = Inst
+            Items.Add(New CmdPaletteEntry With {
+                .Category = "实例切换",
+                .Title = $"切换到实例：{LocalInst.Name} ({LocalInst.Version.VanillaName})",
+                .Keywords = $"实例 {LocalInst.Name} {LocalInst.Version.VanillaName}",
+                .Action = Sub()
+                              McInstanceSelected = LocalInst
+                              FrmLaunchLeft?.RefreshButtonsUI()
+                              FrmLaunchLeft?.RefreshPage(False, False)
+                              PageChange(PageType.Launch)
+                              FrmLaunchRight?.RefreshDashboard(False)
+                              Hint($"已切换实例为：{LocalInst.Name}", HintType.Green)
+                          End Sub
+            })
+        Next
+        Return Items
+    End Function
+
+    Private Sub OpenOtherToolByKey(Key As String)
+        PageChange(PageType.Tools, PageSubType.ToolsOther)
+        RunInUi(Sub() FrmToolsOther?.ExpandSection(Key))
+    End Sub
+
+    Private Sub RunCommandSpeedTest()
+        Hint("正在对所有下载源进行测速并切换最快节点…", HintType.Blue)
+        RunInNewThread(
+        Sub()
+            DownloadHistoryCore.EnsureFastestSourceBeforeDownload(ForceRefresh:=True)
+            RunInUi(Sub() Hint("下载源测速已完成并已自动切换到最优线路！", HintType.Green))
+        End Sub, "Cmd Palette SpeedTest")
+    End Sub
+
+    Public Sub ToggleCommandPalette(Optional ForceOpen As Boolean? = Nothing)
+        If PanCommandPalette Is Nothing Then Return
+        Dim TargetOpen = If(ForceOpen.HasValue, ForceOpen.Value, PanCommandPalette.Visibility <> Visibility.Visible)
+        If TargetOpen Then
+            PanCommandPalette.Visibility = Visibility.Visible
+            TextCmdSearch.Text = ""
+            RefreshCommandPaletteResults("")
+            TextCmdSearch.Focus()
+        Else
+            PanCommandPalette.Visibility = Visibility.Collapsed
+        End If
+    End Sub
+
+    Private Sub TextCmdSearch_TextChanged() Handles TextCmdSearch.TextChanged
+        RefreshCommandPaletteResults(If(TextCmdSearch.Text, ""))
+    End Sub
+
+    Private Sub RefreshCommandPaletteResults(Query As String)
+        If PanCmdResults Is Nothing Then Return
+        PanCmdResults.Children.Clear()
+        Dim Tokens = If(Query, "").Trim().ToLowerInvariant().Split({" "c, "　"c}, StringSplitOptions.RemoveEmptyEntries)
+        Dim All = BuildCommandPaletteItems()
+        CmdCurrentMatches = All.Where(Function(it) Tokens.Length = 0 OrElse Tokens.All(Function(t) ($"{it.Category} {it.Title} {it.Keywords}").ToLowerInvariant().Contains(t))).Take(12).ToList()
+        CmdSelectedIndex = 0
+        RenderCommandPaletteList()
+    End Sub
+
+    Private Sub RenderCommandPaletteList()
+        PanCmdResults.Children.Clear()
+        If Not CmdCurrentMatches.Any() Then
+            Dim EmptyTb As New TextBlock With {
+                .Text = LocalizationCore.TranslateText("未找到匹配的命令或页面，请尝试换个关键词。"),
+                .Margin = New Thickness(4, 12, 4, 12)
+            }
+            EmptyTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+            PanCmdResults.Children.Add(EmptyTb)
+            Return
+        End If
+        For i As Integer = 0 To CmdCurrentMatches.Count - 1
+            Dim Idx = i
+            Dim Entry = CmdCurrentMatches(i)
+            Dim IsSel = (Idx = CmdSelectedIndex)
+            Dim Row As New MyListItem With {
+                .Title = Entry.Title,
+                .Info = Entry.Category,
+                .Height = 40,
+                .Type = MyListItem.CheckType.Clickable
+            }
+            If IsSel Then
+                Row.SetResourceReference(MyListItem.BackgroundProperty, "ColorBrush7")
+            Else
+                Row.Background = Brushes.Transparent
+            End If
+            AddHandler Row.Click, Sub() ExecuteCommandPaletteEntry(Idx)
+            PanCmdResults.Children.Add(Row)
+        Next
+    End Sub
+
+    Private Sub ExecuteCommandPaletteEntry(Idx As Integer)
+        If Idx < 0 OrElse Idx >= CmdCurrentMatches.Count Then Return
+        Dim TargetAction = CmdCurrentMatches(Idx).Action
+        ToggleCommandPalette(False)
+        TargetAction?.Invoke()
+    End Sub
+
+    Private Sub PanCommandPalette_MouseDown(sender As Object, e As MouseButtonEventArgs) Handles PanCommandPalette.MouseDown
+        If e.Source Is PanCommandPalette Then ToggleCommandPalette(False)
+    End Sub
+
+    Public Sub ShowFirstRunGuideIfNeeded()
+        If PanFirstRunGuide Is Nothing Then Return
+        If Settings.Get(Of Boolean)("HintFirstRunGuideDone") Then Return
+        PanFirstRunGuide.Visibility = Visibility.Visible
+        ChkGuideIndie.Checked = (Settings.Get(Of Integer)("LaunchArgumentIndieV2") <> 0)
+        RunInNewThread(
+        Sub()
+            Thread.Sleep(500)
+            Dim Cnt = If(Configs.JavaList.Get()?.Count, 0)
+            RunInUi(
+            Sub()
+                LabGuideJavaStatus.Text = If(Cnt > 0,
+                    LocalizationCore.TranslateText($"已自动发现 {Cnt} 个可用 Java 运行环境，可随时启动游戏。"),
+                    LocalizationCore.TranslateText("暂未检测到本机 Java，建议点击右侧按钮快速下载或导入。"))
+            End Sub)
+        End Sub, "FirstRun Guide Java Check")
+    End Sub
+
+    Private Sub BtnGuideLangZh_Click() Handles BtnGuideLangZh.Click
+        Settings.Set("UiLanguage", 0)
+        Hint("界面语言已设为简体中文", HintType.Green)
+    End Sub
+    Private Sub BtnGuideLangEn_Click() Handles BtnGuideLangEn.Click
+        Settings.Set("UiLanguage", 1)
+        Hint("Language switched to English", HintType.Green)
+    End Sub
+    Private Sub BtnGuideOpenJava_Click() Handles BtnGuideOpenJava.Click
+        Settings.Set("HintFirstRunGuideDone", True)
+        PanFirstRunGuide.Visibility = Visibility.Collapsed
+        PageChange(PageType.Tools, PageSubType.ToolsJava)
+    End Sub
+    Private Sub BtnGuideSpeedTest_Click() Handles BtnGuideSpeedTest.Click
+        RunCommandSpeedTest()
+    End Sub
+    Private Sub BtnGuideSkip_Click() Handles BtnGuideSkip.Click
+        Settings.Set("HintFirstRunGuideDone", True)
+        PanFirstRunGuide.Visibility = Visibility.Collapsed
+    End Sub
+    Private Sub BtnGuideFinish_Click() Handles BtnGuideFinish.Click
+        Settings.Set("LaunchArgumentIndieV2", If(ChkGuideIndie.Checked, 1, 0))
+        Settings.Set("HintFirstRunGuideDone", True)
+        PanFirstRunGuide.Visibility = Visibility.Collapsed
+        Hint("初始配置已保存，祝你游戏愉快！", HintType.Green)
+    End Sub
+
+#End Region
 
     '最小化
     Private Sub BtnTitleMin_Click() Handles BtnTitleMin.Click
@@ -601,6 +853,36 @@ Public Class FormMain
 
     '按键事件
     Private Sub FormMain_PreviewKeyDown(sender As Object, e As KeyEventArgs) Handles Me.PreviewKeyDown
+        If e.Key = Key.K AndAlso Keyboard.Modifiers.HasFlag(ModifierKeys.Control) Then
+            e.Handled = True
+            ToggleCommandPalette()
+            Return
+        End If
+        If PanCommandPalette IsNot Nothing AndAlso PanCommandPalette.Visibility = Visibility.Visible Then
+            If e.Key = Key.Escape Then
+                e.Handled = True
+                ToggleCommandPalette(False)
+                Return
+            ElseIf e.Key = Key.Down Then
+                e.Handled = True
+                If CmdCurrentMatches.Any() Then
+                    CmdSelectedIndex = (CmdSelectedIndex + 1) Mod CmdCurrentMatches.Count
+                    RenderCommandPaletteList()
+                End If
+                Return
+            ElseIf e.Key = Key.Up Then
+                e.Handled = True
+                If CmdCurrentMatches.Any() Then
+                    CmdSelectedIndex = (CmdSelectedIndex - 1 + CmdCurrentMatches.Count) Mod CmdCurrentMatches.Count
+                    RenderCommandPaletteList()
+                End If
+                Return
+            ElseIf e.Key = Key.Enter Then
+                e.Handled = True
+                ExecuteCommandPaletteEntry(CmdSelectedIndex)
+                Return
+            End If
+        End If
         If ModHotkeys.TryDispatchFocusedHotkey(e) Then Return
     End Sub
     Private Sub FormMain_KeyDown(sender As Object, e As KeyEventArgs) Handles Me.KeyDown
@@ -1011,9 +1293,10 @@ Public Class FormMain
         DownloadShader = 6
         DownloadPlugin = 7
         DownloadMap = 8
-        DownloadServerCore = 9
-        DownloadPresets = 11
-        DownloadManage = 12
+        DownloadSchematics = 9
+        DownloadServerCore = 10
+        DownloadPresets = 12
+        DownloadManage = 13
         LinkMain = 0 'PCL Linking：联机页自身没有子页，仅用于页面切换接口
         '设置页的四个子页面，顺序与左侧导航一致
         SetupLaunch = 0
@@ -1151,7 +1434,11 @@ Public Class FormMain
             '切换到主页面
             PageChangeExit()
             IsChangingPage = True '防止下面的勾选直接触发了 PageChangeActual
-            PanTitleSelect.Children.OfType(Of MyRadioButton)().FirstOrDefault(Function(b) CInt(Val(b.Tag)) = Stack.Page)?.SetChecked(True, True, PageNameGet(PageCurrent) = "")
+            Dim TopNavButtons As MyRadioButton() = {
+                BtnTitleSelect0, BtnTitleSelect1, BtnTitleSelect2, BtnTitleSelect4,
+                BtnTitleSelect5, BtnTitleSelect6, BtnTitleSelect3
+            }
+            TopNavButtons.FirstOrDefault(Function(b) b IsNot Nothing AndAlso CInt(Val(b.Tag)) = Stack.Page)?.SetChecked(True, True, PageNameGet(PageCurrent) = "")
             IsChangingPage = False
             Select Case Stack.Page
                 Case PageType.Download
@@ -1311,7 +1598,15 @@ Public Class FormMain
         If TargetRight IsNot Nothing AndAlso TargetRight.Parent IsNot Nothing Then TargetRight.SetValue(ContentPresenter.ContentProperty, Nothing)
         PageLeft = TargetLeft
         PageRight = TargetRight
-        '触发页面通用动画
+        '检查是否切入无左侧边栏的全宽页（如好友 / 帮助 / 联机 / 资源详情），提前收起左栏背景与阴影避免透出
+        Dim IsTargetFullWidth As Boolean = (TargetLeft.GetType() Is GetType(MyPageLeft))
+        If IsTargetFullWidth AndAlso (RectLeftBackground.Width > 0.1 OrElse RectLeftShadow.Opacity > 0.01) Then
+            AniStart({
+                AaWidth(RectLeftBackground, -RectLeftBackground.Width, 160,, New AniEaseOutFluent),
+                AaOpacity(RectLeftShadow, -RectLeftShadow.Opacity, 140),
+                AaCode(Sub() PanMainLeft.IsHitTestVisible = True, 160)
+            }, "FrmMain LeftChange", True)
+        End If
         CType(PanMainLeft.Child, MyPageLeft).TriggerHideAnimation()
         CType(PanMainRight.Child, MyPageRight).PageOnExit()
         AniControlEnabled -= 1
@@ -1402,6 +1697,7 @@ Public Class FormMain
             End If
         Else
             RectLeftBackground.Width = NewWidth
+            RectLeftShadow.Opacity = If(NewWidth > 0.1, 1, 0)
             PanMainLeft.IsHitTestVisible = True
             AniStop("FrmMain LeftChange")
         End If

@@ -39,12 +39,15 @@
 | `Plain Craft Launcher 2/MitCore/LiveLogCore.vb` | 实时游戏日志级别识别、敏感路径/令牌脱敏与分段 URL 编码上传 `mclo.gs` 分享 | MIT |
 | `Plain Craft Launcher 2/MitCore/LocalizationCore.vb` | 简体中文 / English 双语词典加载、动态模板匹配与多语言字符串解析引擎 | MIT |
 | `Plain Craft Launcher 2/MitCore/LwjglPatchCore.vb` | 实例 JSON 内 LWJGL 3.x 版本校验、升级补丁替换（安全拒绝 2.x 不兼容版本） | MIT |
+| `Plain Craft Launcher 2/MitCore/McServerPingCore.vb` | Minecraft 服务器收藏列表存储与 SLP 探测辅助封装 | MIT |
 | `Plain Craft Launcher 2/MitCore/ModConfigEditorCore.vb` | TOML / JSON / JSON5 / CFG 配置文件可视化解析、注释保留、搜索与 `.bak` 备份回写 | MIT |
 | `Plain Craft Launcher 2/MitCore/ModHardlinkPoolCore.vb` | 跨实例 CAS 内容寻址 NTFS 硬链接（`CreateHardLinkW`）去重池、原子替换与一键还原 | MIT |
 | `Plain Craft Launcher 2/MitCore/ModNbt.vb` | 纯 .NET NBT 二进制序列化解析与 Minecraft `servers.dat` / `.litematic` / `.schem` 元数据读写 | MIT |
 | `Plain Craft Launcher 2/MitCore/NetworkProxyCore.vb` | HTTP / SOCKS5 代理 URI 校验、认证封装及本地 SOCKS5-to-HTTP TCP 中继转发器 | MIT |
 | `Plain Craft Launcher 2/MitCore/OptionsKeybindCore.vb` | `options.txt` 分类解析、跨实例按键/画面/音频选择性迁移（自动 `.bak` 备份）与冲突检测/一键解绑 | MIT |
 | `Plain Craft Launcher 2/MitCore/OptionsTemplateCore.vb` | 全局 `options.txt` 模板项提取与非覆盖式安全合并引擎 | MIT |
+| `Plain Craft Launcher 2/MitCore/ResourceBatchUpdaterCore.vb` | 基于 Modrinth API 的 Mod / 材质包 / 光影包批量更新检测与 `.bak` 安全替换 | MIT |
+| `Plain Craft Launcher 2/MitCore/ResourceSearchCache.vb` | 线程安全有界 LRU + TTL 社区资源检索结果缓存 | MIT |
 | `Plain Craft Launcher 2/MitCore/ScaffoldingProtocolCore.vb` | 联机房间码生成校验及兼容 Scaffolding 协议的房主 TCP 服务端 / 访客心跳客户端 | MIT |
 | `Plain Craft Launcher 2/MitCore/SecurityAndWin32Core.vb` | Windows DPAPI 当前用户范围凭据保护、Win32 无边框全屏及用户钩子命令安全构建封装 | MIT |
 | `Plain Craft Launcher 2/MitCore/ServerConfigAndPluginCore.vb` | 服务端插件元数据 (`plugin.yml` / `paper-plugin.yml` / `bungee.yml` / `velocity-plugin.json`) 解析、依赖检查、性能优化配置读写与 Aikar/ZGC 启动参数构建 | MIT |

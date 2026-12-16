@@ -48,12 +48,13 @@ Public Class MyLocalModItem
         Set(Tags As List(Of String))
             PanTags.Children.Clear()
             PanTags.Visibility = If(Tags.Any(), Visibility.Visible, Visibility.Collapsed)
+            Dim IsDark = IsThemeDark()
             For Each TagText In Tags
                 Dim BorderTag As New Border With {
-                    .Background = New MyColor("#0A000000"), .Padding = New Thickness(3, 1, 3, 1), .CornerRadius = New CornerRadius(3),
+                    .Background = If(IsDark, CType(New MyColor("#1CFFFFFF"), Brush), New MyColor("#0E000000")), .Padding = New Thickness(3, 1, 3, 1), .CornerRadius = New CornerRadius(3),
                     .Margin = New Thickness(0, 0, 3, 0), .SnapsToDevicePixels = True, .UseLayoutRounding = False}
                 Dim LabTag As New TextBlock With {
-                    .Text = TagText, .Foreground = New MyColor("#B0B0B0"), .FontSize = 11}
+                    .Text = LocalizationCore.TranslateText(TagText), .Foreground = If(IsDark, CType(New MyColor("#B8B8B8"), Brush), New MyColor("#767676")), .FontSize = 11}
                 BorderTag.Child = LabTag
                 PanTags.Children.Add(BorderTag)
             Next

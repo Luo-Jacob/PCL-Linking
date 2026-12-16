@@ -729,19 +729,45 @@ Public Class PageToolsSkin3D
     End Sub
 
     Private Shared Function FetchSkinByUsername(UserName As String) As (Bytes As Byte(), IsSlim As Boolean, CapeBytes As Byte())
+        Dim CleanInput = If(UserName, "").Trim()
         Using Client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(15)}
-            Using Resp = Client.GetAsync($"https://api.mojang.com/users/profiles/minecraft/{Uri.EscapeDataString(UserName)}").GetAwaiter().GetResult()
-                If Resp.StatusCode = System.Net.HttpStatusCode.NoContent OrElse Resp.StatusCode = System.Net.HttpStatusCode.NotFound Then
-                    Throw New Exception("未找到该正版玩家")
+            Dim NormalizedHex = CleanInput.Replace("-", "")
+            If NormalizedHex.Length = 32 AndAlso System.Text.RegularExpressions.Regex.IsMatch(NormalizedHex, "^[0-9a-fA-F]{32}$") Then
+                Return FetchProfileSkinWithClient(Client, $"https://sessionserver.mojang.com/session/minecraft/profile/{NormalizedHex}")
+            End If
+            Try
+                Using Resp = Client.GetAsync($"https://api.mojang.com/users/profiles/minecraft/{Uri.EscapeDataString(CleanInput)}").GetAwaiter().GetResult()
+                    If Resp.StatusCode = System.Net.HttpStatusCode.NoContent OrElse Resp.StatusCode = System.Net.HttpStatusCode.NotFound Then
+                        Throw New Exception("未找到该正版玩家")
+                    End If
+                    Resp.EnsureSuccessStatusCode()
+                    Dim UuidResp = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                    If String.IsNullOrWhiteSpace(UuidResp) Then Throw New Exception("未找到该正版玩家")
+                    Dim UuidJson = Newtonsoft.Json.Linq.JObject.Parse(UuidResp)
+                    Dim Uuid = UuidJson("id")?.ToString()
+                    If String.IsNullOrEmpty(Uuid) Then Throw New Exception("未找到该正版玩家")
+                    Return FetchProfileSkinWithClient(Client, $"https://sessionserver.mojang.com/session/minecraft/profile/{Uuid}")
+                End Using
+            Catch ex As Exception
+                If ex.Message.Contains("未找到该正版玩家") Then Throw
+                '若 Mojang 官方 API 波动，回退尝试 Ashcon / Crafatar 公开接口
+                Dim AshResp = Client.GetStringAsync($"https://api.ashcon.app/mojang/v2/user/{Uri.EscapeDataString(CleanInput)}").GetAwaiter().GetResult()
+                Dim AshJson = Newtonsoft.Json.Linq.JObject.Parse(AshResp)
+                Dim SkinUrl = AshJson("textures")?("skin")?("url")?.ToString()
+                If String.IsNullOrWhiteSpace(SkinUrl) Then Throw
+                Dim IsSlim = AshJson("textures")?("slim")?.ToObject(Of Boolean)() = True
+                Dim SkinBytes = DownloadTextureBytesChecked(Client, SkinUrl, Required:=True)
+                Dim CapeBytes As Byte() = Nothing
+                Dim CapeUrl = AshJson("textures")?("cape")?("url")?.ToString()
+                If Not String.IsNullOrWhiteSpace(CapeUrl) Then
+                    Try
+                        CapeBytes = DownloadTextureBytesChecked(Client, CapeUrl, Required:=False)
+                    Catch
+                        CapeBytes = Nothing
+                    End Try
                 End If
-                Resp.EnsureSuccessStatusCode()
-                Dim UuidResp = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                If String.IsNullOrWhiteSpace(UuidResp) Then Throw New Exception("未找到该正版玩家")
-                Dim UuidJson = Newtonsoft.Json.Linq.JObject.Parse(UuidResp)
-                Dim Uuid = UuidJson("id")?.ToString()
-                If String.IsNullOrEmpty(Uuid) Then Throw New Exception("未找到该正版玩家")
-                Return FetchProfileSkinWithClient(Client, $"https://sessionserver.mojang.com/session/minecraft/profile/{Uuid}")
-            End Using
+                Return (SkinBytes, IsSlim, CapeBytes)
+            End Try
         End Using
     End Function
 
@@ -1006,32 +1032,54 @@ Public Class PageToolsSkin3D
         End Sub, "Fetch MS Capes")
     End Sub
 
+    Private Sub ComboOnlineSkinSource_SelectionChanged() Handles ComboOnlineSkinSource.SelectionChanged
+        If RowCustomSkinSite Is Nothing OrElse ComboOnlineSkinSource Is Nothing Then Return
+        Dim SourceTag = If(TryCast(ComboOnlineSkinSource.SelectedItem, MyComboBoxItem)?.Tag?.ToString(), "littleskin")
+        RowCustomSkinSite.Visibility = If(SourceTag = "custom", Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
     Private Sub BtnSearchOnlineSkin_Click() Handles BtnSearchOnlineSkin.Click
+        Dim SourceTag = If(TryCast(ComboOnlineSkinSource?.SelectedItem, MyComboBoxItem)?.Tag?.ToString(), "littleskin")
         Dim Kw = If(TextSearchOnlineSkin.Text, "").Trim()
+        If SourceTag = "namemc" Then
+            OpenWebsite(If(String.IsNullOrEmpty(Kw), "https://namemc.com/minecraft-skins", "https://namemc.com/search?q=" & Uri.EscapeDataString(Kw)))
+            Return
+        End If
+        Dim TargetBaseUrl = "https://littleskin.cn"
+        Dim SourceLabel = "LittleSkin 公开皮肤库"
+        If SourceTag = "custom" Then
+            Dim RawSite = If(TextCustomSkinSite?.Text, "").Trim()
+            If String.IsNullOrWhiteSpace(RawSite) Then
+                Hint("请先输入自定义 Blessing Skin / Yggdrasil 皮肤站根地址！", HintType.Red)
+                Return
+            End If
+            TargetBaseUrl = RawSite
+            SourceLabel = RawSite
+        End If
         BtnSearchOnlineSkin.IsEnabled = False
-        LabSkinInfo.Text = LocalizationCore.TranslateText("正在搜索 LittleSkin 公开皮肤库……")
+        LabSkinInfo.Text = LocalizationCore.TranslateText($"正在搜索 {SourceLabel}……")
         RunInNewThread(
         Sub()
             Try
-                Dim Skins = WikiAndCommunityCore.SearchLittleSkinLibrary(Kw, 1)
+                Dim Skins = WikiAndCommunityCore.SearchBlessingSkinLibrary(TargetBaseUrl, Kw, 1)
                 RunInUi(
                 Sub()
                     PanOnlineSkinResults.Children.Clear()
                     If Not Skins.Any() Then
                         PanOnlineSkinResults.Visibility = Visibility.Collapsed
-                        LabSkinInfo.Text = LocalizationCore.TranslateText("LittleSkin 皮肤库没有找到匹配皮肤，请尝试其他关键词。")
+                        LabSkinInfo.Text = LocalizationCore.TranslateText($"{SourceLabel}没有找到匹配皮肤，请尝试其他关键词。")
                         Return
                     End If
                     PanOnlineSkinResults.Visibility = Visibility.Visible
-                    LabSkinInfo.Text = LocalizationCore.TranslateText($"在 LittleSkin 皮肤库找到 {Skins.Count} 款热门皮肤，点击「3D 试穿」或「设为离线皮肤」。")
+                    LabSkinInfo.Text = LocalizationCore.TranslateText($"在 {SourceLabel} 找到 {Skins.Count} 款热门皮肤，点击「3D 试穿」或「设为离线皮肤」。")
                     For Each Sk In Skins.Take(8)
                         Dim LocalSk = Sk
                         Dim RowBorder As New Border With {
                             .Margin = New Thickness(0, 0, 0, 5),
                             .Padding = New Thickness(10, 6, 10, 6),
-                            .CornerRadius = New CornerRadius(6),
-                            .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
+                            .CornerRadius = New CornerRadius(6)
                         }
+                        RowBorder.SetResourceReference(Border.BackgroundProperty, "ColorBrushHalfWhite")
                         Dim G As New Grid()
                         G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
                         G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
@@ -1057,16 +1105,16 @@ Public Class PageToolsSkin3D
                     Next
                 End Sub)
             Catch ex As Exception
-                Logger.Warn(ex, "搜索 LittleSkin 皮肤库失败")
+                Logger.Warn(ex, "搜索在线皮肤库失败")
                 RunInUi(
                 Sub()
-                    LabSkinInfo.Text = LocalizationCore.TranslateText($"搜索 LittleSkin 皮肤库失败：{ex.Message}")
+                    LabSkinInfo.Text = LocalizationCore.TranslateText($"搜索 {SourceLabel} 失败：{ex.Message}")
                     Hint($"搜索在线皮肤库失败：{ex.Message}", HintType.Red)
                 End Sub)
             Finally
                 RunInUi(Sub() BtnSearchOnlineSkin.IsEnabled = True)
             End Try
-        End Sub, "Search LittleSkin Library")
+        End Sub, "Search Online Skin Library")
     End Sub
 
     Private Sub LoadLittleSkinItem(Item As WikiAndCommunityCore.OnlineSkinItem, ApplyToOffline As Boolean)

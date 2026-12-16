@@ -41,6 +41,8 @@ Public Module ModFriends
         Public Property Password As String = ""
         Public Property Remark As String = ""
         Public Property VerifiedUtc As Long = 0
+        Public Property IsPinned As Boolean = False
+        Public Property GroupTag As String = ""
 
         Public ReadOnly Property DisplayName As String
             Get
@@ -127,17 +129,20 @@ Public Module ModFriends
         Public Property WebDavConfigEnc As String = ""
         Public Property S3ConfigEnc As String = ""
         Public Property PollSeconds As Integer = 6
+        Public Property TopicSince As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
         Public Property UnreadCounts As New Dictionary(Of String, Integer)
         Public Property GroupUnreadCounts As New Dictionary(Of String, Integer)
     End Class
 
     Public Const MaxEncryptedFileBytes As Long = 10L * 1024L * 1024L
     Private Const MaxManifestJsonBytes As Integer = 2 * 1024 * 1024
+    Private Const MaxSeenEntries As Integer = 6000
     Private Data As FriendData = Nothing
     Private ReadOnly DataLock As New Object
+    Private ReadOnly SeenSet As New HashSet(Of String)(StringComparer.Ordinal)
     Private ReadOnly PollLock As New Object
     Private ReadOnly PollExecLock As New Object
-    Private ReadOnly PollWakeSignal As New ManualResetEventSlim(False)
+    Private ReadOnly PollWakeSignal As New AutoResetEvent(False)
     Private ReadOnly PendingCatchupTopics As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     Private LastImmediatePollTicks As Long = 0
     Private ReadOnly Property DataPath As String
@@ -180,7 +185,20 @@ Public Module ModFriends
                 If Data.Groups Is Nothing Then Data.Groups = New List(Of GroupEntry)
                 If Data.GroupMessages Is Nothing Then Data.GroupMessages = New List(Of FriendMessage)
                 If Data.Seen Is Nothing Then Data.Seen = New List(Of String)
+                SeenSet.Clear()
+                For Each S In Data.Seen
+                    If Not String.IsNullOrEmpty(S) Then SeenSet.Add(S)
+                Next
                 If Data.Blocked Is Nothing Then Data.Blocked = New List(Of String)
+                Dim NormTopicSince As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
+                If Data.TopicSince IsNot Nothing Then
+                    For Each Kv In Data.TopicSince
+                        If Not String.IsNullOrWhiteSpace(Kv.Key) AndAlso Kv.Value > 0 Then
+                            NormTopicSince(Kv.Key.Trim()) = Kv.Value
+                        End If
+                    Next
+                End If
+                Data.TopicSince = NormTopicSince
                 If Data.UnreadCounts Is Nothing Then Data.UnreadCounts = New Dictionary(Of String, Integer)
                 Dim NormGrpUnread As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
                 If Data.GroupUnreadCounts IsNot Nothing Then
@@ -212,11 +230,27 @@ Public Module ModFriends
         End SyncLock
     End Function
 
+    Private Function IsSeenLocked(Key As String) As Boolean
+        Return Not String.IsNullOrEmpty(Key) AndAlso SeenSet.Contains(Key)
+    End Function
+
+    Private Function MarkSeenLocked(Key As String) As Boolean
+        If String.IsNullOrEmpty(Key) OrElse Not SeenSet.Add(Key) Then Return False
+        GetData().Seen.Add(Key)
+        Return True
+    End Function
+
     Public Sub SaveData()
         SyncLock DataLock
             Try
                 If Data Is Nothing Then Return
-                If Data.Seen.Count > 1500 Then Data.Seen = Data.Seen.Skip(Data.Seen.Count - 1500).ToList()
+                If Data.Seen.Count > MaxSeenEntries Then
+                    Data.Seen = Data.Seen.Skip(Data.Seen.Count - MaxSeenEntries).ToList()
+                    SeenSet.Clear()
+                    For Each S In Data.Seen
+                        If Not String.IsNullOrEmpty(S) Then SeenSet.Add(S)
+                    Next
+                End If
                 If Data.Messages.Count > 1200 Then Data.Messages = Data.Messages.Skip(Data.Messages.Count - 1200).ToList()
                 If Data.GroupMessages.Count > 1500 Then Data.GroupMessages = Data.GroupMessages.Skip(Data.GroupMessages.Count - 1500).ToList()
                 IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(DataPath))
@@ -281,19 +315,37 @@ Public Module ModFriends
     ''' <summary>自设密码，至少 8 位。</summary>
     Public Function SetMyPassword(NewPassword As String) As String
         If String.IsNullOrWhiteSpace(NewPassword) OrElse NewPassword.Trim.Length < 8 Then Return "密码至少需要 8 位！"
+        Dim OldTopicKeys As List(Of String)
         SyncLock DataLock
-            GetData().MyPassword = NewPassword.Trim
+            Dim D = GetData()
+            OldTopicKeys = D.Friends.Select(Function(f) Topic(f.Id)).ToList()
+            For Each Tp In OldTopicKeys
+                D.TopicSince.Remove(Tp)
+            Next
+            D.MyPassword = NewPassword.Trim
+            For Each F In D.Friends
+                PendingCatchupTopics.Add(Topic(F.Id))
+            Next
         End SyncLock
         SaveData()
+        TriggerImmediatePoll(Force:=True)
         Return Nothing
     End Function
 
     ''' <summary>重新生成一个 20 位密码。</summary>
     Public Sub RegenerateMyPassword()
         SyncLock DataLock
-            GetData().MyPassword = RandomPassword(20)
+            Dim D = GetData()
+            For Each F In D.Friends
+                D.TopicSince.Remove(Topic(F.Id))
+            Next
+            D.MyPassword = RandomPassword(20)
+            For Each F In D.Friends
+                PendingCatchupTopics.Add(Topic(F.Id))
+            Next
         End SyncLock
         SaveData()
+        TriggerImmediatePoll(Force:=True)
     End Sub
 
     Public Function AddFriend(Id As String, Password As String, Remark As String) As String
@@ -315,12 +367,14 @@ Public Module ModFriends
                 End If
                 If Not String.IsNullOrWhiteSpace(Remark) Then Existing.Remark = Remark
             End If
-            '重新添加即视为解除屏蔽并加入 12 小时补拉列表
+            '重新添加即视为解除屏蔽，并重置该好友主题游标以触发完整 12 小时补拉
             D.Blocked.RemoveAll(Function(x) x = Id)
-            PendingCatchupTopics.Add(Topic(Id))
+            Dim Tp = Topic(Id)
+            D.TopicSince.Remove(Tp)
+            PendingCatchupTopics.Add(Tp)
         End SyncLock
         SaveData()
-        TriggerImmediatePoll()
+        TriggerImmediatePoll(Force:=True)
         Return Nothing
     End Function
 
@@ -332,6 +386,7 @@ Public Module ModFriends
     Public Sub RemoveFriend(Id As String, Optional AlsoBlock As Boolean = True)
         Dim D = GetData()
         SyncLock DataLock
+            Try : D.TopicSince.Remove(Topic(Id)) : Catch : End Try
             D.Friends.RemoveAll(Function(f) f.Id = Id)
             D.UnreadCounts.Remove(Id)
             If AlsoBlock Then
@@ -375,6 +430,28 @@ Public Module ModFriends
         RaiseEvent MessagesChanged()
     End Sub
 
+    Public Sub SetFriendPinned(Id As String, Pinned As Boolean)
+        Dim D = GetData()
+        SyncLock DataLock
+            Dim F = D.Friends.FirstOrDefault(Function(x) x.Id = Id)
+            If F Is Nothing Then Return
+            F.IsPinned = Pinned
+        End SyncLock
+        SaveData()
+        RaiseEvent MessagesChanged()
+    End Sub
+
+    Public Sub SetFriendGroupTag(Id As String, GroupTag As String)
+        Dim D = GetData()
+        SyncLock DataLock
+            Dim F = D.Friends.FirstOrDefault(Function(x) x.Id = Id)
+            If F Is Nothing Then Return
+            F.GroupTag = If(GroupTag, "").Trim()
+        End SyncLock
+        SaveData()
+        RaiseEvent MessagesChanged()
+    End Sub
+
     ''' <summary>尝试从粘贴的名片文本中解析出 10 位 ID 与密码。</summary>
     Public Function TryParseCard(Input As String, ByRef Id As String, ByRef Password As String) As Boolean
         Id = ""
@@ -403,7 +480,7 @@ Public Module ModFriends
 
     Public Function GetLastMessage(FriendId As String) As FriendMessage
         SyncLock DataLock
-            Return GetData().Messages.Where(Function(m) m.PeerId = FriendId).OrderByDescending(Function(m) m.Time).FirstOrDefault()
+            Return GetData().Messages.Where(Function(m) m.PeerId = FriendId).OrderBy(Function(m) m.Time).LastOrDefault()
         End SyncLock
     End Function
 
@@ -436,12 +513,15 @@ Public Module ModFriends
             .CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
         }
         SyncLock DataLock
-            GetData().Groups.Add(Entry)
-            PendingCatchupTopics.Add(GroupTopic(Entry.Id))
+            Dim D = GetData()
+            D.Groups.Add(Entry)
+            Dim Gtp = GroupTopic(Entry.Id)
+            D.TopicSince.Remove(Gtp)
+            PendingCatchupTopics.Add(Gtp)
         End SyncLock
         SaveData()
         RaiseEvent MessagesChanged()
-        TriggerImmediatePoll()
+        TriggerImmediatePoll(Force:=True)
         Return Entry
     End Function
 
@@ -466,11 +546,13 @@ Public Module ModFriends
                 Existing.Secret = Secret
                 If Not String.IsNullOrWhiteSpace(GroupName) Then Existing.Name = GroupName
             End If
-            PendingCatchupTopics.Add(GroupTopic(GroupId))
+            Dim Gtp = GroupTopic(GroupId)
+            D.TopicSince.Remove(Gtp)
+            PendingCatchupTopics.Add(Gtp)
         End SyncLock
         SaveData()
         RaiseEvent MessagesChanged()
-        TriggerImmediatePoll()
+        TriggerImmediatePoll(Force:=True)
         Return Nothing
     End Function
 
@@ -478,6 +560,7 @@ Public Module ModFriends
         Dim NormId = If(GroupId, "").Trim().ToUpperInvariant()
         Dim D = GetData()
         SyncLock DataLock
+            Try : D.TopicSince.Remove(GroupTopic(NormId)) : Catch : End Try
             D.Groups.RemoveAll(Function(g) String.Equals(g.Id, NormId, StringComparison.OrdinalIgnoreCase))
             D.GroupUnreadCounts.Remove(NormId)
             D.GroupMessages.RemoveAll(Function(m) String.Equals(m.PeerId, NormId, StringComparison.OrdinalIgnoreCase))
@@ -547,7 +630,7 @@ Public Module ModFriends
     Public Function GetGroupLastMessage(GroupId As String) As FriendMessage
         Dim NormId = If(GroupId, "").Trim().ToUpperInvariant()
         SyncLock DataLock
-            Return GetData().GroupMessages.Where(Function(m) String.Equals(m.PeerId, NormId, StringComparison.OrdinalIgnoreCase)).OrderByDescending(Function(m) m.Time).FirstOrDefault()
+            Return GetData().GroupMessages.Where(Function(m) String.Equals(m.PeerId, NormId, StringComparison.OrdinalIgnoreCase)).OrderBy(Function(m) m.Time).LastOrDefault()
         End SyncLock
     End Function
 
@@ -1104,7 +1187,12 @@ Public Module ModFriends
         If If(TemplateMsg.Text, "").Length > 2000 Then Return "单条消息最多 2000 字！"
 
         Dim Ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-        Dim Nonce = RandomPassword(12)
+        Dim Nonce As String
+        If Not String.IsNullOrEmpty(ExistingLocalId) AndAlso ExistingLocalId.StartsWith("local-", StringComparison.OrdinalIgnoreCase) AndAlso ExistingLocalId.Length > 6 Then
+            Nonce = ExistingLocalId.Substring(6)
+        Else
+            Nonce = RandomPassword(12)
+        End If
         Dim PayloadJson As String
         SyncLock DataLock
             TemplateMsg.IsGroup = IsGroup
@@ -1137,8 +1225,16 @@ Public Module ModFriends
                 Envelope.Add("mac", New JValue(MacOf($"1|{D.MyId}|{NormTarget}|{Ts}|{Nonce}|{Cipher}", ChanKeys.MacKey)))
             End If
             Dim Url = Relay() & "/" & ChanKeys.TopicName
-            NetRequestByClient(Url, HttpMethod.Post, Content:=Envelope.ToString(Newtonsoft.Json.Formatting.None),
-                               ContentType:="text/plain; charset=utf-8", Timeout:=12000, MakeLog:=False)
+            Dim BodyJson = Envelope.ToString(Newtonsoft.Json.Formatting.None)
+            For Attempt As Integer = 1 To 2
+                Try
+                    NetRequestByClient(Url, HttpMethod.Post, Content:=BodyJson,
+                                       ContentType:="text/plain; charset=utf-8", Timeout:=12000, MakeLog:=False)
+                    Exit For
+                Catch exPost As Exception When Attempt = 1 AndAlso (TypeOf exPost Is IOException OrElse TypeOf exPost Is Net.WebException OrElse TypeOf exPost Is TimeoutException OrElse TypeOf exPost Is HttpRequestException)
+                    Thread.Sleep(600)
+                End Try
+            Next
             SyncLock DataLock
                 TemplateMsg.SendFailed = False
                 TemplateMsg.SendError = ""
@@ -1242,9 +1338,10 @@ Public Module ModFriends
         Public Keys As ChannelKeys
     End Class
 
-    ''' <summary>拉取一次所有好友与群聊的新消息（单次 HTTP 请求订阅全部主题）。</summary>
-    Public Sub PollOnce()
+    ''' <summary>拉取一次所有好友与群聊的新消息（分片 HTTP 订阅，按主题推进游标，成功至少一批则返回 True）。</summary>
+    Public Function PollOnce() As Boolean
         SyncLock PollExecLock
+            Const MaxTopicsPerChunk As Integer = 12
             Dim D = GetData()
             Dim TopicMap As New Dictionary(Of String, PollTopicItem)(StringComparer.OrdinalIgnoreCase)
             Dim AllTopics As New List(Of String)
@@ -1252,7 +1349,7 @@ Public Module ModFriends
             Dim MyIdSnap As String
             Dim SinceSnap As Long
             SyncLock DataLock
-                If D.Friends.Count = 0 AndAlso D.Groups.Count = 0 Then Return
+                If D.Friends.Count = 0 AndAlso D.Groups.Count = 0 Then Return True
                 For Each F In D.Friends
                     Try
                         Dim Keys = DerivePairKeys(F.Id)
@@ -1264,7 +1361,10 @@ Public Module ModFriends
                             .Keys = Keys
                         }
                         AllTopics.Add(Keys.TopicName)
-                        If PendingCatchupTopics.Contains(Keys.TopicName) Then CatchupTopics.Add(Keys.TopicName)
+                        Dim SavedTpSince As Long = 0
+                        If PendingCatchupTopics.Contains(Keys.TopicName) OrElse Not D.TopicSince.TryGetValue(Keys.TopicName, SavedTpSince) OrElse SavedTpSince <= 0 Then
+                            CatchupTopics.Add(Keys.TopicName)
+                        End If
                     Catch exTopic As Exception
                         Logger.Warn(exTopic, $"派生好友主题失败：{F.Id}")
                     End Try
@@ -1279,7 +1379,10 @@ Public Module ModFriends
                             .Keys = Keys
                         }
                         AllTopics.Add(Keys.TopicName)
-                        If PendingCatchupTopics.Contains(Keys.TopicName) Then CatchupTopics.Add(Keys.TopicName)
+                        Dim SavedGrpSince As Long = 0
+                        If PendingCatchupTopics.Contains(Keys.TopicName) OrElse Not D.TopicSince.TryGetValue(Keys.TopicName, SavedGrpSince) OrElse SavedGrpSince <= 0 Then
+                            CatchupTopics.Add(Keys.TopicName)
+                        End If
                     Catch exTopic As Exception
                         Logger.Warn(exTopic, $"派生群聊主题失败：{G.Id}")
                     End Try
@@ -1287,40 +1390,65 @@ Public Module ModFriends
                 MyIdSnap = D.MyId
                 SinceSnap = D.Since
             End SyncLock
-            If Not AllTopics.Any() Then Return
+            If Not AllTopics.Any() Then Return True
 
             Dim NowSec As Long = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-            Dim CatchupRaw As String = Nothing
-            Dim CatchupSucceeded As Boolean = False
+            Dim CatchupHandled As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            Dim RawPayloads As New List(Of (Topics As List(Of String), BaseSince As Long, ServerUtc As Long, IsCatchup As Boolean, Raw As String))
+            Dim AnyHttpSuccess As Boolean = False
+
             If CatchupTopics.Any() Then
-                Dim CatchupSince = Math.Max(0L, Math.Min(Math.Max(0L, SinceSnap - 5), NowSec - 12L * 3600L))
-                Dim CatchupUrl = Relay() & "/" & String.Join(",", CatchupTopics) &
-                                 "/json?poll=1&since=" & CatchupSince &
-                                 "&_=" & DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                Try
-                    CatchupRaw = NetRequestByClient(CatchupUrl, HttpMethod.Get, Timeout:=12000, MakeLog:=False)
-                    CatchupSucceeded = True
-                    SyncLock DataLock
-                        For Each Tp In CatchupTopics
-                            PendingCatchupTopics.Remove(Tp)
-                        Next
-                    End SyncLock
-                Catch ex As Exception
-                    Logger.Warn(ex, "新加好友/群聊 12 小时历史补拉失败")
-                End Try
+                '使用 since=all（免疫本地时钟偏差），全量补拉中继保留的全部历史消息
+                For i As Integer = 0 To CatchupTopics.Count - 1 Step MaxTopicsPerChunk
+                    Dim Chunk = CatchupTopics.Skip(i).Take(MaxTopicsPerChunk).ToList()
+                    Dim CatchupUrl = Relay() & "/" & String.Join(",", Chunk) &
+                                     "/json?poll=1&since=all" &
+                                     "&_=" & DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    Try
+                        Dim Raw = NetRequestByClient(CatchupUrl, HttpMethod.Get, Timeout:=15000, MakeLog:=False)
+                        Dim SrvSec As Long = 0
+                        ModNet.TryGetServerUtcSec(CatchupUrl, SrvSec)
+                        AnyHttpSuccess = True
+                        RawPayloads.Add((Chunk, 0, SrvSec, True, Raw))
+                        SyncLock DataLock
+                            For Each Tp In Chunk
+                                PendingCatchupTopics.Remove(Tp)
+                                CatchupHandled.Add(Tp)
+                            Next
+                        End SyncLock
+                    Catch ex As Exception
+                        Logger.Warn(ex, "新加/离线好友与群聊历史补拉失败")
+                    End Try
+                Next
             End If
 
-            Dim RegularTopics = If(CatchupSucceeded, AllTopics.Where(Function(tp) Not CatchupTopics.Contains(tp, StringComparer.OrdinalIgnoreCase)).ToList(), AllTopics)
-            Dim RegularRaw As String = Nothing
+            Dim RegularTopics = AllTopics.Where(Function(tp) Not CatchupHandled.Contains(tp)).ToList()
             If RegularTopics.Any() Then
-                Dim Url = Relay() & "/" & String.Join(",", RegularTopics) &
-                          "/json?poll=1&since=" & Math.Max(0, SinceSnap - 5) &
-                          "&_=" & DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                Try
-                    RegularRaw = NetRequestByClient(Url, HttpMethod.Get, Timeout:=12000, MakeLog:=False)
-                Catch ex As Exception
-                    Logger.Warn(ex, "好友/群聊消息拉取失败")
-                End Try
+                For i As Integer = 0 To RegularTopics.Count - 1 Step MaxTopicsPerChunk
+                    Dim Chunk = RegularTopics.Skip(i).Take(MaxTopicsPerChunk).ToList()
+                    Dim ChunkMinSince As Long = Long.MaxValue
+                    SyncLock DataLock
+                        For Each Tp In Chunk
+                            Dim TpSince As Long = 0
+                            If D.TopicSince.TryGetValue(Tp, TpSince) AndAlso TpSince > 0 AndAlso TpSince < ChunkMinSince Then
+                                ChunkMinSince = TpSince
+                            End If
+                        Next
+                    End SyncLock
+                    Dim QuerySinceArg As String = If(ChunkMinSince = Long.MaxValue, "all", Math.Max(0L, ChunkMinSince - 30L).ToString())
+                    Dim Url = Relay() & "/" & String.Join(",", Chunk) &
+                              "/json?poll=1&since=" & QuerySinceArg &
+                              "&_=" & DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                    Try
+                        Dim Raw = NetRequestByClient(Url, HttpMethod.Get, Timeout:=12000, MakeLog:=False)
+                        Dim SrvSec As Long = 0
+                        ModNet.TryGetServerUtcSec(Url, SrvSec)
+                        AnyHttpSuccess = True
+                        RawPayloads.Add((Chunk, If(ChunkMinSince = Long.MaxValue, 0, ChunkMinSince), SrvSec, False, Raw))
+                    Catch ex As Exception
+                        Logger.Warn(ex, "好友/群聊消息拉取失败")
+                    End Try
+                Next
             End If
 
             Dim NewMessages As New List(Of FriendMessage)
@@ -1328,12 +1456,33 @@ Public Module ModFriends
             Dim PongTargets As New HashSet(Of String)
             Dim Changed As Boolean = False
 
-            If Not String.IsNullOrWhiteSpace(CatchupRaw) Then
-                If ProcessPollRawLines(D, CatchupRaw, TopicMap, MyIdSnap, SinceSnap, NewMessages, NewSyncMessages, PongTargets) Then Changed = True
-            End If
-            If Not String.IsNullOrWhiteSpace(RegularRaw) Then
-                If ProcessPollRawLines(D, RegularRaw, TopicMap, MyIdSnap, SinceSnap, NewMessages, NewSyncMessages, PongTargets) Then Changed = True
-            End If
+            For Each Entry In RawPayloads
+                Dim TopicLatest As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
+                If Not String.IsNullOrWhiteSpace(Entry.Raw) Then
+                    If ProcessPollRawLines(D, Entry.Raw, TopicMap, MyIdSnap, TopicLatest, NewMessages, NewSyncMessages, PongTargets) Then Changed = True
+                End If
+                '以服务端 Date 时钟推进该批成功主题的游标（保留 15s 重叠），避免空闲主题长期卡住导致反复重拉 12h 历史与 429 限流；
+                '切勿用全局 SinceSnap 污染未成功拉取或新建的主题
+                Dim ClockBase As Long = If(Entry.ServerUtc > 0, Entry.ServerUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                Dim SafeServerCursor As Long = Math.Max(0L, ClockBase - 15L)
+                SyncLock DataLock
+                    For Each Tp In Entry.Topics
+                        Dim MaxEv As Long = 0
+                        TopicLatest.TryGetValue(Tp, MaxEv)
+                        Dim PrevTp As Long = 0
+                        D.TopicSince.TryGetValue(Tp, PrevTp)
+                        Dim Candidate As Long = Math.Max(PrevTp, Math.Max(MaxEv, SafeServerCursor))
+                        If Candidate > PrevTp Then
+                            D.TopicSince(Tp) = Candidate
+                            Changed = True
+                        End If
+                        If MaxEv > D.Since Then
+                            D.Since = MaxEv
+                            Changed = True
+                        End If
+                    Next
+                End SyncLock
+            Next
 
             If Changed Then SaveData()
 
@@ -1355,20 +1504,26 @@ Public Module ModFriends
                 RaiseEvent FriendMessageReceived(Msg)
             Next
             If NewMessages.Any() OrElse Changed Then RaiseEvent MessagesChanged()
+            Return AnyHttpSuccess
         End SyncLock
+    End Function
+
+    Private Sub RecordTopicLatest(TopicLatest As Dictionary(Of String, Long), TopicName As String, EvTime As Long)
+        Dim Cur As Long = 0
+        TopicLatest.TryGetValue(TopicName, Cur)
+        If EvTime > Cur Then TopicLatest(TopicName) = EvTime
     End Sub
 
     Private Function ProcessPollRawLines(D As FriendData,
                                          Raw As String,
                                          TopicMap As Dictionary(Of String, PollTopicItem),
                                          MyIdSnap As String,
-                                         SinceSnap As Long,
+                                         TopicLatest As Dictionary(Of String, Long),
                                          NewMessages As List(Of FriendMessage),
                                          NewSyncMessages As List(Of FriendMessage),
                                          PongTargets As HashSet(Of String)) As Boolean
         Dim Added As Integer = 0
         Dim VerifiedChanged As Boolean = False
-        Dim Latest As Long = SinceSnap
         Dim SeenAdded As Boolean = False
         Dim NowSec As Long = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
 
@@ -1385,9 +1540,8 @@ Public Module ModFriends
                 Dim Id = Ev.Value(Of String)("id")
                 If String.IsNullOrEmpty(Id) Then Continue For
                 Dim EvTime = Ev.Value(Of Long)("time")
-                If EvTime > Latest Then Latest = EvTime
                 SyncLock DataLock
-                    If D.Seen.Contains(Id) Then Continue For
+                    If IsSeenLocked(Id) Then Continue For
                 End SyncLock
 
                 Dim MsgRaw = Ev.Value(Of String)("message")
@@ -1396,7 +1550,7 @@ Public Module ModFriends
                 Dim Ver = Env.Value(Of Integer)("v")
                 Dim FromId = Env.Value(Of String)("from")
                 Dim Ts = Env.Value(Of Long)("ts")
-                If Ts < NowSec - 36L * 3600L OrElse Ts > NowSec + 600L Then
+                If Ts < NowSec - 36L * 3600L OrElse Ts > NowSec + 3600L Then
                     Logger.Warn($"丢弃时间窗口异常的消息（来自 {FromId}，ts={Ts}）")
                     Continue For
                 End If
@@ -1408,6 +1562,13 @@ Public Module ModFriends
                 If Not Item.IsGroup Then
                     If Ver <> 1 Then Continue For
                     Dim ToId = Env.Value(Of String)("to")
+                    If FromId = MyIdSnap AndAlso ToId = Item.Id Then
+                        SyncLock DataLock
+                            If MarkSeenLocked(Id) Then SeenAdded = True
+                        End SyncLock
+                        RecordTopicLatest(TopicLatest, TopicName, EvTime)
+                        Continue For
+                    End If
                     If ToId <> MyIdSnap OrElse FromId <> Item.Id Then Continue For
                     SyncLock DataLock
                         If D.Blocked.Contains(FromId) Then Continue For
@@ -1419,10 +1580,7 @@ Public Module ModFriends
                     End If
                     Dim NonceKey = "n:" & FromId & ":" & Nonce
                     SyncLock DataLock
-                        If D.Seen.Contains(Id) OrElse D.Seen.Contains(NonceKey) Then Continue For
-                        D.Seen.Add(Id)
-                        D.Seen.Add(NonceKey)
-                        SeenAdded = True
+                        If IsSeenLocked(Id) OrElse IsSeenLocked(NonceKey) Then Continue For
                     End SyncLock
 
                     Dim Payload = JObject.Parse(DecryptText(Cipher, Item.Keys.EncKey))
@@ -1435,24 +1593,35 @@ Public Module ModFriends
                         Msg.SenderName = Item.DefaultLabel
                     End If
 
-                    Dim StillExists As Boolean = False
+                    Dim Inserted As Boolean = False
                     SyncLock DataLock
-                        Dim LiveF = D.Friends.FirstOrDefault(Function(x) x.Id = Item.Id)
-                        If LiveF IsNot Nothing Then
-                            StillExists = True
-                            If LiveF.VerifiedUtc <= 0 OrElse (NowSec - LiveF.VerifiedUtc) > 300 Then
-                                LiveF.VerifiedUtc = NowSec
-                                VerifiedChanged = True
-                            End If
-                            If Msg.Kind <> "ping" AndAlso Msg.Kind <> "pong" Then
-                                D.Messages.Add(Msg)
-                                Dim CurUnread As Integer = 0
-                                D.UnreadCounts.TryGetValue(LiveF.Id, CurUnread)
-                                D.UnreadCounts(LiveF.Id) = CurUnread + 1
+                        If Not IsSeenLocked(Id) AndAlso Not IsSeenLocked(NonceKey) Then
+                            Dim LiveF = D.Friends.FirstOrDefault(Function(x) x.Id = Item.Id)
+                            If LiveF IsNot Nothing Then
+                                If LiveF.VerifiedUtc <= 0 OrElse (NowSec - LiveF.VerifiedUtc) > 300 Then
+                                    LiveF.VerifiedUtc = NowSec
+                                    VerifiedChanged = True
+                                End If
+                                If Msg.Kind <> "ping" AndAlso Msg.Kind <> "pong" Then
+                                    Dim AlreadyStored = D.Messages.Any(Function(m) String.Equals(m.Id, Id, StringComparison.Ordinal))
+                                    If Not AlreadyStored Then
+                                        D.Messages.Add(Msg)
+                                        Dim CurUnread As Integer = 0
+                                        D.UnreadCounts.TryGetValue(LiveF.Id, CurUnread)
+                                        D.UnreadCounts(LiveF.Id) = CurUnread + 1
+                                        Inserted = True
+                                    End If
+                                Else
+                                    Inserted = True
+                                End If
+                                MarkSeenLocked(Id)
+                                MarkSeenLocked(NonceKey)
+                                SeenAdded = True
                             End If
                         End If
                     End SyncLock
-                    If Not StillExists Then Continue For
+                    RecordTopicLatest(TopicLatest, TopicName, EvTime)
+                    If Not Inserted Then Continue For
                     If Msg.Kind = "ping" Then
                         PongTargets.Add(Item.Id)
                         Continue For
@@ -1466,7 +1635,14 @@ Public Module ModFriends
                     If Ver <> 2 Then Continue For
                     Dim GrpId = Env.Value(Of String)("grp")
                     If Not String.Equals(GrpId, Item.Id, StringComparison.OrdinalIgnoreCase) Then Continue For
-                    If String.IsNullOrWhiteSpace(FromId) OrElse FromId = MyIdSnap Then Continue For
+                    If String.IsNullOrWhiteSpace(FromId) Then Continue For
+                    If FromId = MyIdSnap Then
+                        SyncLock DataLock
+                            If MarkSeenLocked(Id) Then SeenAdded = True
+                        End SyncLock
+                        RecordTopicLatest(TopicLatest, TopicName, EvTime)
+                        Continue For
+                    End If
                     SyncLock DataLock
                         If D.Blocked.Contains(FromId) Then Continue For
                     End SyncLock
@@ -1477,10 +1653,7 @@ Public Module ModFriends
                     End If
                     Dim NonceKey = "gn:" & Item.Id & ":" & FromId & ":" & Nonce
                     SyncLock DataLock
-                        If D.Seen.Contains(Id) OrElse D.Seen.Contains(NonceKey) Then Continue For
-                        D.Seen.Add(Id)
-                        D.Seen.Add(NonceKey)
-                        SeenAdded = True
+                        If IsSeenLocked(Id) OrElse IsSeenLocked(NonceKey) Then Continue For
                     End SyncLock
 
                     Dim Payload = JObject.Parse(DecryptText(Cipher, Item.Keys.EncKey))
@@ -1496,20 +1669,29 @@ Public Module ModFriends
                                             "玩家-" & FromId.Substring(Math.Max(0, FromId.Length - 4)))
                     End If
 
-                    Dim StillInGroup As Boolean = False
+                    Dim Inserted As Boolean = False
                     SyncLock DataLock
-                        Dim LiveG = D.Groups.FirstOrDefault(Function(x) String.Equals(x.Id, Item.Id, StringComparison.OrdinalIgnoreCase))
-                        If LiveG IsNot Nothing Then
-                            StillInGroup = True
-                            Dim NormGId = LiveG.Id.Trim().ToUpperInvariant()
-                            Msg.PeerId = NormGId
-                            D.GroupMessages.Add(Msg)
-                            Dim CurUnread As Integer = 0
-                            D.GroupUnreadCounts.TryGetValue(NormGId, CurUnread)
-                            D.GroupUnreadCounts(NormGId) = CurUnread + 1
+                        If Not IsSeenLocked(Id) AndAlso Not IsSeenLocked(NonceKey) Then
+                            Dim LiveG = D.Groups.FirstOrDefault(Function(x) String.Equals(x.Id, Item.Id, StringComparison.OrdinalIgnoreCase))
+                            If LiveG IsNot Nothing Then
+                                Dim NormGId = LiveG.Id.Trim().ToUpperInvariant()
+                                Msg.PeerId = NormGId
+                                Dim AlreadyStored = D.GroupMessages.Any(Function(m) String.Equals(m.Id, Id, StringComparison.Ordinal))
+                                If Not AlreadyStored Then
+                                    D.GroupMessages.Add(Msg)
+                                    Dim CurUnread As Integer = 0
+                                    D.GroupUnreadCounts.TryGetValue(NormGId, CurUnread)
+                                    D.GroupUnreadCounts(NormGId) = CurUnread + 1
+                                    Inserted = True
+                                End If
+                                MarkSeenLocked(Id)
+                                MarkSeenLocked(NonceKey)
+                                SeenAdded = True
+                            End If
                         End If
                     End SyncLock
-                    If Not StillInGroup Then Continue For
+                    RecordTopicLatest(TopicLatest, TopicName, EvTime)
+                    If Not Inserted Then Continue For
                     If Msg.Kind = "inst_sync" Then NewSyncMessages.Add(Msg)
                     NewMessages.Add(Msg)
                     Added += 1
@@ -1519,12 +1701,7 @@ Public Module ModFriends
             End Try
         Next
 
-        Dim PrevSince As Long
-        SyncLock DataLock
-            PrevSince = D.Since
-            D.Since = Math.Max(D.Since, Latest)
-        End SyncLock
-        Return Added > 0 OrElse Latest > PrevSince OrElse SeenAdded OrElse VerifiedChanged
+        Return Added > 0 OrElse SeenAdded OrElse VerifiedChanged
     End Function
 
 #End Region
@@ -1534,12 +1711,12 @@ Public Module ModFriends
     Private PollThread As Thread = Nothing
     Private StopFlag As Integer = 0
 
-    Public Sub TriggerImmediatePoll()
+    Public Sub TriggerImmediatePoll(Optional Force As Boolean = False)
         If Threading.Volatile.Read(StopFlag) = 1 Then Return
         Dim NowTicks = DateTime.UtcNow.Ticks
         Dim PrevTicks = Interlocked.Read(LastImmediatePollTicks)
-        If (NowTicks - PrevTicks) < TimeSpan.FromMilliseconds(1200).Ticks Then Return
-        If Interlocked.CompareExchange(LastImmediatePollTicks, NowTicks, PrevTicks) <> PrevTicks Then Return
+        If Not Force AndAlso (NowTicks - PrevTicks) < TimeSpan.FromMilliseconds(1200).Ticks Then Return
+        Interlocked.Exchange(LastImmediatePollTicks, NowTicks)
         Try
             PollWakeSignal.Set()
         Catch
@@ -1572,18 +1749,25 @@ Public Module ModFriends
     End Sub
 
     Private Sub PollLoop()
+        Dim ConsecutiveFails As Integer = 0
         Do
             If Threading.Volatile.Read(StopFlag) = 1 Then Return
+            Dim PollOk As Boolean = False
             Try
-                PollOnce()
+                PollOk = PollOnce()
             Catch ex As Exception
                 Logger.Warn(ex, "好友消息轮询异常")
             End Try
+            If PollOk Then
+                ConsecutiveFails = 0
+            Else
+                ConsecutiveFails = Math.Min(3, ConsecutiveFails + 1)
+            End If
             If Threading.Volatile.Read(StopFlag) = 1 Then Return
-            Dim Seconds = Math.Max(3, Math.Min(60, GetData().PollSeconds))
+            Dim BaseSeconds = Math.Max(3, Math.Min(60, GetData().PollSeconds))
+            Dim WaitSeconds = If(ConsecutiveFails <= 0, BaseSeconds, Math.Min(30, BaseSeconds * (ConsecutiveFails + 1)))
             Try
-                PollWakeSignal.Wait(Seconds * 1000)
-                PollWakeSignal.Reset()
+                PollWakeSignal.WaitOne(WaitSeconds * 1000)
             Catch
                 If Threading.Volatile.Read(StopFlag) = 1 Then Return
                 Thread.Sleep(1000)
@@ -1611,9 +1795,18 @@ Public Module ModFriends
             Throw New ArgumentException("中继服务器地址必须为有效的 http/https URL（不能含内嵌凭据）！")
         End If
         SyncLock DataLock
-            GetData().RelayUrl = Url.TrimEnd("/"c)
+            Dim D = GetData()
+            D.RelayUrl = Url.TrimEnd("/"c)
+            D.TopicSince.Clear()
+            For Each F In D.Friends
+                PendingCatchupTopics.Add(Topic(F.Id))
+            Next
+            For Each G In D.Groups
+                PendingCatchupTopics.Add(GroupTopic(G.Id))
+            Next
         End SyncLock
         SaveData()
+        TriggerImmediatePoll(Force:=True)
     End Sub
 
     Public Sub ClearHistory(FriendId As String)

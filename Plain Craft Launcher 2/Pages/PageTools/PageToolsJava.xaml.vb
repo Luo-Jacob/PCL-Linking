@@ -27,7 +27,7 @@ Public Class PageToolsJava
         Hint("已刷新 Java 环境体检视图", Log:=False)
     End Sub
 
-    Private Sub RefreshJavaView()
+    Public Sub RefreshJavaView()
         Dim List = Configs.JavaList.Get().ToList()
         Dim HasJ8 = List.Any(Function(j) j.Version IsNot Nothing AndAlso j.Version.Major = 8)
         Dim HasJ17 = List.Any(Function(j) j.Version IsNot Nothing AndAlso j.Version.Major = 17)
@@ -100,14 +100,15 @@ Public Class PageToolsJava
     End Sub
 
     Private Shared Sub UpdateHealthBadge(BorderCtrl As Border, LabCtrl As TextBlock, Label As String, IsOk As Boolean)
+        Dim IsDark = IsThemeDark()
         If IsOk Then
-            BorderCtrl.Background = New SolidColorBrush(Color.FromArgb(&H22, &H16, &HA3, &H4A))
-            LabCtrl.Foreground = New SolidColorBrush(Color.FromRgb(&H15, &H80, &H3D))
-            LabCtrl.Text = $"✓ {Label} 已就绪"
+            BorderCtrl.Background = New SolidColorBrush(Color.FromArgb(If(IsDark, &H38, &H22), &H16, &HA3, &H4A))
+            LabCtrl.Foreground = New SolidColorBrush(If(IsDark, Color.FromRgb(&H4A, &HDE, &H80), Color.FromRgb(&H15, &H80, &H3D)))
+            LabCtrl.Text = LocalizationCore.TranslateText($"✓ {Label} 已就绪")
         Else
-            BorderCtrl.Background = New SolidColorBrush(Color.FromArgb(&H22, &HD9, &H77, &H6))
-            LabCtrl.Foreground = New SolidColorBrush(Color.FromRgb(&HB4, &H53, &H9))
-            LabCtrl.Text = $"! 缺少 {Label}"
+            BorderCtrl.Background = New SolidColorBrush(Color.FromArgb(If(IsDark, &H38, &H22), &HD9, &H77, &H6))
+            LabCtrl.Foreground = New SolidColorBrush(If(IsDark, Color.FromRgb(&HFB, &HBF, &H24), Color.FromRgb(&HB4, &H53, &H9)))
+            LabCtrl.Text = LocalizationCore.TranslateText($"! 缺少 {Label}")
         End If
     End Sub
 

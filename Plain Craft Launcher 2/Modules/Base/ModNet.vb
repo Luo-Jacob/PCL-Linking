@@ -1,8 +1,18 @@
+Imports System.Collections.Concurrent
 Imports System.Net.Sockets
 
 Public Module ModNet
 
 #Region "网络请求"
+
+    Friend ReadOnly ServerClockByHost As New ConcurrentDictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
+
+    Friend Function TryGetServerUtcSec(Url As String, ByRef ServerUtcSec As Long) As Boolean
+        ServerUtcSec = 0
+        Dim Parsed As Uri = Nothing
+        If String.IsNullOrWhiteSpace(Url) OrElse Not Uri.TryCreate(Url, UriKind.Absolute, Parsed) Then Return False
+        Return ServerClockByHost.TryGetValue(Parsed.Host, ServerUtcSec) AndAlso ServerUtcSec > 0
+    End Function
 
     ''' <summary>
     ''' 发送一次网络请求并获取返回内容。
@@ -41,6 +51,8 @@ Public Module ModNet
     ''' 会进行至多 45 秒 3 次的尝试，允许最长 30s 的超时。
     ''' </summary>
     ''' <param name="BackupUrl">如果第一次尝试失败，换用的备用 URL。</param>
+    Private _LastBackupFallbackHintTicks As Long = 0
+
     Public Function NetRequestByClientRetry(Url As String, Optional Method As HttpMethod = Nothing, Optional BackupUrl As String = Nothing,
             Optional Content As Object = Nothing, Optional ContentType As String = Nothing, Optional Accept As String = "*/*",
             Optional Headers As String(,) = Nothing, Optional RequireJson As Boolean = False,
@@ -48,19 +60,20 @@ Public Module ModNet
         Dim RetryCount As Integer = 0
         Dim RetryException As Exception = Nothing
         Dim StartTime As Long = GetTimeMs()
+        Dim UsingBackup As Boolean = False
         Try
 Retry:
+            Dim EffectiveUrl As String = If(UsingBackup AndAlso Not String.IsNullOrWhiteSpace(BackupUrl), BackupUrl, Url)
             Select Case RetryCount
                 Case 0 '正常尝试
-                    Return NetRequestByClient(Url, Method, Content, ContentType, Accept, 10000, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
+                    Return NetRequestByClient(EffectiveUrl, Method, Content, ContentType, Accept, 10000, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
                 Case 1 '慢速重试
                     Thread.Sleep(500)
-                    Return NetRequestByClient(Url, Method, Content, ContentType, Accept, 30000, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
+                    Return NetRequestByClient(EffectiveUrl, Method, Content, ContentType, Accept, 30000, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
                 Case Else '快速重试
-                    If GetTimeMs() - StartTime > 5500 Then
-                        '若前两次加载耗费 5 秒以上，才进行重试
+                    If GetTimeMs() - StartTime > 5500 OrElse UsingBackup Then
                         Thread.Sleep(500)
-                        Return NetRequestByClient(Url, Method, Content, ContentType, Accept, 4000, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
+                        Return NetRequestByClient(EffectiveUrl, Method, Content, ContentType, Accept, 6000, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
                     Else
                         Throw RetryException
                     End If
@@ -70,7 +83,20 @@ Retry:
             If TypeOf ex Is HttpRequestCodeException Then
                 If CType(ex, HttpRequestCodeException).StatusCode = HttpStatusCode.Forbidden Then Throw
                 If CType(ex, HttpRequestCodeException).StatusCode = HttpStatusCode.NotFound Then Throw
-                If CType(ex, HttpRequestCodeException).StatusCode = 429 Then Thread.Sleep(10000) 'Too Many Requests
+                If CType(ex, HttpRequestCodeException).StatusCode = 429 Then
+                    Dim BackoffMs = If(RetryCount = 0, 1200, If(RetryCount = 1, 2800, 5000))
+                    Logger.Warn($"[Net] 触发接口限流 HTTP 429，退避 {BackoffMs}ms 后重试：{Url}")
+                    Thread.Sleep(BackoffMs)
+                End If
+            End If
+            If Not UsingBackup AndAlso Not String.IsNullOrWhiteSpace(BackupUrl) AndAlso Not String.Equals(BackupUrl, Url, StringComparison.OrdinalIgnoreCase) Then
+                UsingBackup = True
+                Logger.Info($"[Net] 主源失败，已自动切换备用线路重试：{BackupUrl}")
+                Dim NowTicks = Environment.TickCount
+                If Math.Abs(NowTicks - _LastBackupFallbackHintTicks) > 15000 Then
+                    _LastBackupFallbackHintTicks = NowTicks
+                    Hint("主下载源异常或限流，已自动切换备用镜像重试…", HintType.Blue, Log:=False)
+                End If
             End If
             '重试
             Select Case RetryCount
@@ -252,6 +278,12 @@ Retry:
                     ClonedRequest.Dispose()
                 End Try
             End Sub)
+            If Response.Headers IsNot Nothing AndAlso Response.Headers.Date.HasValue Then
+                Dim ParsedClockUri As Uri = Nothing
+                If Uri.TryCreate(Url, UriKind.Absolute, ParsedClockUri) AndAlso Not String.IsNullOrEmpty(ParsedClockUri.Host) Then
+                    ServerClockByHost(ParsedClockUri.Host) = Response.Headers.Date.Value.ToUnixTimeSeconds()
+                End If
+            End If
             '读取响应
             Dim ResponseBytes As Byte()
             CancelToken.Dispose() : CancelToken = New CancellationTokenSource(Timeout)
@@ -346,7 +378,7 @@ Retry:
     ''' <summary>
     ''' 速度下限。
     ''' </summary>
-    Public NetTaskSpeedLimitLow As Long = 256 * 1024L '256K/s
+    Public NetTaskSpeedLimitLow As Long = 2 * 1024 * 1024L '2MB/s
     ''' <summary>
     ''' 速度上限。若无限制则为 -1。
     ''' </summary>
@@ -880,7 +912,7 @@ StartSingleThreadDownload:
                     Dim Source As NetSource = GetSource()
                     If Source Is Nothing Then Return Nothing
                     Dim TargetUrl As String = Source.Url
-                    If TargetUrl.Contains("pcl2-server") OrElse TargetUrl.Contains("meloong.com") OrElse TargetUrl.Contains("bmclapi") OrElse TargetUrl.Contains("github.com") OrElse
+                    If TargetUrl.Contains("pcl2-server") OrElse TargetUrl.Contains("meloong.com") OrElse TargetUrl.Contains("bmclapi") OrElse
                        TargetUrl.Contains("optifine.net") OrElse TargetUrl.Contains("momot.rs") Then Return Nothing
                     '寻找最大碎片
                     'FUTURE: 下载引擎重做，计算下载源平均链接时间和线程下载速度，按最高时间节省来开启多线程
@@ -1012,14 +1044,14 @@ NotSupportRange:
                     ResultStream = Cache
                 Else
                     Th.Temp = $"{PathTemp}Download\{Uuid}_{Th.Uuid}_{RandomInteger(0, 999999)}.tmp"
-                    ResultStream = FileUtils.CreateAsStream(Th.Temp)
+                    ResultStream = New BufferedStream(FileUtils.CreateAsStream(Th.Temp), 131072)
                 End If
                 '开始下载
                 CancelToken.Dispose() : CancelToken = New CancellationTokenSource() '重置超时，不再让 CancellationToken 在固定时间后触发（#8488）
                 ResponseStream = Response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
                 If Settings.Get(Of Boolean)("SystemDebugDelay") Then Threading.Thread.Sleep(RandomInteger(50, 3000))
-                Dim ResponseBytes As Byte() = New Byte(16384) {}
-                HttpDataCount = ResponseStream.ReadAsync(ResponseBytes, 0, 16384, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+                Dim ResponseBytes As Byte() = New Byte(65536) {}
+                HttpDataCount = ResponseStream.ReadAsync(ResponseBytes, 0, 65536, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
                 While (IsUnknownSize OrElse Th.DownloadUndone > 0) AndAlso '判断是否下载完成
                             HttpDataCount > 0 AndAlso Not IsProgramEnding AndAlso State < NetState.Merging AndAlso (Not Th.Source.IsFailed OrElse Th.Source.SingleThread = Th)
                     '限速
@@ -1061,7 +1093,7 @@ NotSupportRange:
                         '无数据，且已超时
                         Throw New TimeoutException("操作超时，无数据。")
                     End If
-                    HttpDataCount = ResponseStream.ReadAsync(ResponseBytes, 0, 16384, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+                    HttpDataCount = ResponseStream.ReadAsync(ResponseBytes, 0, 65536, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
                 End While
 SourceBreak:
                 If State = NetState.Canceled OrElse (Th.Source.IsFailed AndAlso Th.Source.SingleThread <> Th) OrElse (Th.DownloadUndone > 0 AndAlso Not IsUnknownSize) Then
@@ -1216,19 +1248,23 @@ Retry:
                         Logger.Trace(Function() $"{LocalName}：下载结束，仅有一个文件，无需合并")
                         FileUtils.Copy(Threads.Temp, LocalPath)
                     Else
-                        '有多个线程，合并
+                        '有多个线程，流式缓冲合并（避免 ReadBytes 大内存分配）
                         Logger.Trace(Function() $"{LocalName}：下载结束，开始合并文件")
-                        Using MergeFile = FileUtils.CreateAsStream(LocalPath)
-                            Using AddWriter As New BinaryWriter(MergeFile)
-                                For Each Thread As NetThread In Threads
-                                    If Thread.DownloadDone = 0 OrElse Thread.Temp Is Nothing Then Continue For
-                                    Using fs = FileUtils.ReadAsStream(Thread.Temp)
-                                        Using TempReader As New BinaryReader(fs)
-                                            AddWriter.Write(TempReader.ReadBytes(Thread.DownloadDone))
-                                        End Using
-                                    End Using
-                                Next
-                            End Using
+                        Dim CopyBuf(131071) As Byte
+                        Using MergeFile = New BufferedStream(FileUtils.CreateAsStream(LocalPath), 131072)
+                            For Each Thread As NetThread In Threads
+                                If Thread.DownloadDone = 0 OrElse Thread.Temp Is Nothing Then Continue For
+                                Using fs = FileUtils.ReadAsStream(Thread.Temp)
+                                    Dim Remaining As Long = Thread.DownloadDone
+                                    While Remaining > 0
+                                        Dim ReadLen As Integer = CInt(Math.Min(CopyBuf.Length, Remaining))
+                                        Dim ActualRead As Integer = fs.Read(CopyBuf, 0, ReadLen)
+                                        If ActualRead <= 0 Then Exit While
+                                        MergeFile.Write(CopyBuf, 0, ActualRead)
+                                        Remaining -= ActualRead
+                                    End While
+                                End Using
+                            Next
                         End Using
                     End If
                     '检查文件
@@ -1753,8 +1789,9 @@ FinishExCatch:
             Dim ThreadStarter =
             Sub(Id As Integer) '0 或 1
                 Try
+                    Dim HadWaiting As Boolean = False
                     While True
-                        Thread.Sleep(20)
+                        Thread.Sleep(If(HadWaiting, 10, 20))
                         '获取文件列表
                         Dim WaitingFiles As New List(Of NetFile)
                         Dim OngoingFiles As New List(Of NetFile)
@@ -1767,16 +1804,18 @@ FinishExCatch:
                                 OngoingFiles.Add(File)
                             End If
                         Next
+                        HadWaiting = WaitingFiles.Any()
                         '为等待中的文件开始线程
                         For Each File As NetFile In WaitingFiles
                             If NetTaskThreadCount >= NetTaskThreadLimit Then Continue While '最大线程数检查
                             Dim NewThread = File.TryBeginThread()
-                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then Thread.Sleep(100) '减少 BMCLAPI 请求频率
+                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then Thread.Sleep(25) '适度平滑 BMCLAPI 请求频率
                         Next
                         '为进行中的文件追加线程
-                        If Speed >= NetTaskSpeedLimitLow Then Continue While '下载速度足够，无需新增
+                        Dim SplitBoostOnly As Boolean = (Speed >= NetTaskSpeedLimitLow)
                         For Each File As NetFile In OngoingFiles
                             If NetTaskThreadCount >= NetTaskThreadLimit Then Continue While '最大线程数检查
+                            If SplitBoostOnly AndAlso (File.IsNoSplit OrElse File.FileSize < 2 * 1024 * 1024L) Then Continue For
                             '线程种类计数
                             Dim PreparingCount = 0, DownloadingCount = 0
                             If File.Threads IsNot Nothing Then
@@ -1789,9 +1828,10 @@ FinishExCatch:
                                 Next
                             End If
                             '新增线程
+                            If SplitBoostOnly AndAlso (PreparingCount + DownloadingCount) >= 4 Then Continue For
                             If PreparingCount > DownloadingCount Then Continue For '准备中的线程已多于下载中的线程，不再新增
                             Dim NewThread = File.TryBeginThread()
-                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then Thread.Sleep(100) '减少 BMCLAPI 请求频率
+                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then Thread.Sleep(25) '适度平滑 BMCLAPI 请求频率
                         Next
                     End While
                 Catch ex As Exception

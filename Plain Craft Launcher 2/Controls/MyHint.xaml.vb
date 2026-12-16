@@ -44,15 +44,15 @@ Public Class MyHint
                 LabText.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
                 BtnClose.SetResourceReference(Control.ForegroundProperty, "ColorBrush2")
             Case Themes.Red
-                Background = New MyColor("#ffdddf")
-                BorderBrush = New MyColor("#d82929")
-                LabText.Foreground = New MyColor("#bf0b0b")
-                BtnClose.Foreground = New MyColor("#bf0b0b")
+                SetResourceReference(BackgroundProperty, "ColorBrushRedHintBack")
+                SetResourceReference(BorderBrushProperty, "ColorBrushRedHintBorder")
+                LabText.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushRedHintFore")
+                BtnClose.SetResourceReference(Control.ForegroundProperty, "ColorBrushRedHintFore")
             Case Themes.Yellow
-                Background = New MyColor("#ffebd7")
-                BorderBrush = New MyColor("#f57a00")
-                LabText.Foreground = New MyColor("#d86c00")
-                BtnClose.Foreground = New MyColor("#d86c00")
+                SetResourceReference(BackgroundProperty, "ColorBrushYellowHintBack")
+                SetResourceReference(BorderBrushProperty, "ColorBrushYellowHintBorder")
+                LabText.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrushYellowHintFore")
+                BtnClose.SetResourceReference(Control.ForegroundProperty, "ColorBrushYellowHintFore")
         End Select
     End Sub
     <Obsolete("IsWarn 已过时。请换用 Theme 属性。")>

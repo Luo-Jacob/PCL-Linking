@@ -5,6 +5,7 @@
 Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.IO
+Imports System.IO.Compression
 Imports System.Linq
 Imports System.Reflection
 Imports System.Text
@@ -45,6 +46,18 @@ Public Module LocalizationCore
     Public Sub LoadEmbeddedTranslations(TargetAssembly As Assembly, Optional ResourceSuffix As String = "en-US.json")
         If TargetAssembly Is Nothing Then Return
         Dim Names = TargetAssembly.GetManifestResourceNames()
+        Dim DeflateSuffix = ResourceSuffix & ".deflate"
+        For Each ResName In Names
+            If ResName.EndsWith(DeflateSuffix, StringComparison.OrdinalIgnoreCase) Then
+                Using S = TargetAssembly.GetManifestResourceStream(ResName)
+                    If S Is Nothing Then Continue For
+                    Using Ds As New DeflateStream(S, CompressionMode.Decompress), Sr As New StreamReader(Ds, Encoding.UTF8)
+                        LoadTranslationsFromJson(Sr.ReadToEnd())
+                    End Using
+                End Using
+                Return
+            End If
+        Next
         For Each ResName In Names
             If ResName.EndsWith(ResourceSuffix, StringComparison.OrdinalIgnoreCase) Then
                 Using S = TargetAssembly.GetManifestResourceStream(ResName)
@@ -322,6 +335,30 @@ Public Module LocalizationCore
 
         M = Regex.Match(Text, "^发现新版本：([^\s（]+)（当前\s+([^）]+)），点击检查可打开下载页。$")
         If M.Success Then Return $"Update available: {M.Groups(1).Value} (current: {M.Groups(2).Value}). Click Check Update to view."
+
+        M = Regex.Match(Text, "^好友（(\d+)\s*条未读消息）$")
+        If M.Success Then Return $"Friends ({M.Groups(1).Value} unread)"
+
+        M = Regex.Match(Text, "^已自动发现\s*(\d+)\s*个可用 Java 运行环境，可随时启动游戏。$")
+        If M.Success Then Return $"Detected {M.Groups(1).Value} Java runtime(s), ready to launch."
+
+        M = Regex.Match(Text, "^下载历史记录与失败重试（(\d+)\s*条）$")
+        If M.Success Then Return $"Download History & Retries ({M.Groups(1).Value})"
+
+        M = Regex.Match(Text, "^当前大文件默认存储：(.+)$")
+        If M.Success Then Return $"Default large-file storage: {M.Groups(1).Value.Replace("分片（3小时）", "chunked (3h)")}"
+
+        M = Regex.Match(Text, "^标签：(.+)$")
+        If M.Success Then Return $"Tags: {M.Groups(1).Value}"
+
+        M = Regex.Match(Text, "^✓\s*(.+?)\s*已就绪$")
+        If M.Success Then Return $"✓ {M.Groups(1).Value} Ready"
+
+        M = Regex.Match(Text, "^!\s*缺少\s*(.+)$")
+        If M.Success Then Return $"! Missing {M.Groups(1).Value}"
+
+        M = Regex.Match(Text, "^正在联机中（邀请码：([^）]+)）$")
+        If M.Success Then Return $"Connected (Invite: {M.Groups(1).Value})"
 
         M = Regex.Match(Text, "^搜索\s*(.+)$")
         If M.Success Then

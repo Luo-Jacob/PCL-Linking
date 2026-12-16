@@ -119,6 +119,15 @@ Public Class ResourceVersion
 
     '初始化
 
+    Private Shared Function SanitizeFileName(Raw As String) As String
+        If String.IsNullOrEmpty(Raw) Then Return "download"
+        Dim Cleaned = Raw
+        For Each Ch In IO.Path.GetInvalidFileNameChars()
+            Cleaned = Cleaned.Replace(Ch, "_"c)
+        Next
+        Return Cleaned.Trim()
+    End Function
+
     ''' <summary>
     ''' 从平台 API 返回的 JSON 中初始化实例。若出错会抛出异常。
     ''' </summary>
@@ -511,9 +520,179 @@ Public Class ResourceVersion
                     })
                 End If
                 Parsed = Parsed.DistinctBy(Function(a) a.Id).ToList()
+            ElseIf Platform = ResourcePlatforms.Smithed Then
+                Dim DocId = If(ProjectId.StartsWith("smithed:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(8), ProjectId)
+                Dim PackObj = CType(NetRequestByClientRetry("https://api.smithed.dev/v2/packs/" & Uri.EscapeDataString(DocId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+                Dim VersArr = If(TryCast(PackObj("versions"), JArray), New JArray())
+                Parsed = New List(Of ResourceVersion)
+                For Each V As JObject In VersArr.Reverse()
+                    Dim VerName = If(V("name")?.ToString(), "latest").Trim()
+                    Dim DpUrl = V("downloads")?("datapack")?.ToString()
+                    Dim RpUrl = V("downloads")?("resourcepack")?.ToString()
+                    If String.IsNullOrWhiteSpace(DpUrl) Then Continue For
+                    Dim SupportsArr = TryCast(V("supports"), JArray)
+                    Dim Gvs = If(SupportsArr IsNot Nothing AndAlso SupportsArr.Any(),
+                        SupportsArr.Select(Function(s) s.ToString().Trim()).Where(Function(s) s <> "").ToList(),
+                        New List(Of String) From {"其他"})
+                    Dim RelType = If(VerName.IndexOf("alpha", StringComparison.OrdinalIgnoreCase) >= 0, ReleaseTypes.Alpha,
+                        If(VerName.IndexOf("-b", StringComparison.OrdinalIgnoreCase) >= 0 OrElse VerName.IndexOf("beta", StringComparison.OrdinalIgnoreCase) >= 0 OrElse VerName.IndexOf("rc", StringComparison.OrdinalIgnoreCase) >= 0, ReleaseTypes.Beta, ReleaseTypes.Release))
+                    Dim Item As New ResourceVersion With {
+                        .ResourceType = ResourceTypes.DataPack,
+                        .Id = $"smithed:{DocId}@{VerName}",
+                        .Version = VerName,
+                        .Display = $"{TargetProject.RawName} {VerName}" & If(Not String.IsNullOrWhiteSpace(RpUrl), " [附带配套材质包]", ""),
+                        .FileName = SanitizeFileName($"{TargetProject.Slug}-{VerName}.zip"),
+                        .ReleaseDate = TargetProject.LastUpdate,
+                        .ReleaseType = RelType,
+                        .GameVersions = Gvs,
+                        .DownloadUrls = New List(Of String) From {DpUrl},
+                        .ExternalFallbackUrl = TargetProject.Website,
+                        .Size = -1
+                    }
+                    If Item.DownloadAvailable Then Parsed.Add(Item)
+                Next
+                Parsed = Parsed.DistinctBy(Function(a) a.Id).ToList()
+            ElseIf Platform = ResourcePlatforms.Polymart Then
+                Dim NumId = If(ProjectId.StartsWith("polymart:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(9), ProjectId)
+                Dim DirectUrl As String = Nothing
+                Dim DirectVersion As String = Nothing
+                Try
+                    Dim DlResp = CType(NetRequestByClientRetry("https://api.polymart.org/v1/getDownloadURL?resource_id=" & Uri.EscapeDataString(NumId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)("response")
+                    If DlResp?("success")?.ToObject(Of Boolean)() = True Then
+                        DirectUrl = DlResp("result")?("url")?.ToString()
+                        DirectVersion = DlResp("result")?("version")?.ToString()
+                    End If
+                Catch
+                End Try
+                Dim UpdatesArr As JArray = New JArray()
+                Try
+                    Dim UpdResp = CType(NetRequestByClientRetry("https://api.polymart.org/v1/getResourceUpdates?resource_id=" & Uri.EscapeDataString(NumId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)("response")
+                    If UpdResp?("updates") IsNot Nothing AndAlso UpdResp("updates").Type = JTokenType.Array Then
+                        UpdatesArr = CType(UpdResp("updates"), JArray)
+                    End If
+                Catch
+                End Try
+                Parsed = New List(Of ResourceVersion)
+                Dim UsedDirectUrl As Boolean = False
+                For i As Integer = 0 To Math.Min(UpdatesArr.Count, 15) - 1
+                    Dim U = UpdatesArr(i)
+                    Dim UpdId = If(U("id")?.ToString(), i.ToString())
+                    Dim VerStr = If(U("version")?.ToString(), If(i = 0 AndAlso Not String.IsNullOrWhiteSpace(DirectVersion), DirectVersion, "v" & UpdId))
+                    Dim TitleStr = If(U("title")?.ToString(), "").Trim()
+                    Dim TimeSec As Long = If(U("time") IsNot Nothing AndAlso U("time").Type <> JTokenType.Null, U("time").ToObject(Of Long), 0)
+                    Dim UpdUrl = If(U("url")?.ToString(), TargetProject.Website)
+                    Dim RelType = If(U("snapshot")?.ToObject(Of Boolean)() = True, ReleaseTypes.Alpha, If(U("beta")?.ToObject(Of Boolean)() = True, ReleaseTypes.Beta, ReleaseTypes.Release))
+                    Dim Item As New ResourceVersion With {
+                        .ResourceType = ResourceTypes.Plugin,
+                        .Id = $"polymart:{NumId}@{UpdId}",
+                        .Version = VerStr,
+                        .Display = If(TitleStr <> "", $"{VerStr} - {TitleStr}", $"{TargetProject.RawName} {VerStr}"),
+                        .FileName = SanitizeFileName($"{TargetProject.RawName}-{VerStr}.jar"),
+                        .ReleaseDate = If(TimeSec > 0, DateTimeOffset.FromUnixTimeSeconds(TimeSec).LocalDateTime, TargetProject.LastUpdate),
+                        .ReleaseType = RelType,
+                        .GameVersions = New List(Of String) From {"其他"},
+                        .Size = -1
+                    }
+                    If i = 0 AndAlso Not String.IsNullOrWhiteSpace(DirectUrl) Then
+                        Item.DownloadUrls = New List(Of String) From {DirectUrl}
+                        Item.ExternalFallbackUrl = TargetProject.Website
+                        UsedDirectUrl = True
+                    Else
+                        Item.ExternalOnlyUrl = If(UpdUrl.Contains("?"), UpdUrl.BeforeFirst("?"), UpdUrl)
+                    End If
+                    If Item.DownloadAvailable Then Parsed.Add(Item)
+                Next
+                If Not UsedDirectUrl AndAlso Not String.IsNullOrWhiteSpace(DirectUrl) Then
+                    Dim VerName = If(Not String.IsNullOrWhiteSpace(DirectVersion), DirectVersion, "最新版本")
+                    Parsed.Insert(0, New ResourceVersion With {
+                        .ResourceType = ResourceTypes.Plugin,
+                        .Id = $"polymart:{NumId}@latest",
+                        .Version = VerName,
+                        .Display = $"{TargetProject.RawName} {VerName} (直链下载)",
+                        .FileName = SanitizeFileName($"{TargetProject.RawName}-{VerName}.jar"),
+                        .ReleaseDate = TargetProject.LastUpdate,
+                        .ReleaseType = ReleaseTypes.Release,
+                        .GameVersions = New List(Of String) From {"其他"},
+                        .DownloadUrls = New List(Of String) From {DirectUrl},
+                        .ExternalFallbackUrl = TargetProject.Website,
+                        .Size = -1
+                    })
+                End If
+                If Not Parsed.Any() Then
+                    Parsed.Add(New ResourceVersion With {
+                        .ResourceType = ResourceTypes.Plugin,
+                        .Id = $"polymart:{NumId}@web",
+                        .Version = "网页下载",
+                        .Display = "前往 Polymart 页面下载",
+                        .FileName = TargetProject.RawName,
+                        .ReleaseDate = TargetProject.LastUpdate,
+                        .ReleaseType = ReleaseTypes.Release,
+                        .GameVersions = New List(Of String) From {"其他"},
+                        .ExternalOnlyUrl = TargetProject.Website,
+                        .Size = -1
+                    })
+                End If
+                Parsed = Parsed.DistinctBy(Function(a) a.Id).ToList()
+            ElseIf Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse Platform = ResourcePlatforms.Technic Then
+                Parsed = New List(Of ResourceVersion)
+                If Platform = ResourcePlatforms.FTB Then
+                    Dim PackId = If(ProjectId.StartsWith("ftb:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(4), ProjectId)
+                    Try
+                        Dim PackData = CType(NetRequestByClientRetry("https://api.modpacks.ch/public/modpack/" & Uri.EscapeDataString(PackId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+                        Dim VersArr = If(TryCast(PackData("versions"), JArray), New JArray())
+                        For Each V As JObject In VersArr.Reverse().Take(25)
+                            Dim VerId = If(V("id")?.ToString(), "")
+                            Dim VerName = If(V("name")?.ToString(), VerId)
+                            If VerId = "" Then Continue For
+                            Dim McVer As String = "其他"
+                            Dim LoaderMask As ModLoaders = ModLoaders.None
+                            Dim Targets = TryCast(V("targets"), JArray)
+                            If Targets IsNot Nothing Then
+                                For Each T In Targets
+                                    Dim TName = If(T("name")?.ToString(), "").ToLowerInvariant()
+                                    If TName = "minecraft" Then McVer = If(T("version")?.ToString(), "其他")
+                                    If TName = "forge" Then LoaderMask = LoaderMask Or ModLoaders.Forge
+                                    If TName = "neoforge" Then LoaderMask = LoaderMask Or ModLoaders.NeoForge
+                                    If TName = "fabric" Then LoaderMask = LoaderMask Or ModLoaders.Fabric
+                                    If TName = "quilt" Then LoaderMask = LoaderMask Or ModLoaders.Quilt
+                                Next
+                            End If
+                            Dim UpdSec As Long = If(V("updated") IsNot Nothing, V("updated").ToObject(Of Long), 0)
+                            Parsed.Add(New ResourceVersion With {
+                                .ResourceType = ResourceTypes.ModPack,
+                                .Id = $"ftb:{PackId}:{VerId}",
+                                .Version = VerName,
+                                .Display = $"{TargetProject.RawName} {VerName}",
+                                .FileName = SanitizeFileName($"{TargetProject.RawName}-{VerName}.zip"),
+                                .ReleaseDate = If(UpdSec > 0, DateTimeOffset.FromUnixTimeSeconds(UpdSec).LocalDateTime, TargetProject.LastUpdate),
+                                .ReleaseType = ReleaseTypes.Release,
+                                .GameVersions = New List(Of String) From {McVer},
+                                .ModLoaders = LoaderMask,
+                                .ExternalOnlyUrl = TargetProject.Website,
+                                .Size = -1
+                            })
+                        Next
+                    Catch
+                    End Try
+                End If
+                If Not Parsed.Any() Then
+                    Dim VerDisplay = If(TargetProject.Tags.FirstOrDefault(Function(t) t <> Platform.ToString() AndAlso t <> "其他"), "最新版本")
+                    Parsed.Add(New ResourceVersion With {
+                        .ResourceType = ResourceTypes.ModPack,
+                        .Id = TargetProject.Id & "@latest",
+                        .Version = VerDisplay,
+                        .Display = $"{TargetProject.RawName} ({VerDisplay})",
+                        .FileName = SanitizeFileName(TargetProject.RawName & ".zip"),
+                        .ReleaseDate = TargetProject.LastUpdate,
+                        .ReleaseType = ReleaseTypes.Release,
+                        .GameVersions = New List(Of String) From {"其他"},
+                        .ExternalOnlyUrl = If(Not String.IsNullOrWhiteSpace(TargetProject.Website), TargetProject.Website, "https://www.feed-the-beast.com/"),
+                        .Size = -1
+                    })
+                End If
             Else
                 Dim ResultJsonArray As JArray = Nothing
-                If Platform = ResourcePlatforms.CurseForge Then
+                If Platform = ResourcePlatforms.CurseForge OrElse Platform = ResourcePlatforms.BukkitDev Then
                     For RetryCount As Integer = 0 To 2
                         Dim ResultJson As JObject = DlModRequest($"https://api.curseforge.com/v1/mods/{ProjectId}/files?pageSize=" &
                         (10000 + RetryCount)) '每次重试多请求一个文件，以避免触发 CDN 缓存

@@ -52,7 +52,7 @@ Public Module LocalizationService
         If sender IsNot e.Source Then Return
         Dim Dep = TryCast(sender, DependencyObject)
         If Dep Is Nothing Then Return
-        If Not LocalizationCore.IsEnglishActive() AndAlso Not HasTrackedChildren(Dep) Then Return
+        If Not LocalizationCore.IsEnglishActive() AndAlso Not EverTranslated Then Return
 
         TranslateElement(Dep)
         Dim Fe = TryCast(Dep, FrameworkElement)
@@ -63,7 +63,7 @@ Public Module LocalizationService
 
     Private Sub OnLeafControlLoaded(sender As Object, e As RoutedEventArgs)
         If sender IsNot e.Source Then Return
-        If Not LocalizationCore.IsEnglishActive() Then Return
+        If Not LocalizationCore.IsEnglishActive() AndAlso Not EverTranslated Then Return
         Dim Dep = TryCast(sender, DependencyObject)
         If Dep IsNot Nothing Then TranslateElement(Dep)
     End Sub
@@ -101,13 +101,15 @@ Public Module LocalizationService
                 FrmLaunchLeft, FrmLaunchRight, FrmSelectLeft, FrmSelectRight, FrmSpeedLeft, FrmSpeedRight,
                 FrmLinkMain, FrmFriends, FrmHelp,
                 FrmDownloadLeft, FrmDownloadInstall, FrmDownloadMod, FrmDownloadPack, FrmDownloadDataPack,
-                FrmDownloadShader, FrmDownloadResourcePack, FrmDownloadPlugin, FrmDownloadMap, FrmDownloadPresets,
-                FrmDownloadModify, FrmDownloadResourceDetail,
+                FrmDownloadShader, FrmDownloadResourcePack, FrmDownloadPlugin, FrmDownloadMap, FrmDownloadSchematics,
+                FrmDownloadServerCore, FrmDownloadPresets, FrmDownloadManage, FrmDownloadModify, FrmDownloadResourceDetail,
                 FrmSetupLeft, FrmSetupLaunch, FrmSetupLink, FrmSetupUI, FrmSetupAbout,
                 FrmLoginMs, FrmLoginMsSkin, FrmLoginLegacy, FrmLoginAuth, FrmLoginAuthSkin,
                 FrmInstanceLeft, FrmInstanceOverall, FrmInstanceMod, FrmInstanceModDisabled, FrmInstanceSetup,
                 FrmInstanceExport, FrmInstanceSaves, FrmInstanceSnapshot, FrmInstanceAssets,
-                FrmToolsLeft, FrmToolsToolbox, FrmToolsSkin3D, FrmToolsServer, FrmToolsHotkeys, FrmToolsResourceMerge, FrmToolsServerPing, FrmToolsOther
+                FrmToolsLeft, FrmToolsToolbox, FrmToolsSkin3D, FrmToolsServer, FrmToolsHotkeys,
+                FrmToolsResourceMerge, FrmToolsServerPing, FrmToolsMcCalc, FrmToolsCreative, FrmToolsJava,
+                FrmToolsExtensions, FrmToolsOther
             }
             For Each P In Pages
                 If P IsNot Nothing Then
@@ -130,17 +132,38 @@ Public Module LocalizationService
                 Next
             End If
 
-            '同步动态构建文本的页面
+            '强制刷新顶部导航自适应文案及动态构建文本的页面（即使未挂载在当前视图也刷新）
             Try
-                If FrmFriends IsNot Nothing AndAlso FrmFriends.IsLoaded Then FrmFriends.RefreshLanguageUi()
+                FrmMain?.UpdateResponsiveNavLayout()
+                FrmMain?.RefreshFriendsUnreadBadge()
             Catch
             End Try
             Try
-                If FrmLinkMain IsNot Nothing AndAlso FrmLinkMain.IsLoaded Then FrmLinkMain.RefreshLanguageUi()
+                FrmLaunchLeft?.ForceRefreshButtonsUi()
+            Catch
+            End Try
+            Try
+                FrmLaunchRight?.RefreshDashboard(ForceProbeServers:=False)
+            Catch
+            End Try
+            Try
+                FrmFriends?.RefreshLanguageUi()
+            Catch
+            End Try
+            Try
+                FrmLinkMain?.RefreshLanguageUi()
             Catch
             End Try
             Try
                 If FrmDownloadInstall IsNot Nothing AndAlso FrmDownloadInstall.IsLoaded Then FrmDownloadInstall.ReloadSelected()
+            Catch
+            End Try
+            Try
+                FrmSetupUI?.RefreshHomeServersList()
+            Catch
+            End Try
+            Try
+                FrmToolsJava?.RefreshJavaView()
             Catch
             End Try
 
@@ -200,8 +223,14 @@ Public Module LocalizationService
             If Proj IsNot Nothing Then
                 Dim Titles = Proj.GetControlTitle(True)
                 ResItem.Title = Titles.Title
-                If ResItem.LabTitleRaw IsNot Nothing AndAlso Titles.SubTitle <> "" Then
-                    ResItem.LabTitleRaw.Text = Titles.SubTitle
+                If ResItem.LabTitleRaw IsNot Nothing Then
+                    If Titles.SubTitle <> "" Then
+                        ResItem.LabTitleRaw.Text = Titles.SubTitle
+                        ResItem.LabTitleRaw.Visibility = Visibility.Visible
+                    Else
+                        ResItem.LabTitleRaw.Text = ""
+                        ResItem.LabTitleRaw.Visibility = Visibility.Collapsed
+                    End If
                 End If
                 ResItem.Tags = Proj.Tags.Select(Function(t) LocalizationCore.TranslateText(t)).ToList()
                 If ResItem.LabTime IsNot Nothing Then
@@ -342,6 +371,10 @@ Public Module LocalizationService
                 If DepItem IsNot Nothing Then TranslateRecursive(DepItem, Visited)
             Next
         End If
+        If TypeOf Node Is MyCard Then
+            Dim CardToResize = DirectCast(Node, MyCard)
+            If Not CardToResize.IsSwapped Then CardToResize.TriggerForceResize()
+        End If
     End Sub
 
     Private Sub ApplyTrackedProp(Target As DependencyObject, PropName As String, CurrentVal As String, Setter As Action(Of String))
@@ -355,12 +388,18 @@ Public Module LocalizationService
 
         Dim State As TrackedPropState = Nothing
         If Not Dict.TryGetValue(PropName, State) Then
+            '若首次采样时当前已为英文模式且值不含中文，不把英文误记为 OriginalCn，防止切回中文后残留英文
+            If LocalizationCore.IsEnglishActive() AndAlso Not LocalizationCore.ContainsCjk(CurrentVal) Then Return
             State = New TrackedPropState With {.OriginalCn = CurrentVal, .LastTranslated = CurrentVal}
             Dict(PropName) = State
         ElseIf Not String.Equals(CurrentVal, State.OriginalCn, StringComparison.Ordinal) AndAlso
-               Not String.Equals(CurrentVal, State.LastTranslated, StringComparison.Ordinal) AndAlso
-               LocalizationCore.ContainsCjk(CurrentVal) Then
-            State.OriginalCn = CurrentVal
+               Not String.Equals(CurrentVal, State.LastTranslated, StringComparison.Ordinal) Then
+            If LocalizationCore.ContainsCjk(CurrentVal) Then
+                State.OriginalCn = CurrentVal
+            Else
+                '动态赋值的纯英文/数字文本（如实例名、版本号），不要覆盖回旧的 OriginalCn
+                Return
+            End If
         End If
 
         Dim Desired As String = If(LocalizationCore.IsEnglishActive(), LocalizationCore.TranslateText(State.OriginalCn), State.OriginalCn)

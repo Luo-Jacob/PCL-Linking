@@ -10,10 +10,9 @@
             <local:MyCard Title="PCLLK 社区扩展中心（双轨插件架构）" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
-                               Text="放入扩展包即可为 PCL Linking 增加自定义下载资源、界面卡片、快捷跳转工作流或主题配色（免代码默认安全运行；.NET DLL 代码插件需在下方手动开启）。不会写代码可先点「生成示例扩展」体验，或点「新建空白模板」照着改。" />
+                               Text="放入扩展包即可为 PCL Linking 增加自定义下载资源、界面卡片、快捷跳转工作流或主题配色（免代码默认安全运行；.NET DLL 代码插件需在下方手动开启）。" />
                     <WrapPanel Margin="0,0,0,10">
                         <local:MyButton x:Name="BtnImportExt" Text="导入扩展 (.pcllkext / .zip)" Height="30" Padding="12,0" Margin="0,0,8,6" ColorType="Highlight" />
-                        <local:MyButton x:Name="BtnCreateSampleExt" Text="生成示例扩展" Height="30" Padding="12,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnCreateBlankExt" Text="新建空白扩展模板" Height="30" Padding="12,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnReloadExts" Text="重新加载全部" Height="30" Padding="12,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnOpenExtDir" Text="打开扩展目录" Height="30" Padding="12,0" Margin="0,0,0,6" />
@@ -21,7 +20,7 @@
                     <local:MyCheckBox x:Name="CheckAllowDllExt" Height="24" Margin="0,0,0,10"
                                       Text="允许加载第三方 .NET DLL 代码扩展（高风险：DLL 拥有本机执行权限，仅开启于你完全信任的扩展）" />
                     <local:MyHint x:Name="HintExtEmpty" Theme="Blue" Margin="0,0,0,6" Visibility="Collapsed"
-                                  Text="当前还没有安装任何扩展。可以点击上方「生成示例扩展」体验效果，或导入社区分享的 .zip / .pcllkext 扩展包。" />
+                                  Text="当前还没有安装任何扩展。你可以导入 .zip / .pcllkext 扩展包，或点击「新建空白扩展模板」自行编写。" />
                     <StackPanel x:Name="PanExtensionList" />
                 </StackPanel>
             </local:MyCard>
@@ -46,7 +45,7 @@
             <local:MyCard x:Name="CardExtUi" Title="社区自定义扩展 · 面板 / 页面与动作" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyHint x:Name="HintExtUiEmpty" Theme="Blue" Visibility="Collapsed"
-                                  Text="当前已启用的扩展中没有注入 UI 卡片或自定义页面（UI 卡片也会同步展示在「百宝箱」首页下方）。" />
+                                  Text="当前已启用的扩展中没有注入 UI 卡片或自定义页面（UI 卡片也会同步展示在「更多 → 百宝箱」首页下方）。" />
                     <StackPanel x:Name="PanExtUiCards" />
                 </StackPanel>
             </local:MyCard>

@@ -23,6 +23,7 @@ Public Module SlpProbeEngine
         Public Property MaxPlayers As Integer = 0
         Public Property SamplePlayers As New List(Of String)
         Public Property Motd As String = ""
+        Public Property FaviconBase64 As String = ""
         Public Property ErrorMessage As String = ""
     End Class
 
@@ -221,6 +222,7 @@ Public Module SlpProbeEngine
                     End If
                 End If
                 Res.Motd = CleanMotdText(ExtractChatComponentText(Root("description")))
+                Res.FaviconBase64 = If(Root("favicon")?.ToString(), "")
 
                 '4. 0x01 Ping RTT measurement (falls back to TCP connect RTT on proxies)
                 Res.LatencyMs = ConnectMs

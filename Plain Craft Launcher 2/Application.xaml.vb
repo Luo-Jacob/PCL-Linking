@@ -1,3 +1,5 @@
+Imports System.IO
+Imports System.IO.Compression
 Imports System.Reflection
 Imports System.Windows.Threading
 
@@ -198,13 +200,25 @@ RetryCacheCheck:
             If Prefix Is Nothing Then Return Nothing
             Dim LazyAssembly = LoadedAssemblies.GetOrAdd(Prefix, Function(p) New Lazy(Of Assembly)(
             Function()
-                Dim LoadedAssembly = Assembly.Load(DirectCast(My.Resources.ResourceManager.GetObject(p), Byte()))
+                Dim LoadedAssembly = Assembly.Load(LoadEmbeddedPayload(p))
                 If p = "Imazen.WebP" Then ExtractLibwebp() 'WebP 特判
                 Return LoadedAssembly
             End Function, LazyThreadSafetyMode.ExecutionAndPublication))
             Return LazyAssembly.Value
         End Function
     End Sub
+    Private Shared Function LoadEmbeddedPayload(Key As String) As Byte()
+        Dim ResName = "PCL.Compressed." & Key & ".deflate"
+        Using S = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResName)
+            If S IsNot Nothing Then
+                Using Ds As New DeflateStream(S, CompressionMode.Decompress), Ms As New MemoryStream()
+                    Ds.CopyTo(Ms)
+                    Return Ms.ToArray()
+                End Using
+            End If
+        End Using
+        Return DirectCast(My.Resources.ResourceManager.GetObject(Key), Byte())
+    End Function
     Private Shared Sub ExtractLibwebp() '这个方法会调用 ModBase，进而调用 MeloongCore，所以不能放在 New 里
         Dim PureDir As String = PathUtils.RemoveSlashSuffix(PathPure.Value)
         Dim CurrentPath As String = If(Environment.GetEnvironmentVariable("PATH"), "")

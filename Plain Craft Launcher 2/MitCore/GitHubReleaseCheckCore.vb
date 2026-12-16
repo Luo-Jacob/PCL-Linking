@@ -116,9 +116,12 @@ Public Module GitHubReleaseCheckCore
             Dim Chosen As JObject = Nothing
             For Each Item In Assets.OfType(Of JObject)()
                 Dim Name = If(Item("name")?.ToString(), "").Trim()
-                If Name.Equals("PCLLK.exe", StringComparison.OrdinalIgnoreCase) Then
+                If Name.StartsWith("PCL Linking", StringComparison.OrdinalIgnoreCase) AndAlso Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) Then
                     Chosen = Item
                     Exit For
+                End If
+                If Name.Equals("PCLLK.exe", StringComparison.OrdinalIgnoreCase) Then
+                    Chosen = Item
                 End If
                 If Chosen Is Nothing AndAlso Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) Then
                     Chosen = Item

@@ -286,15 +286,14 @@ Public Class MyTextBox
         End Try
     End Sub
     Private Sub RefreshTextColor() Handles Me.IsEnabledChanged
-        Dim NewColor As MyColor = If(IsEnabled, ColorGray1, ColorGray4)
-        If CType(Foreground, SolidColorBrush).Color.R = NewColor.R Then Return
+        Dim ResKey = If(IsEnabled, "ColorBrushGray1", "ColorBrushGray4")
         If IsLoaded AndAlso AniControlEnabled = 0 AndAlso Not Text = "" Then
             '有动画
-            AniStart({AaColor(Me, ForegroundProperty, If(IsEnabled, "ColorBrushGray1", "ColorBrushGray4"), 200)}, "MyTextBox TextColor " & Uuid)
+            AniStart({AaColor(Me, ForegroundProperty, ResKey, 200)}, "MyTextBox TextColor " & Uuid)
         Else
             '无动画
             AniStop("MyTextBox TextColor " & Uuid)
-            Foreground = NewColor
+            SetResourceReference(ForegroundProperty, ResKey)
         End If
     End Sub
 

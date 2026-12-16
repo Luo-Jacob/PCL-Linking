@@ -15,10 +15,16 @@ Public Class PageToolsToolbox
 
     Private Sub PageToolsToolbox_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
         PanBack.ScrollToHome()
+        RemoveHandler ExtensionManager.ExtensionsChanged, AddressOf OnExtensionsChanged
+        AddHandler ExtensionManager.ExtensionsChanged, AddressOf OnExtensionsChanged
         If String.IsNullOrWhiteSpace(TextDownloadFolder.Text) Then
             TextDownloadFolder.Text = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
         End If
         RefreshToolboxUiExtensions()
+    End Sub
+
+    Private Sub OnExtensionsChanged()
+        RunInUi(Sub() RefreshToolboxUiExtensions())
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
@@ -31,9 +37,13 @@ Public Class PageToolsToolbox
         Try
             PanUiExtensions.Children.Clear()
             Dim UiCards = ExtensionManager.GetEnabledUiCards()
-            CardUiExtensions.Visibility = If(UiCards.Any(), Visibility.Visible, Visibility.Collapsed)
+            Dim CustomPages = ExtensionManager.GetEnabledCustomPages()
+            CardUiExtensions.Visibility = If(UiCards.Any() OrElse CustomPages.Any(), Visibility.Visible, Visibility.Collapsed)
             For Each Pair In UiCards
                 PanUiExtensions.Children.Add(PageToolsExtensions.BuildUiCardBorder(Pair.Card))
+            Next
+            For Each PagePair In CustomPages
+                PanUiExtensions.Children.Add(PageToolsExtensions.BuildUiCardBorder(PagePair.Page))
             Next
         Catch ex As Exception
             Logger.Warn(ex, "加载百宝箱 UI 扩展卡片失败")

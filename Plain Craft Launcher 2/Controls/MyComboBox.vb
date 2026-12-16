@@ -113,6 +113,7 @@ Public Class MyComboBox
     End Sub
     Private Sub MyComboBox_DropDownClosed(sender As Object, e As EventArgs) Handles Me.DropDownClosed
         Width = RealWidth
+        RefreshColor()
     End Sub
 
     '修复 WPF Bug：下拉框文本修改后，依然误认为还选择着此前的选项，导致再次点击该选项时内容不变

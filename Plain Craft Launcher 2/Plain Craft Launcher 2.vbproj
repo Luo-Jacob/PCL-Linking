@@ -212,6 +212,9 @@
     <Compile Include="MitCore\LauncherMigrationCore.vb" />
     <Compile Include="MitCore\DiscordRpcCore.vb" />
     <Compile Include="MitCore\WikiAndCommunityCore.vb" />
+    <Compile Include="MitCore\McServerPingCore.vb" />
+    <Compile Include="MitCore\ResourceSearchCache.vb" />
+    <Compile Include="MitCore\ResourceBatchUpdaterCore.vb" />
     <Compile Include="Modules\Base\LocalizationService.vb" />
     <Compile Include="Modules\Minecraft\ModSnapshot.vb" />
     <Compile Include="Modules\Minecraft\ModPrecheck.vb" />
@@ -287,6 +290,9 @@
     </Compile>
     <Compile Include="Pages\PageDownload\PageDownloadPresets.xaml.vb">
       <DependentUpon>PageDownloadPresets.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\PageDownload\PageDownloadSchematics.xaml.vb">
+      <DependentUpon>PageDownloadSchematics.xaml</DependentUpon>
     </Compile>
     <Compile Include="Pages\PageDownload\PageDownloadServerCore.xaml.vb">
       <DependentUpon>PageDownloadServerCore.xaml</DependentUpon>
@@ -667,6 +673,10 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="Pages\PageDownload\PageDownloadSchematics.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="Pages\PageDownload\PageDownloadServerCore.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -868,7 +878,7 @@
       <SubType>Designer</SubType>
       <LastGenOutput>Resources.Designer.vb</LastGenOutput>
     </EmbeddedResource>
-    <EmbeddedResource Include="Resources\en-US.json" />
+    <None Include="Resources\en-US.json" />
     <None Include="My Project\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
       <LastGenOutput>Settings.Designer.vb</LastGenOutput>
@@ -890,9 +900,7 @@
     </BootstrapperPackage>
   </ItemGroup>
   <ItemGroup>
-    <Resource Include="Images\icon.ico" />
     <Resource Include="Images\splash.png" />
-    <Resource Include="Images\TitleLogo.png" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Resources\Font.ttf" />
@@ -980,4 +988,13 @@
     <ReferencePathWithRefAssemblies Include="$(TargetFrameworkDirectory)*.dll" />
   </ItemGroup>
   <Import Project="$(MSBuildSDKsPath)\Microsoft.NET.Sdk.WindowsDesktop\targets\Microsoft.WinFX.targets" Condition="Exists('$(MSBuildSDKsPath)\Microsoft.NET.Sdk.WindowsDesktop\targets\Microsoft.WinFX.targets')" />
+  <Target Name="PackCompressedResources" AfterTargets="ResolveProjectReferences" BeforeTargets="PrepareResources">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\pack-resources.ps1&quot; -ProjectDir &quot;$(MSBuildProjectDirectory)&quot; -OutDir &quot;$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Compressed&quot;" />
+    <ItemGroup>
+      <_CompressedPayloads Include="$(IntermediateOutputPath)Compressed\*.deflate" />
+      <EmbeddedResource Include="@(_CompressedPayloads)">
+        <LogicalName>PCL.Compressed.%(Filename)%(Extension)</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
 </Project>

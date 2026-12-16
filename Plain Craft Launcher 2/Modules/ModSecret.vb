@@ -149,8 +149,10 @@ Friend Module ModSecret
         End Sub)
         If String.IsNullOrWhiteSpace(Chosen) Then Return ""
         Dim Normalized As String = NormalizeExeFullPath(Chosen)
+        Dim FileNameOnly = IO.Path.GetFileName(Normalized)
         If String.Equals(Normalized, NormalizeExeFullPath(PathExe), StringComparison.OrdinalIgnoreCase) OrElse
-           IO.Path.GetFileName(Normalized).StartsWith("PCLLK", StringComparison.OrdinalIgnoreCase) Then
+           FileNameOnly.StartsWith("PCLLK", StringComparison.OrdinalIgnoreCase) OrElse
+           FileNameOnly.StartsWith("PCL Linking", StringComparison.OrdinalIgnoreCase) Then
             Hint("不能选择 PCL Linking 自身，请选择原版官方 PCL2 可执行文件！", HintType.Red)
             Return ""
         End If
@@ -491,12 +493,23 @@ Friend Module ModSecret
                 SetThemeBrush("ColorBrushWhite", Color.FromRgb(38, 40, 45))
                 SetThemeBrush("ColorBrushBackgroundTransparentSidebar", Color.FromArgb(241, 26, 28, 32))
                 SetThemeBrush("ColorBrushRedBack", Color.FromArgb(90, 150, 55, 55))
+                SetThemeBrush("ColorBrushRedLight", Color.FromRgb(255, 138, 138))
+                SetThemeBrush("ColorBrushRedDark", Color.FromRgb(255, 107, 107))
+                SetThemeBrush("ColorBrushRedHintBack", Color.FromRgb(56, 30, 34))
+                SetThemeBrush("ColorBrushRedHintBorder", Color.FromRgb(239, 68, 68))
+                SetThemeBrush("ColorBrushRedHintFore", Color.FromRgb(252, 165, 165))
+                SetThemeBrush("ColorBrushYellowHintBack", Color.FromRgb(56, 43, 22))
+                SetThemeBrush("ColorBrushYellowHintBorder", Color.FromRgb(245, 158, 11))
+                SetThemeBrush("ColorBrushYellowHintFore", Color.FromRgb(252, 211, 77))
                 SetThemeBrush("ColorBrushSemiTransparent", Color.FromArgb(1, 0, 0, 0))
-                '卡片投影与下拉阴影在深色下必须变暗，否则会浮出一圈白光
+                '卡片投影与下拉阴影在深色下必须变暗，否则会浮出一圈白光；保持 ColorObject4 不变以免污染蓝色渐变进度条
                 Application.Current.Resources("ColorObject1") = Color.FromRgb(0, 0, 0)
-                Application.Current.Resources("ColorObject4") = Color.FromRgb(12, 13, 16)
                 Application.Current.Resources("ColorObjectGray2") = Color.FromRgb(0, 0, 0)
+                Application.Current.Resources("ColorObjectShadowIdle") = Color.FromRgb(0, 0, 0)
+                Application.Current.Resources("ColorObjectShadowHover") = Color.FromRgb(12, 13, 16)
             Else
+                Application.Current.Resources("ColorObjectShadowIdle") = CType(Color1, Color)
+                Application.Current.Resources("ColorObjectShadowHover") = CType(Color4, Color)
                 SetThemeBrush("ColorBrushCard", Color.FromArgb(245, 255, 255, 255))
                 SetThemeBrush("ColorBrushSurface", Color.FromRgb(255, 255, 255))
                 SetThemeBrush("ColorBrushHalfWhite", Color.FromArgb(85, 255, 255, 255))
@@ -504,6 +517,14 @@ Friend Module ModSecret
                 SetThemeBrush("ColorBrushWhite", Color.FromRgb(255, 255, 255))
                 SetThemeBrush("ColorBrushBackgroundTransparentSidebar", Color.FromArgb(241, 255, 255, 255))
                 SetThemeBrush("ColorBrushRedBack", Color.FromArgb(128, 251, 221, 221))
+                SetThemeBrush("ColorBrushRedLight", Color.FromRgb(255, 76, 76))
+                SetThemeBrush("ColorBrushRedDark", Color.FromRgb(206, 33, 17))
+                SetThemeBrush("ColorBrushRedHintBack", Color.FromRgb(255, 221, 223))
+                SetThemeBrush("ColorBrushRedHintBorder", Color.FromRgb(216, 41, 41))
+                SetThemeBrush("ColorBrushRedHintFore", Color.FromRgb(191, 11, 11))
+                SetThemeBrush("ColorBrushYellowHintBack", Color.FromRgb(255, 235, 215))
+                SetThemeBrush("ColorBrushYellowHintBorder", Color.FromRgb(245, 122, 0))
+                SetThemeBrush("ColorBrushYellowHintFore", Color.FromRgb(216, 108, 0))
                 SetThemeBrush("ColorBrushSemiTransparent", Color.FromArgb(1, 234, 242, 254))
             End If
             ThemeRefreshMain()

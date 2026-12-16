@@ -433,6 +433,8 @@
                                               ToolTip="开启后，当在实例设置保存过通用模板，且新实例目录下尚无 options.txt 时，启动前自动套用键位/FOV/音量/语言等设置。" Margin="0,0,12,0" />
                             <local:MyButton x:Name="BtnClearOptionsTemplate" Text="清空已保存模板" Height="26" Padding="10,0" VerticalAlignment="Center" />
                         </WrapPanel>
+                        <local:MyCheckBox Height="28" Text="启动游戏前自动轻量备份当前实例存档 (saves，保留最近 3 份)" local:SettingService.Key="LaunchAutoBackupSavesBeforeLaunch"
+                                          ToolTip="防止装错 Mod 或意外崩档导致坏档：每次启动前自动对当前实例 saves 目录创建轻量快照并滚动保留最近 3 份。" />
                         <Grid Margin="0,8,0,4" MinWidth="460">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" MinWidth="115" />
@@ -497,7 +499,7 @@
                 x:Name="BtnSwitch" Text="版本独立设置"
                 LogoScale="0.9" Logo="M73 584L920 584 608 896C579 925 579 972 608 1001 637 1030 683 1030 712 1001L1149 565C1164 550 1170 531 1170 511 1170 492 1164 472 1149 457L712 21C683-7 637-7 608 21 579 50 579 97 608 126L920 438 73 438C33 438 0 471 0 511 0 551 33 584 73 584Z" />
             <TextBlock x:Name="LabVersion" HorizontalAlignment="Center" Margin="0,0,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.3.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

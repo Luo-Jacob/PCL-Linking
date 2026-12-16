@@ -4,9 +4,9 @@
     xmlns:local="clr-namespace:PCL"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="d"
     x:Name="WindMain" x:Class="FormMain" Style="{StaticResource MyWindow}"
-    AllowDrop="True" Topmost="True" Title="PCL Linking" AllowsTransparency="True" MinHeight="470" MinWidth="810" 
-    ScrollViewer.VerticalScrollBarVisibility="Disabled" Icon="/PCLLK;component/Images/icon.ico" WindowStyle="None" 
-    ResizeMode="CanMinimize" Background="{x:Null}" d:DesignWidth="870" d:DesignHeight="520" Width="850" Height="500" 
+    AllowDrop="True" Topmost="True" Title="PCL Linking" AllowsTransparency="True" MinHeight="520" MinWidth="860" 
+    ScrollViewer.VerticalScrollBarVisibility="Disabled" WindowStyle="None" 
+    ResizeMode="CanMinimize" Background="{x:Null}" d:DesignWidth="1060" d:DesignHeight="650" Width="1060" Height="650" 
     RenderTransformOrigin="0.5,0.5">
     <Window.TaskbarItemInfo>
         <TaskbarItemInfo ThumbnailClipMargin="{Binding Margin, ElementName=PanForm}" />
@@ -116,7 +116,7 @@
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="78" />
                         </Grid.ColumnDefinitions>
-                        <local:MyImage x:Name="ImageTitleLogoDefault" SnapsToDevicePixels="False" UseLayoutRounding="False" IsHitTestVisible="False" HorizontalAlignment="Left" Margin="13,4,0,4" Width="40" VerticalAlignment="Center" Stretch="Uniform" Source="pack://application:,,,/images/TitleLogo.png" />
+                        <local:MyImage x:Name="ImageTitleLogoDefault" SnapsToDevicePixels="False" UseLayoutRounding="False" IsHitTestVisible="False" HorizontalAlignment="Left" Margin="13,4,0,4" Width="40" VerticalAlignment="Center" Stretch="Uniform" Source="pack://application:,,,/images/splash.png" />
                         <TextBlock x:Name="LabTitleLogo" Visibility="Collapsed" SnapsToDevicePixels="False" UseLayoutRounding="False" IsHitTestVisible="False" HorizontalAlignment="Left" Margin="16,0,8,0" Foreground="White" FontSize="17" VerticalAlignment="Center" />
                         <local:MyImage x:Name="ImageTitleLogo" SnapsToDevicePixels="False" UseLayoutRounding="False" IsHitTestVisible="False" HorizontalAlignment="Left" Margin="7" VerticalAlignment="Center" Visibility="Collapsed" />
                         <StackPanel Grid.Column="2" x:Name="PanTitleSelect" HorizontalAlignment="Left" Height="27" VerticalAlignment="Center" Orientation="Horizontal" Margin="4,0">
@@ -126,8 +126,16 @@
                                              LogoScale="0.9" Logo="M955 610h-59c-15 0-29 13-29 29v196c0 15-13 29-29 29h-649c-15 0-29-13-29-29v-196c0-15-13-29-29-29h-59c-15 0-29 13-29 29V905c0 43 35 78 78 78h787c43 0 78-35 78-78V640c0-15-13-29-29-29zM492 740c11 11 29 11 41 0l265-265c11-11 11-29 0-41l-41-41c-11-11-29-11-41 0l-110 110c-11 11-33 3-33-13V68C571 53 555 39 541 39h-59c-15 0-29 13-29 29v417c0 17-21 25-33 13l-110-110c-11-11-29-11-41 0L226 433c-11 11-11 29 0 41L492 740z" />
                             <local:MyRadioButton x:Name="BtnTitleSelect2" Text="联机" Tag="2" Margin="3,0" Padding="2,0"
                                              LogoScale="1.05" Logo="M512 817c-48.601 0-88-39.399-88-88s39.399-88 88-88 88 39.399 88 88-39.399 88-88 88zM237.671 565.74C308.335 474.58 397.369 429 504.774 429c118.433 0 214.225 55.421 287.377 166.264l-53.407 30.369c-13.84 7.87-31.362 4.367-41.114-8.219-50.291-64.911-114.577-97.367-192.856-97.367-86.851 0-156.835 40.318-209.95 120.953l-47.995-28.02c-15.263-8.91-20.412-28.507-11.502-43.77a32 32 0 0 1 2.344-3.47zM107.691 419.47C205.24 278.491 337.805 208 505.379 208c178.77 0 317.694 80.224 416.772 240.672l-56.54 31.73c-13.686 7.68-30.922 4.303-40.697-7.975C735.581 360.213 629.07 303.009 505.38 300.815 373.997 298.485 261.637 362.88 168.3 494l-50.116-28.505c-15.362-8.738-20.732-28.275-11.994-43.637a32 32 0 0 1 1.5-2.387z"/>
-                            <local:MyRadioButton x:Name="BtnTitleSelect4" Text="好友" Tag="4" Margin="3,0" Padding="2,0"
-                                             LogoScale="1.04" Logo="M16,11C17.66,11 19,9.66 19,8C19,6.34 17.66,5 16,5C14.34,5 13,6.34 13,8C13,9.66 14.34,11 16,11M8,11C9.66,11 11,9.66 11,8C11,6.34 9.66,5 8,5C6.34,5 5,6.34 5,8C5,9.66 6.34,11 8,11M8,13C5.67,13 1,14.17 1,16.5V19H15V16.5C15,14.17 10.33,13 8,13M16,13C15.71,13 15.38,13.02 15.03,13.05C16.19,13.89 17,15.02 17,16.5V19H23V16.5C23,14.17 18.33,13 16,13Z"/>
+                            <Grid Margin="3,0">
+                                <local:MyRadioButton x:Name="BtnTitleSelect4" Text="好友" Tag="4" Margin="0" Padding="2,0"
+                                                 LogoScale="1.04" Logo="M16,11C17.66,11 19,9.66 19,8C19,6.34 17.66,5 16,5C14.34,5 13,6.34 13,8C13,9.66 14.34,11 16,11M8,11C9.66,11 11,9.66 11,8C11,6.34 9.66,5 8,5C6.34,5 5,6.34 5,8C5,9.66 6.34,11 8,11M8,13C5.67,13 1,14.17 1,16.5V19H15V16.5C15,14.17 10.33,13 8,13M16,13C15.71,13 15.38,13.02 15.03,13.05C16.19,13.89 17,15.02 17,16.5V19H23V16.5C23,14.17 18.33,13 16,13Z"/>
+                                <Border x:Name="BadgeFriendsUnread" Visibility="Collapsed" IsHitTestVisible="False"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-4,0"
+                                        CornerRadius="7" Background="#E53935" Padding="4,0" MinWidth="15" Height="14">
+                                    <TextBlock x:Name="LabFriendsUnread" Text="1" Foreground="White" FontSize="9.5" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
                             <local:MyRadioButton x:Name="BtnTitleSelect5" Text="更多" Tag="5" Margin="3,0" Padding="2,0"
                                              LogoScale="0.93" Logo="M511 995a128 128 0 0 1-57-13L70 791a126 126 0 0 1-70-113V311a126 126 0 0 1 15-60V248c1-2 3-5 5-8a127 127 0 0 1 49-42L454 13a128 128 0 0 1 112 0l383 190a126 126 0 0 1 72 113v360a126 126 0 0 1-70 115L568 984c-17 7-37 11-57 11z m42-470v370l360-178c14-7 23-21 23-38v-335L554 524zM85 330v347a42 42 0 0 0 23 38l360 178V523L85 330zM135 260l375 189 137-65L286 188 135 260z m245-118l363 197 150-71-365-180a42 42 0 0 0-37 0l-111 53z"/>
                             <local:MyRadioButton x:Name="BtnTitleSelect6" Text="帮助" Tag="6" Margin="3,0" Padding="2,0"
@@ -185,6 +193,46 @@
                                        Logo="M192 128h640a64 64 0 0 1 64 64v640a64 64 0 0 1-64 64H192a64 64 0 0 1-64-64V192a64 64 0 0 1 64-64z m0 64v640h640V192H192z m96 144l128 112-128 112v-56l72-56-72-56v-56z m192 176h224v64H480v-64z" />
                     <local:MyExtraButton x:Name="BtnExtraMusic" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" CanRightClick="True" />
                 </StackPanel>
+                <Grid x:Name="PanFirstRunGuide" Grid.RowSpan="2" Visibility="Collapsed" Background="#88000000" Panel.ZIndex="85">
+                    <local:MyCard Width="520" VerticalAlignment="Center" HorizontalAlignment="Center" Title="欢迎使用 PCL Linking · 3 步快速就绪">
+                        <StackPanel Margin="24,42,24,18">
+                            <TextBlock Text="第 1 步：选择界面语言" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,0,6" />
+                            <WrapPanel Margin="0,0,0,12">
+                                <local:MyButton x:Name="BtnGuideLangZh" Text="简体中文" Height="28" Padding="14,0" Margin="0,0,8,0" ColorType="Highlight" />
+                                <local:MyButton x:Name="BtnGuideLangEn" Text="English" Height="28" Padding="14,0" />
+                            </WrapPanel>
+                            <TextBlock Text="第 2 步：Java 运行环境状态" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,0,6" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="LabGuideJavaStatus" Grid.Column="0" Text="正在检测本机 Java 运行时…" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,10,0" />
+                                <local:MyButton x:Name="BtnGuideOpenJava" Grid.Column="1" Text="安装 / 管理 Java" Height="28" Padding="12,0" />
+                            </Grid>
+                            <TextBlock Text="第 3 步：网络测速与默认实例隔离" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,0,6" />
+                            <WrapPanel Margin="0,0,0,14">
+                                <local:MyButton x:Name="BtnGuideSpeedTest" Text="一键测速选用最快下载源" Height="28" Padding="12,0" Margin="0,0,12,4" />
+                                <local:MyCheckBox x:Name="ChkGuideIndie" Text="开启 Mod 实例自动隔离（推荐）" Checked="True" VerticalAlignment="Center" />
+                            </WrapPanel>
+                            <WrapPanel HorizontalAlignment="Right">
+                                <local:MyButton x:Name="BtnGuideSkip" Text="跳过" Height="30" Padding="14,0" Margin="0,0,8,0" />
+                                <local:MyButton x:Name="BtnGuideFinish" Text="完成并开始使用" Height="30" Padding="16,0" ColorType="Highlight" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:MyCard>
+                </Grid>
+                <Grid x:Name="PanCommandPalette" Grid.RowSpan="2" Visibility="Collapsed" Background="#77000000" Panel.ZIndex="90">
+                    <local:MyCard Width="560" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,78,0,0" Title="全局快捷命令面板 (Ctrl + K)">
+                        <StackPanel Margin="18,40,18,14">
+                            <local:MyTextBox x:Name="TextCmdSearch" Height="34" Margin="0,0,0,8"
+                                             HintText="搜索页面、下载分类、百宝箱工具、实例名或操作（↑/↓ 选择，Enter 直达，Esc 关闭）" />
+                            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="PanCmdResults" />
+                            </ScrollViewer>
+                        </StackPanel>
+                    </local:MyCard>
+                </Grid>
                 <Grid x:Name="PanMsg" Grid.RowSpan="2" Background="#00000000" Visibility="Collapsed" />
             </Grid>
         </Border>

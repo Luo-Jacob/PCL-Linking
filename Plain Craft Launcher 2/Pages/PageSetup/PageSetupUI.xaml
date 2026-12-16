@@ -193,19 +193,14 @@
             </local:MyCard>
             <local:MyCard Margin="0,0,0,15" Title="主页" x:Name="CardCustom">
                 <StackPanel Margin="25,40,25,15">
-                    <Grid Margin="-1,0,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="0.2*" />
-                        </Grid.ColumnDefinitions>
-                        <local:MyRadioBox Text="空白" x:Name="RadioCustomType0" Height="22" local:SettingService.Key="UiCustomType" local:SettingService.Value="0" Grid.Column="0" />
-                        <local:MyRadioBox Text="预设" x:Name="RadioCustomType3" Height="22" local:SettingService.Key="UiCustomType" local:SettingService.Value="3" Grid.Column="1" />
-                        <local:MyRadioBox Text="读取本地文件" x:Name="RadioCustomType1" Height="22" local:SettingService.Key="UiCustomType" local:SettingService.Value="1" Grid.Column="2" />
-                        <local:MyRadioBox Text="联网更新" x:Name="RadioCustomType2" Height="22" local:SettingService.Key="UiCustomType" local:SettingService.Value="2" Grid.Column="3" />
-                    </Grid>
+                    <WrapPanel Margin="-1,0,0,0">
+                        <local:MyRadioBox Text="默认仪表盘" x:Name="RadioCustomType0" Height="22" Margin="0,0,18,6" local:SettingService.Key="UiCustomType" local:SettingService.Value="0" />
+                        <local:MyRadioBox Text="服务器展示" x:Name="RadioCustomType5" Height="22" Margin="0,0,18,6" local:SettingService.Key="UiCustomType" local:SettingService.Value="5" />
+                        <local:MyRadioBox Text="预设" x:Name="RadioCustomType3" Height="22" Margin="0,0,18,6" local:SettingService.Key="UiCustomType" local:SettingService.Value="3" />
+                        <local:MyRadioBox Text="读取本地文件" x:Name="RadioCustomType1" Height="22" Margin="0,0,18,6" local:SettingService.Key="UiCustomType" local:SettingService.Value="1" />
+                        <local:MyRadioBox Text="联网更新" x:Name="RadioCustomType2" Height="22" Margin="0,0,18,6" local:SettingService.Key="UiCustomType" local:SettingService.Value="2" />
+                        <local:MyRadioBox Text="空白" x:Name="RadioCustomType4" Height="22" Margin="0,0,0,6" local:SettingService.Key="UiCustomType" local:SettingService.Value="4" />
+                    </WrapPanel>
                     <local:MyHint Margin="0,15,0,-4" Text="可选择加载本地或远程自定义主页布局。" Theme="Blue" x:Name="HintCustom" />
                     <local:MyHint Margin="0,15,0,6" Text="请谨慎使用陌生人提供的主页，恶意代码可能会造成损害！" Theme="Yellow" x:Name="HintCustomWarn" 
                                   CanClose="True" RelativeSetup="HintCustomWarn" />
@@ -267,10 +262,30 @@
                             <local:MyComboBoxItem local:SettingService.Value="24" Content="新一代狗屁王大杂烩主页（作者：llsgllsg）" />
                         </local:MyComboBox>
                     </Grid>
+                    <StackPanel x:Name="PanCustomServers" Visibility="Collapsed" Margin="0,12,0,4">
+                        <TextBlock TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,8"
+                                   Text="主页服务器探测列表（将在「启动」页探测服务器 IP、延迟、游戏版本、在线人数与 MOTD，并支持一键直连启动）：" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="160" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <local:MyTextBox Grid.Column="0" x:Name="TextHomeServerName" Height="30" HintText="名称（可选）" />
+                            <local:MyTextBox Grid.Column="2" x:Name="TextHomeServerAddr" Height="30" HintText="服务器地址（如 mc.example.com 或 play.example.com:25565）" />
+                            <local:MyButton Grid.Column="4" x:Name="BtnAddHomeServer" Text="添加服务器" Height="30" Padding="12,0" ColorType="Highlight" />
+                            <local:MyButton Grid.Column="6" x:Name="BtnProbeHomeServers" Text="探测全部" Height="30" Padding="12,0" />
+                        </Grid>
+                        <StackPanel x:Name="PanHomeServersList" />
+                    </StackPanel>
                 </StackPanel>
             </local:MyCard>
             <TextBlock x:Name="LabFooterVersion" HorizontalAlignment="Center" Margin="0,-5,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.3.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

@@ -30,28 +30,28 @@
         <StackPanel x:Name="PanAddFriend">
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="好友 ID" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="好友 ID" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextFriendId" Height="30" MaxLength="10" HintText="10 位数字好友 ID" Margin="0,0,8,0" />
                 <local:MyButton Grid.Column="2" x:Name="BtnPasteCard" Text="识别剪贴板" Height="30" Padding="10,0" />
             </Grid>
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="好友密码" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="好友密码" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextFriendPwd" Height="30" MaxLength="64" HintText="至少 8 位（对方名片中提供）" />
             </Grid>
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="备注名称" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="备注名称" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextFriendRemark" Height="30" MaxLength="32" HintText="可选（留空显示数字 ID）" />
             </Grid>
             <TextBlock Text="添加后将自动发送一次静默握手包验证双方密码与通道互通。" FontSize="11.5"
@@ -62,28 +62,28 @@
         <StackPanel x:Name="PanJoinGroup" Visibility="Collapsed">
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="群号" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="群号" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextJoinGroupId" Height="30" MaxLength="12" HintText="例：G12345678" Margin="0,0,8,0" />
                 <local:MyButton Grid.Column="2" x:Name="BtnPasteGroupCard" Text="识别群名片" Height="30" Padding="10,0" />
             </Grid>
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="群密钥" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="群密钥" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextJoinGroupSecret" Height="30" MaxLength="64" HintText="至少 8 位（群名片中提供）" />
             </Grid>
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="群聊名称" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="群聊名称" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextJoinGroupName" Height="30" MaxLength="32" HintText="可选（本地显示用名称）" />
             </Grid>
         </StackPanel>
@@ -92,10 +92,10 @@
         <StackPanel x:Name="PanCreateGroup" Visibility="Collapsed">
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="群聊名称" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
+                <TextBlock Grid.Column="0" Text="群聊名称" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
                 <local:MyTextBox Grid.Column="1" x:Name="TextCreateGroupName" Height="30" MaxLength="32" HintText="例：周末开黑小队" />
             </Grid>
             <TextBlock TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="{DynamicResource ColorBrushGray2}" Margin="0,4,0,0"

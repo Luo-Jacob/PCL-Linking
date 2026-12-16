@@ -192,7 +192,10 @@ namespace PCLLK.Tests
 
             Assert.IsNotNull(ScaffoldingProtocolCore.ValidateRoomCode("U/ABCD-EFGH-IJKL-MNOP")); // contains I and O
             string sample = ScaffoldingProtocolCore.GenerateRoomCode();
-            string bad = sample.Substring(0, sample.Length - 1) + (sample.EndsWith("0") ? "1" : "0");
+            char lastCh = sample[sample.Length - 1];
+            int idx = ScaffoldingProtocolCore.RoomAlphabet.IndexOf(lastCh);
+            char nextCh = ScaffoldingProtocolCore.RoomAlphabet[(idx + 1) % ScaffoldingProtocolCore.RoomAlphabet.Length];
+            string bad = sample.Substring(0, sample.Length - 1) + nextCh;
             Assert.IsNotNull(ScaffoldingProtocolCore.ValidateRoomCode(bad));
 
             int scafPort = 0;
@@ -592,6 +595,44 @@ namespace PCLLK.Tests
             Assert.IsTrue(body.StartsWith("content=AAAA"));
             Assert.IsTrue(body.Contains("%26"));
             Assert.IsTrue(body.Length > 90000);
+        }
+
+        [TestMethod]
+        public void McServerPingCore_ParsesSerializesServersAndStripsMotdColors()
+        {
+            var servers = new[]
+            {
+                new McServerPingCore.ServerConfigEntry { Name = "生存主服", Address = "play.example.com:25565" },
+                new McServerPingCore.ServerConfigEntry { Name = "空白跳过", Address = "  " }
+            };
+            string json = McServerPingCore.SerializeServerConfigList(servers);
+            var parsed = McServerPingCore.ParseServerConfigList(json);
+            Assert.AreEqual(1, parsed.Count);
+            Assert.AreEqual("生存主服", parsed[0].Name);
+            Assert.AreEqual("play.example.com:25565", parsed[0].Address);
+            Assert.AreEqual("Welcome Survival Server", McServerPingCore.StripMinecraftColorCodes("§a§lWelcome §r§6Survival Server"));
+        }
+
+        [TestMethod]
+        public void ResourceSearchCache_EnforcesLruCapacityAndTtl()
+        {
+            ResourceSearchCache.Clear();
+            var t0 = new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc);
+            ResourceSearchCache.Put("k1", "v1", MaxCapacity: 2, NowUtc: t0);
+            ResourceSearchCache.Put("k2", "v2", MaxCapacity: 2, NowUtc: t0);
+            string hit1 = null;
+            Assert.IsTrue(ResourceSearchCache.TryGet("k1", ref hit1, TimeSpan.FromMinutes(3), t0));
+            Assert.AreEqual("v1", hit1);
+
+            // Adding k3 evicts least-recently-used k2 while keeping promoted k1
+            ResourceSearchCache.Put("k3", "v3", MaxCapacity: 2, NowUtc: t0);
+            string miss2 = null;
+            Assert.IsFalse(ResourceSearchCache.TryGet("k2", ref miss2, TimeSpan.FromMinutes(3), t0));
+            Assert.IsTrue(ResourceSearchCache.TryGet("k1", ref hit1, TimeSpan.FromMinutes(3), t0));
+
+            // Expired after TTL
+            Assert.IsFalse(ResourceSearchCache.TryGet("k1", ref hit1, TimeSpan.FromMinutes(3), t0.AddMinutes(5)));
+            ResourceSearchCache.Clear();
         }
     }
 }

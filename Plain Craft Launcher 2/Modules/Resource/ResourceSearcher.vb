@@ -31,10 +31,23 @@ Public Class ResourceSearcher
                    (Tag <> "" AndAlso GetSpigetCategoryId(Tag) = "" AndAlso Sources <> ResourcePlatforms.SpigotMC) Then Storage.SpigotHasMore = False
                 If Not Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) OrElse GetPmcRssUrl(Type) = "" Then Storage.PmcHasMore = False
                 If Not Sources.HasFlagF(ResourcePlatforms.GitHub) Then Storage.GitHubHasMore = False
+                If Type <> ResourceTypes.Plugin OrElse Not Sources.HasFlagF(ResourcePlatforms.BukkitDev) OrElse
+                   Sources.HasFlagF(ResourcePlatforms.CurseForge) OrElse Tag.StartsWithF("/") Then Storage.BukkitDevTotal = 0
+                If Type <> ResourceTypes.Plugin OrElse Not Sources.HasFlagF(ResourcePlatforms.Polymart) Then Storage.PolymartHasMore = False
+                If Type <> ResourceTypes.DataPack OrElse Not Sources.HasFlagF(ResourcePlatforms.Smithed) Then Storage.SmithedHasMore = False
+                If Type <> ResourceTypes.ModPack OrElse Not Sources.HasFlagF(ResourcePlatforms.FTB) Then Storage.FtbHasMore = False
+                If Type <> ResourceTypes.ModPack OrElse Not Sources.HasFlagF(ResourcePlatforms.ATLauncher) Then Storage.AtLauncherHasMore = False
+                If Type <> ResourceTypes.ModPack OrElse Not Sources.HasFlagF(ResourcePlatforms.Technic) Then Storage.TechnicHasMore = False
                 If Sources.HasFlagF(ResourcePlatforms.CurseForge) AndAlso (Storage.CurseForgeTotal = -1 OrElse Storage.CurseForgeOffset < Storage.CurseForgeTotal) Then Return True
                 If Type <> ResourceTypes.Map AndAlso Sources.HasFlagF(ResourcePlatforms.Modrinth) AndAlso (Storage.ModrinthTotal = -1 OrElse Storage.ModrinthOffset < Storage.ModrinthTotal) Then Return True
                 If Type = ResourceTypes.Plugin AndAlso Sources.HasFlagF(ResourcePlatforms.Hangar) AndAlso (Storage.HangarTotal = -1 OrElse Storage.HangarOffset < Storage.HangarTotal) Then Return True
                 If Type = ResourceTypes.Plugin AndAlso Sources.HasFlagF(ResourcePlatforms.SpigotMC) AndAlso Storage.SpigotHasMore Then Return True
+                If Type = ResourceTypes.Plugin AndAlso Sources.HasFlagF(ResourcePlatforms.BukkitDev) AndAlso Not Sources.HasFlagF(ResourcePlatforms.CurseForge) AndAlso (Storage.BukkitDevTotal = -1 OrElse Storage.BukkitDevOffset < Storage.BukkitDevTotal) Then Return True
+                If Type = ResourceTypes.Plugin AndAlso Sources.HasFlagF(ResourcePlatforms.Polymart) AndAlso Storage.PolymartHasMore Then Return True
+                If Type = ResourceTypes.DataPack AndAlso Sources.HasFlagF(ResourcePlatforms.Smithed) AndAlso Storage.SmithedHasMore Then Return True
+                If Type = ResourceTypes.ModPack AndAlso Sources.HasFlagF(ResourcePlatforms.FTB) AndAlso Storage.FtbHasMore Then Return True
+                If Type = ResourceTypes.ModPack AndAlso Sources.HasFlagF(ResourcePlatforms.ATLauncher) AndAlso Storage.AtLauncherHasMore Then Return True
+                If Type = ResourceTypes.ModPack AndAlso Sources.HasFlagF(ResourcePlatforms.Technic) AndAlso Storage.TechnicHasMore Then Return True
                 If Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) AndAlso Storage.PmcHasMore AndAlso GetPmcRssUrl(Type) <> "" Then Return True
                 If Sources.HasFlagF(ResourcePlatforms.GitHub) AndAlso Storage.GitHubHasMore Then Return True
                 Return False
@@ -270,6 +283,17 @@ Public Class ResourceSearcher
         Public GitHubPage As Integer = 1
         Public GitHubHasMore As Boolean = True
 
+        Public BukkitDevOffset As Integer = 0
+        Public BukkitDevTotal As Integer = -1
+
+        Public PolymartStart As Integer = 0
+        Public PolymartHasMore As Boolean = True
+
+        Public SmithedHasMore As Boolean = True
+        Public FtbHasMore As Boolean = True
+        Public AtLauncherHasMore As Boolean = True
+        Public TechnicHasMore As Boolean = True
+
         '结果列表
 
         ''' <summary>
@@ -307,6 +331,27 @@ Public Class ResourceSearcher
     Private Shared Sub Run(Task As LoaderTask(Of SearchRequest, Integer))
         Dim Request As SearchRequest = Task.Input
         Dim Storage = Request.Storage '避免其他线程对 Request.Storage 重新进行了赋值
+
+        Dim LruKey As String = $"{CInt(Request.Type)}|{CInt(Request.Sources)}|{Request.Tag}|{CInt(Request.ModLoaders)}|{Request.PluginLoaders}|{If(Request.GameVersion, "")}|{If(Request.SearchText, "").Trim().ToLowerInvariant()}|{Request.TargetResultCount}"
+        If Storage.Results.Count = 0 Then
+            Dim Cached As SearchResult = Nothing
+            If ResourceSearchCache.TryGet(Of SearchResult)(LruKey, Cached) AndAlso Cached IsNot Nothing AndAlso Cached.Results.Any() Then
+                Storage.Results = New List(Of ResourceProject)(Cached.Results)
+                Storage.CurseForgeOffset = Cached.CurseForgeOffset
+                Storage.CurseForgeTotal = Cached.CurseForgeTotal
+                Storage.ModrinthOffset = Cached.ModrinthOffset
+                Storage.ModrinthTotal = Cached.ModrinthTotal
+                Storage.HangarOffset = Cached.HangarOffset
+                Storage.HangarTotal = Cached.HangarTotal
+                Storage.SpigotPage = Cached.SpigotPage
+                Storage.SpigotHasMore = Cached.SpigotHasMore
+                Storage.PolymartStart = Cached.PolymartStart
+                Storage.PolymartHasMore = Cached.PolymartHasMore
+                Storage.ErrorMessage = Cached.ErrorMessage
+                Logger.Info($"[ResourceSearchCache] 命中缓存（{Storage.Results.Count} 项），跳过重复网络请求")
+                Return
+            End If
+        End If
 
 #Region "前置检查"
 
@@ -693,6 +738,219 @@ NextPage:
                 End Sub, "GitHub Resource Search"))
             End If
 
+            'BukkitDev (CurseForge 插件通道) 独立搜索
+            If Request.Type = ResourceTypes.Plugin AndAlso
+               Request.Sources.HasFlagF(ResourcePlatforms.BukkitDev) AndAlso
+               Not Request.Sources.HasFlagF(ResourcePlatforms.CurseForge) AndAlso
+               Not (Storage.BukkitDevTotal > -1 AndAlso Storage.BukkitDevTotal <= Storage.BukkitDevOffset) Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim BkUrl As String = Request.GetCurseForgeAddress(RawSearchText, True).Replace("&index=" & Storage.CurseForgeOffset, "")
+                        If Storage.BukkitDevOffset > 0 Then BkUrl += "&index=" & Storage.BukkitDevOffset
+                        Logger.Info($"开始 BukkitDev 搜索：{BkUrl}")
+                        Dim RequestResult As JObject = DlModRequest(BkUrl)
+                        For Each JsonEntry As JObject In RequestResult("data")
+                            SearchResults.Add(New ResourceProject(JsonEntry, ResourcePlatforms.BukkitDev))
+                        Next
+                        Storage.BukkitDevOffset += RequestResult("data").Count
+                        Storage.BukkitDevTotal = RequestResult("pagination")("totalCount").ToObject(Of Integer)
+                        Logger.Info($"从 BukkitDev 搜索到 {RequestResult("data").Count} 个插件")
+                    Catch ex As Exception
+                        Storage.BukkitDevTotal = 0
+                        Logger.Warn(ex, "BukkitDev 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.BukkitDev))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.2
+                End Sub, "BukkitDev Search"))
+            End If
+
+            'Polymart 免费插件搜索
+            If Request.Type = ResourceTypes.Plugin AndAlso
+               Request.Sources.HasFlagF(ResourcePlatforms.Polymart) AndAlso
+               Storage.PolymartHasMore Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim PolyUrl = $"https://api.polymart.org/v1/search?query={StringUtils.UrlEscape(If(RawSearchText, ""))}&limit=25&premium=0&start={Storage.PolymartStart}"
+                        Logger.Info($"开始 Polymart 搜索：{PolyUrl}")
+                        Dim RespObj = CType(NetRequestByClient(PolyUrl, Timeout:=12000, SimulateBrowserHeaders:=True).DeserializeJson(), JObject)("response")
+                        Dim ResultArr = If(TryCast(RespObj?("result"), JArray), New JArray())
+                        Dim TargetDrop As Integer = If(Not String.IsNullOrEmpty(Request.GameVersion) AndAlso McVersion.IsStandardFormat(Request.GameVersion), McVersion.VersionToDrop(Request.GameVersion), -1)
+                        Dim Added = 0
+                        For Each Entry As JObject In ResultArr
+                            Dim IsFree = (Entry("canDownload")?.ToObject(Of Boolean)() = True) OrElse (Entry("price")?.ToString() = "0.00")
+                            If Not IsFree Then Continue For
+                            Dim Proj = New ResourceProject(Entry, ResourcePlatforms.Polymart)
+                            If TargetDrop > 0 AndAlso Proj.Drops.Any() AndAlso Not Proj.Drops.Contains(TargetDrop) Then Continue For
+                            SearchResults.Add(Proj)
+                            Added += 1
+                        Next
+                        Storage.PolymartStart = If(RespObj?("next_start")?.ToObject(Of Integer)(), Storage.PolymartStart + ResultArr.Count)
+                        Storage.PolymartHasMore = (RespObj?("more")?.ToObject(Of Boolean)() = True) AndAlso ResultArr.Count > 0
+                        Logger.Info($"从 Polymart 搜索到 {Added} 个免费插件")
+                    Catch ex As Exception
+                        Storage.PolymartHasMore = False
+                        Logger.Warn(ex, "Polymart 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.Polymart))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.15
+                End Sub, "Polymart Search"))
+            End If
+
+            'Smithed 原版数据包搜索
+            If Request.Type = ResourceTypes.DataPack AndAlso
+               Request.Sources.HasFlagF(ResourcePlatforms.Smithed) AndAlso
+               Storage.SmithedHasMore Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim SmUrl = $"https://api.smithed.dev/v2/packs?search={StringUtils.UrlEscape(If(RawSearchText, ""))}&limit=12"
+                        Logger.Info($"开始 Smithed 搜索：{SmUrl}")
+                        Dim HitArr = If(TryCast(NetRequestByClient(SmUrl, Timeout:=10000, SimulateBrowserHeaders:=True).DeserializeJson(), JArray), New JArray())
+                        Dim TargetDrop As Integer = If(Not String.IsNullOrEmpty(Request.GameVersion) AndAlso McVersion.IsStandardFormat(Request.GameVersion), McVersion.VersionToDrop(Request.GameVersion), -1)
+                        Dim Bag As New ConcurrentBag(Of ResourceProject)()
+                        Threading.Tasks.Parallel.ForEach(HitArr.OfType(Of JObject)().Take(12), New Threading.Tasks.ParallelOptions With {.MaxDegreeOfParallelism = 4},
+                        Sub(Hit)
+                            Try
+                                Dim DocId = If(Hit("id")?.ToString(), "").Trim()
+                                If DocId = "" Then Return
+                                Dim PackObj = CType(NetRequestByClient($"https://api.smithed.dev/v2/packs/{Uri.EscapeDataString(DocId)}", Timeout:=8000, SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+                                Dim MetaObj As JObject = Nothing
+                                Try
+                                    MetaObj = CType(NetRequestByClient($"https://api.smithed.dev/v2/packs/{Uri.EscapeDataString(DocId)}/meta", Timeout:=5000, SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+                                Catch
+                                End Try
+                                Dim Combined As New JObject From {{"docId", DocId}, {"pack", PackObj}}
+                                If MetaObj IsNot Nothing Then Combined("meta") = MetaObj
+                                Dim Proj = New ResourceProject(Combined, ResourcePlatforms.Smithed)
+                                If TargetDrop > 0 AndAlso Proj.Drops.Any() AndAlso Not Proj.Drops.Contains(TargetDrop) Then Return
+                                Bag.Add(Proj)
+                            Catch
+                            End Try
+                        End Sub)
+                        For Each P In Bag
+                            SearchResults.Add(P)
+                        Next
+                        Storage.SmithedHasMore = False
+                        Logger.Info($"从 Smithed 搜索到 {Bag.Count} 个数据包")
+                    Catch ex As Exception
+                        Storage.SmithedHasMore = False
+                        Logger.Warn(ex, "Smithed 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.Smithed))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.15
+                End Sub, "Smithed Search"))
+            End If
+
+            'FTB 官方源搜索
+            If Request.Type = ResourceTypes.ModPack AndAlso
+               Request.Sources.HasFlagF(ResourcePlatforms.FTB) AndAlso
+               Storage.FtbHasMore Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim List = ThirdPartyModpackCore.SearchFtb(If(RawSearchText, ""), 15)
+                        For Each Pack In List
+                            If Not String.IsNullOrEmpty(Request.GameVersion) AndAlso Not String.IsNullOrEmpty(Pack.McVersion) AndAlso Pack.McVersion <> Request.GameVersion Then Continue For
+                            Dim Meta = Newtonsoft.Json.JsonConvert.SerializeObject(Pack)
+                            Dim Obj As New JObject From {
+                                {"id", "ftb:" & Pack.Id},
+                                {"slug", Pack.Id},
+                                {"name", Pack.Name},
+                                {"summary", Pack.Summary},
+                                {"url", $"https://www.feed-the-beast.com/modpacks/{Pack.Id}"},
+                                {"iconUrl", Pack.IconUrl},
+                                {"downloads", 0},
+                                {"mcVersion", Pack.McVersion},
+                                {"latestVersionName", Pack.LatestVersionName},
+                                {"thirdPartyMeta", Meta}
+                            }
+                            SearchResults.Add(New ResourceProject(Obj, ResourcePlatforms.FTB))
+                        Next
+                        Storage.FtbHasMore = False
+                        Logger.Info($"从 FTB 搜索到 {List.Count} 个整合包")
+                    Catch ex As Exception
+                        Storage.FtbHasMore = False
+                        Logger.Warn(ex, "FTB 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.FTB))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.1
+                End Sub, "FTB Search"))
+            End If
+
+            'ATLauncher 搜索
+            If Request.Type = ResourceTypes.ModPack AndAlso
+               Request.Sources.HasFlagF(ResourcePlatforms.ATLauncher) AndAlso
+               Storage.AtLauncherHasMore Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim List = ThirdPartyModpackCore.SearchAtLauncher(If(RawSearchText, ""), 15)
+                        For Each Pack In List
+                            If Not String.IsNullOrEmpty(Request.GameVersion) AndAlso Not String.IsNullOrEmpty(Pack.McVersion) AndAlso Pack.McVersion <> Request.GameVersion Then Continue For
+                            Dim Meta = Newtonsoft.Json.JsonConvert.SerializeObject(Pack)
+                            Dim Obj As New JObject From {
+                                {"id", "atl:" & Pack.Id},
+                                {"slug", Pack.Id},
+                                {"name", Pack.Name},
+                                {"summary", Pack.Summary},
+                                {"url", $"https://atlauncher.com/pack/{Pack.Id}"},
+                                {"iconUrl", Pack.IconUrl},
+                                {"downloads", 0},
+                                {"mcVersion", Pack.McVersion},
+                                {"latestVersionName", Pack.LatestVersionName},
+                                {"thirdPartyMeta", Meta}
+                            }
+                            SearchResults.Add(New ResourceProject(Obj, ResourcePlatforms.ATLauncher))
+                        Next
+                        Storage.AtLauncherHasMore = False
+                        Logger.Info($"从 ATLauncher 搜索到 {List.Count} 个整合包")
+                    Catch ex As Exception
+                        Storage.AtLauncherHasMore = False
+                        Logger.Warn(ex, "ATLauncher 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.ATLauncher))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.1
+                End Sub, "ATLauncher Search"))
+            End If
+
+            'Technic 搜索
+            If Request.Type = ResourceTypes.ModPack AndAlso
+               Request.Sources.HasFlagF(ResourcePlatforms.Technic) AndAlso
+               Storage.TechnicHasMore Then
+                WorkThreads.Add(RunInNewThread(
+                Sub()
+                    Try
+                        Dim List = ThirdPartyModpackCore.SearchTechnic(If(RawSearchText, ""), 15)
+                        For Each Pack In List
+                            If Not String.IsNullOrEmpty(Request.GameVersion) AndAlso Not String.IsNullOrEmpty(Pack.McVersion) AndAlso Pack.McVersion <> Request.GameVersion Then Continue For
+                            Dim Meta = Newtonsoft.Json.JsonConvert.SerializeObject(Pack)
+                            Dim Obj As New JObject From {
+                                {"id", "technic:" & Pack.Id},
+                                {"slug", Pack.Id},
+                                {"name", Pack.Name},
+                                {"summary", Pack.Summary},
+                                {"url", $"https://www.technicpack.net/modpack/{Pack.Id}"},
+                                {"iconUrl", Pack.IconUrl},
+                                {"downloads", 0},
+                                {"mcVersion", Pack.McVersion},
+                                {"latestVersionName", Pack.LatestVersionName},
+                                {"thirdPartyMeta", Meta}
+                            }
+                            SearchResults.Add(New ResourceProject(Obj, ResourcePlatforms.Technic))
+                        Next
+                        Storage.TechnicHasMore = False
+                        Logger.Info($"从 Technic 搜索到 {List.Count} 个整合包")
+                    Catch ex As Exception
+                        Storage.TechnicHasMore = False
+                        Logger.Warn(ex, "Technic 搜索失败")
+                        Errors.Add((ex, ResourcePlatforms.Technic))
+                    End Try
+                    If Task.Progress < 0.75 Then Task.Progress += 0.1
+                End Sub, "Technic Search"))
+            End If
+
             '等待线程结束
             For Each Thread In WorkThreads
                 Thread.Join()
@@ -723,8 +981,19 @@ NextPage:
                 End If
             ElseIf Errors.Any() Then
                 '有结果但是有错误
-                Dim FailedNames = Errors.Select(Function(e) If(e.Source = ResourcePlatforms.SpigotMC, "SpigotMC",
-                                                               If(e.Source = ResourcePlatforms.PlanetMinecraft, "Planet Minecraft", e.Source.ToString()))).
+                Dim FailedNames = Errors.Select(Function(e)
+                                                    Select Case e.Source
+                                                        Case ResourcePlatforms.SpigotMC : Return "SpigotMC"
+                                                        Case ResourcePlatforms.PlanetMinecraft : Return "Planet Minecraft"
+                                                        Case ResourcePlatforms.BukkitDev : Return "BukkitDev"
+                                                        Case ResourcePlatforms.Polymart : Return "Polymart"
+                                                        Case ResourcePlatforms.Smithed : Return "Smithed"
+                                                        Case ResourcePlatforms.FTB : Return "FTB"
+                                                        Case ResourcePlatforms.ATLauncher : Return "ATLauncher"
+                                                        Case ResourcePlatforms.Technic : Return "Technic"
+                                                        Case Else : Return e.Source.ToString()
+                                                    End Select
+                                                End Function).
                     Distinct().Join("、")
                 Storage.ErrorMessage = $"无法连接到 {FailedNames}，目前仅显示其他可用来源的内容，搜索结果可能不全。{vbCrLf}请稍后再试，或检查网络环境。"
             End If
@@ -747,8 +1016,12 @@ NextPage:
                 Case ResourcePlatforms.Modrinth : Return 1
                 Case ResourcePlatforms.Hangar : Return 2
                 Case ResourcePlatforms.SpigotMC : Return 3
-                Case ResourcePlatforms.GitHub : Return 4
-                Case Else : Return 5
+                Case ResourcePlatforms.BukkitDev : Return 4
+                Case ResourcePlatforms.Polymart : Return 5
+                Case ResourcePlatforms.Smithed : Return 6
+                Case ResourcePlatforms.FTB, ResourcePlatforms.ATLauncher, ResourcePlatforms.Technic : Return 7
+                Case ResourcePlatforms.GitHub : Return 8
+                Case Else : Return 9
             End Select
         End Function
         RawResults = RawResults.OrderBy(Function(x) GetPlatformPriority(x.Platform)).ToList
@@ -820,6 +1093,23 @@ NextPage:
         If Task.IsCanceled Then Throw New OperationCanceledException '#8246
         Storage.Results.AddRange(
             Scores.OrderByDescending(Function(s) s.Value).Select(Function(r) r.Key))
+        If Storage.Results.Any() Then
+            Dim Snapshot As New SearchResult With {
+                .Results = New List(Of ResourceProject)(Storage.Results),
+                .CurseForgeOffset = Storage.CurseForgeOffset,
+                .CurseForgeTotal = Storage.CurseForgeTotal,
+                .ModrinthOffset = Storage.ModrinthOffset,
+                .ModrinthTotal = Storage.ModrinthTotal,
+                .HangarOffset = Storage.HangarOffset,
+                .HangarTotal = Storage.HangarTotal,
+                .SpigotPage = Storage.SpigotPage,
+                .SpigotHasMore = Storage.SpigotHasMore,
+                .PolymartStart = Storage.PolymartStart,
+                .PolymartHasMore = Storage.PolymartHasMore,
+                .ErrorMessage = Storage.ErrorMessage
+            }
+            ResourceSearchCache.Put(LruKey, Snapshot)
+        End If
 
 #End Region
 

@@ -143,7 +143,7 @@ Public Module ModJava
         Sub(Constraint As ValueRange(Of Version))
             JavaRange = JavaRange?.Intersect(Constraint)
             If JavaRange.IsEmpty Then
-                Logger.Warn($"Java 版本要求冲突，若启动失败请在版本设置手动指定 Java：当前追加的要求为 {Constraint}，游戏版本为 {Instance.VersionDisplayName}", LogBehavior.Toast)
+                Logger.Warn($"Java 版本要求冲突，若启动失败请在实例设置手动指定 Java：当前追加的要求为 {Constraint}，游戏版本为 {Instance.VersionDisplayName}", LogBehavior.Toast)
                 JavaRange = Constraint
             End If
         End Sub
@@ -307,7 +307,7 @@ Public Module ModJava
                     '未能找到
                     If TryFixOrHint Then
                         SwitchToInstanceSetup(Instance)
-                        MyMsgBox($"该版本的版本设置选择了 {vbLQ}使用版本文件夹中的 Java{vbRQ}，但版本文件夹里没能找到 Java。{vbCrLf}请先修改启动选项中的 Java 设置，或在版本文件夹中放一个 Java，然后再试。",
+                        MyMsgBox($"该实例的实例设置选择了 {vbLQ}使用实例文件夹中的 Java{vbRQ}，但实例文件夹里没能找到 Java。{vbCrLf}请先修改启动选项中的 Java 设置，或在实例文件夹中放一个 Java，然后再试。",
                             "未找到 Java", IsWarn:=True, ForceWait:=True)
                     End If
                     Return Nothing
@@ -319,7 +319,7 @@ Public Module ModJava
                     If ChosenJava Is Nothing Then
                         If TryFixOrHint Then
                             SwitchToInstanceSetup(Instance)
-                            MyMsgBox($"该版本的版本设置选择了 {vbLQ}使用指定的 Java{vbRQ}，但还没有指定任何 Java。{vbCrLf}请先选择你想使用的 Java，然后再试。",
+                            MyMsgBox($"该实例的实例设置选择了 {vbLQ}使用指定的 Java{vbRQ}，但还没有指定任何 Java。{vbCrLf}请先选择你想使用的 Java，然后再试。",
                                 "未选择 Java", IsWarn:=True, ForceWait:=True)
                         End If
                         p?.Skip() : Return Nothing '<==== 设置中未指定 Java
@@ -329,7 +329,7 @@ Public Module ModJava
                         UpdateJavaLists()
                         If TryFixOrHint Then
                             SwitchToInstanceSetup(Instance)
-                            Logger.Error("版本设置中指定的 Java 不在 Java 列表中，请重新选择一个 Java！", LogBehavior.Alert)
+                            Logger.Error("实例设置中指定的 Java 不在 Java 列表中，请重新选择一个 Java！", LogBehavior.Alert)
                         End If
                         p?.Skip() : Return Nothing '<==== 设置中指定的 Java 不在列表中
                     End If
@@ -338,9 +338,9 @@ Public Module ModJava
                         UpdateJavaLists()
                         If TryFixOrHint Then
                             SwitchToInstanceSetup(Instance)
-                            Logger.Error("版本设置中指定的 Java 已无法使用，请重新选择一个 Java，然后再试。", LogBehavior.Alert)
+                            Logger.Error("实例设置中指定的 Java 已无法使用，请重新选择一个 Java，然后再试。", LogBehavior.Alert)
                         Else
-                            Logger.Error("版本设置中指定的 Java 已无法使用，请重新选择一个 Java！", LogBehavior.Toast)
+                            Logger.Error("实例设置中指定的 Java 已无法使用，请重新选择一个 Java！", LogBehavior.Toast)
                         End If
                         p?.Finish() : Return Nothing '<==== 指定的 Java 存在异常
                     End If

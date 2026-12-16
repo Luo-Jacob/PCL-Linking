@@ -20,9 +20,10 @@ Public Class PageToolsExtensions
 
         If Not IsFirstLoaded Then
             IsFirstLoaded = True
-            ExtensionManager.EnsureLoaded()
+            If ExtensionManager.GetAllExtensions() IsNot Nothing Then RefreshAllExtViews()
+        Else
+            RefreshUiCards()
         End If
-        RefreshAllExtViews()
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
@@ -61,11 +62,6 @@ Public Class PageToolsExtensions
         If String.IsNullOrEmpty(Picked) Then Return
         Dim Res = ExtensionManager.ImportExtensionZip(Picked)
         Hint(Res.Message, If(Res.Ok, HintType.Green, HintType.Red))
-    End Sub
-
-    Private Sub BtnCreateSampleExt_Click() Handles BtnCreateSampleExt.Click
-        ExtensionManager.CreateSampleExtensions()
-        Hint("已在 PCL Linking\Extensions\ 生成示例扩展（包含下载源、自定义页面、快捷工作流与 UI 主题面板）！", HintType.Green)
     End Sub
 
     Private Sub BtnCreateBlankExt_Click() Handles BtnCreateBlankExt.Click
@@ -158,7 +154,7 @@ Public Class PageToolsExtensions
                 .Title = $"{LocalExt.Name}  v{LocalExt.Version}  [{KindBadge} · {StateTag}]",
                 .Info = $"作者：{LocalExt.Author} · {LocalExt.Description}{ErrPart}",
                 .Height = 46,
-                .Type = MyListItem.CheckType.Clickable,
+                .Type = MyListItem.CheckType.None,
                 .Logo = "pack://application:,,,/images/Blocks/CommandBlock.png"
             }
 
@@ -175,7 +171,11 @@ Public Class PageToolsExtensions
                 AddHandler BtnDel.Click,
                 Sub()
                     If MyMsgBox($"确定要卸载扩展「{LocalExt.Name}」吗？", "卸载扩展", "卸载", "取消", IsWarn:=True) = 1 Then
-                        ExtensionManager.UninstallExtension(LocalExt.Id)
+                        If ExtensionManager.UninstallExtension(LocalExt.Id) Then
+                            Hint($"已卸载扩展「{LocalExt.Name}」", HintType.Green)
+                        Else
+                            Hint($"卸载扩展「{LocalExt.Name}」失败，请检查文件是否被占用或手动删除目录。", HintType.Red)
+                        End If
                     End If
                 End Sub
                 Row.Buttons = {BtnUseMirror, BtnToggle, BtnDel}
@@ -186,7 +186,11 @@ Public Class PageToolsExtensions
                 AddHandler BtnDel.Click,
                 Sub()
                     If MyMsgBox($"确定要卸载扩展「{LocalExt.Name}」吗？", "卸载扩展", "卸载", "取消", IsWarn:=True) = 1 Then
-                        ExtensionManager.UninstallExtension(LocalExt.Id)
+                        If ExtensionManager.UninstallExtension(LocalExt.Id) Then
+                            Hint($"已卸载扩展「{LocalExt.Name}」", HintType.Green)
+                        Else
+                            Hint($"卸载扩展「{LocalExt.Name}」失败，请检查文件是否被占用或手动删除目录。", HintType.Red)
+                        End If
                     End If
                 End Sub
                 Row.Buttons = {BtnToggle, BtnDel}
@@ -230,7 +234,9 @@ Public Class PageToolsExtensions
                 Hint("扩展下载链接无效或非安全公网 HTTPS 地址！", HintType.Red)
                 Return
             End If
-            Dim FileName = Path.GetFileName(DlUri.LocalPath)
+            Dim FileName = If(Not String.IsNullOrWhiteSpace(Item.VersionText) AndAlso Item.VersionText.Contains("."),
+                              Item.VersionText.Trim(),
+                              Uri.UnescapeDataString(Path.GetFileName(DlUri.LocalPath)))
             For Each Ch In Path.GetInvalidFileNameChars()
                 FileName = FileName.Replace(Ch, "_"c)
             Next
@@ -239,7 +245,7 @@ Public Class PageToolsExtensions
             If String.IsNullOrEmpty(SavePath) Then Return
             Dim DlLoader As New LoaderCombo(Of Integer)($"扩展下载：{Item.Title}", {
                 New LoaderDownload("下载扩展文件", {
-                    New NetFile({DlUri.AbsoluteUri}, SavePath, New FileChecker With {.MinSize = 128}, SimulateBrowserHeaders:=True)
+                    New NetFile({DlUri.AbsoluteUri}, SavePath, New FileChecker With {.MinSize = 1}, SimulateBrowserHeaders:=True)
                 }) With {.ProgressWeight = 8, .Block = True}
             })
             DlLoader.OnStateChanged = Sub(L) LoaderStateChangedHintOnly(L)
@@ -287,6 +293,7 @@ Public Class PageToolsExtensions
         }
         Box.SetResourceReference(Border.BackgroundProperty, "ColorBrushSurface")
         Box.SetResourceReference(Border.BorderBrushProperty, "ColorBrush5")
+        Box.SetResourceReference(TextElement.ForegroundProperty, "ColorBrush1")
 
         Dim Inner As New StackPanel()
         Dim TitleTb As New TextBlock With {.Text = CardDef.Title, .FontWeight = FontWeights.SemiBold, .FontSize = 13.5, .Margin = New Thickness(0, 0, 0, 4)}
@@ -299,7 +306,16 @@ Public Class PageToolsExtensions
             Inner.Children.Add(DescTb)
         End If
 
-        If CardDef.CustomElement IsNot Nothing Then
+        If CardDef.IsDllCustomPanel AndAlso CardDef.SourceExtension?.Instance IsNot Nothing Then
+            Try
+                Dim Panel = CardDef.SourceExtension.Instance.CreateCustomPanel()
+                If Panel IsNot Nothing Then
+                    Inner.Children.Add(New ContentPresenter With {.Content = Panel, .Margin = New Thickness(0, 0, 0, 8)})
+                End If
+            Catch ex As Exception
+                Inner.Children.Add(New MyHint With {.Theme = MyHint.Themes.Red, .Text = $"DLL 扩展面板渲染失败：{ex.Message}", .Margin = New Thickness(0, 0, 0, 8)})
+            End Try
+        ElseIf CardDef.CustomElement IsNot Nothing Then
             Dim OldHost = TryCast(LogicalTreeHelper.GetParent(CardDef.CustomElement), ContentPresenter)
             If OldHost IsNot Nothing Then OldHost.Content = Nothing
             Dim WrapHolder As New ContentPresenter With {.Content = CardDef.CustomElement, .Margin = New Thickness(0, 0, 0, 8)}

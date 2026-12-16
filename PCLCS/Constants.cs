@@ -36,8 +36,16 @@ public enum ResourcePlatforms {
     SpigotMC = 8,
     PlanetMinecraft = 16,
     GitHub = 32,
+    FTB = 64,
+    ATLauncher = 128,
+    Technic = 256,
+    Smithed = 512,
+    BukkitDev = 1024,
+    Polymart = 2048,
     Any = CurseForge | Modrinth,
-    AllPlugins = CurseForge | Modrinth | Hangar | SpigotMC,
+    AllPlugins = CurseForge | Modrinth | Hangar | SpigotMC | BukkitDev | Polymart,
+    AllModPacks = CurseForge | Modrinth | FTB | ATLauncher | Technic,
+    AllDataPacks = CurseForge | Modrinth | Smithed,
     AllExpanded = CurseForge | Modrinth | PlanetMinecraft | GitHub,
 }
 

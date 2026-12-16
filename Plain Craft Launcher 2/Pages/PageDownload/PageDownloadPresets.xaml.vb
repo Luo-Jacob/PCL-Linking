@@ -275,7 +275,9 @@ Public Class PageDownloadPresets
                     CompatNote = $" · 可能不兼容 {GetLoaderDisplayName(SelectedLoader)}"
                 End If
             End If
-            Dim PlatformLabel As String = If(CType(LocalEntry.Platform, ResourcePlatforms) = ResourcePlatforms.CurseForge, "CurseForge", "Modrinth")
+            Dim PlatEnum As ResourcePlatforms = CType(LocalEntry.Platform, ResourcePlatforms)
+            Dim PlatformLabel As String = PlatEnum.ToString()
+            If PlatEnum = ResourcePlatforms.PlanetMinecraft Then PlatformLabel = "PMC"
             Dim Row As New MyListItem With {
                 .Title = LocalEntry.Title,
                 .Info = $"[{TypeDesc}] 来自 {PlatformLabel}" & If(String.IsNullOrEmpty(LocalEntry.Slug), "", $" · {LocalEntry.Slug}") & CompatNote,
@@ -480,10 +482,10 @@ Public Class PageDownloadPresets
             Hint($"版本「{InstanceName}」已经存在，请更换实例名称！", HintType.Red)
             Return
         End If
-        '检查版本隔离提示（与 PageDownloadInstall 一致）
+        '检查实例隔离提示（与 PageDownloadInstall 一致）
         If TargetLoader <> ModLoaders.None AndAlso (Settings.Get(Of Integer)("LaunchArgumentIndieV2") = 0 OrElse Settings.Get(Of Integer)("LaunchArgumentIndieV2") = 2) Then
-            If MyMsgBox("你尚未开启全局版本隔离，多个版本会共用同一个 mods 文件夹。" & vbCrLf &
-                        "是否仍要继续一键安装？（建议在「设置 → 启动选项 → 默认版本隔离」开启）", "版本隔离提示", "继续安装", "取消") <> 1 Then
+            If MyMsgBox("你尚未开启全局实例隔离，多个实例会共用同一个 mods 文件夹。" & vbCrLf &
+                        "是否仍要继续一键安装？（建议在「设置 → 启动选项 → 默认实例隔离」开启）", "实例隔离提示", "继续安装", "取消") <> 1 Then
                 Return
             End If
         End If
@@ -496,6 +498,8 @@ Public Class PageDownloadPresets
         RunInNewThread(
         Sub()
             Try
+                RunInUi(Sub() LabDeployStatus.Text = "正在对下载源测速择优……")
+                DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
                 '1. 确认原版版本存在
                 If DlClientListLoader.State <> LoadState.Finished Then DlClientListLoader.WaitForExit()
                 Dim VanillaData As JObject = CType(DlClientListLoader.Output.Value("versions"), JArray).
@@ -799,7 +803,7 @@ Public Class PageDownloadPresets
     Private Sub BtnImportPreset_Click() Handles BtnImportPreset.Click
         Dim Choice = MyMsgBox("请选择导入常用配置清单的方式：", "导入常用配置清单", "粘贴分享码 / JSON 文本", "从 .json 文件导入", "取消")
         If Choice = 1 Then
-            Dim Raw = MyMsgBoxInput("导入常用配置清单", "请粘贴 LML-PRESET-V1:... 分享码或 JSON 文本：", HintText:="分享码 / JSON")
+            Dim Raw = MyMsgBoxInput("导入常用配置清单", "请粘贴 PCLLK-PRESET-V1:... 分享码或 JSON 文本：", HintText:="分享码 / JSON")
             If String.IsNullOrWhiteSpace(Raw) Then Return
             ApplyImportedPreset(Raw)
         ElseIf Choice = 2 Then

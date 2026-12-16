@@ -7,8 +7,110 @@
     xmlns:local="clr-namespace:PCL" PanScroll="PanBack">
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel Name="PanMain" Margin="25,25,25,10" Grid.IsSharedSizeScope="True">
-            <local:MyHint x:Name="PanHint" RelativeSetup="HintSnapshot" Theme="Blue" CanClose="True" Margin="0,0,0,15"
-                          Text="快照版 PCL Linking 包含尚未正式发布的测试功能，仅限赞助者自己使用。&#xa;请不要随意发给其他人，或是用来制作整合包哦！" />
+            <StackPanel x:Name="PanDashboard" Visibility="Collapsed">
+                <local:MyCard x:Name="CardDashInstance" Title="当前实例概览" Margin="0,0,0,14" CanSwap="True" IsSwapped="False">
+                    <StackPanel Margin="22,40,22,16">
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock x:Name="LabDashInstTitle" Text="未选择实例" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="LabDashInstMeta" Text="请在左侧选择游戏实例，或前往「下载」安装新版本" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                <TextBlock x:Name="LabDashInstTags" Visibility="Collapsed" FontSize="12" Foreground="{DynamicResource ColorBrush3}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <WrapPanel Grid.Column="1" VerticalAlignment="Top" Margin="10,0,0,0">
+                                <local:MyButton x:Name="BtnDashTogglePin" Text="置顶收藏" Height="28" Padding="10,0" Margin="0,0,8,0" />
+                                <local:MyButton x:Name="BtnDashEditTags" Text="自定义标签" Height="28" Padding="10,0" />
+                            </WrapPanel>
+                        </Grid>
+                        <Border x:Name="BorderDashScreenshot" Visibility="Collapsed" Margin="0,2,0,10" Padding="10" CornerRadius="6"
+                                Background="{DynamicResource ColorBrushHalfWhite}" BorderBrush="{DynamicResource ColorBrush6}" BorderThickness="1">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Height="68" CornerRadius="4" ClipToBounds="True" Background="#22000000">
+                                    <Image x:Name="ImgDashLatestScreenshot" Stretch="UniformToFill" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <TextBlock x:Name="LabDashShotName" Text="最近游戏截图" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource ColorBrush1}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="LabDashShotMeta" Text="" FontSize="12" Foreground="{DynamicResource ColorBrush2}" Margin="0,2,0,6" />
+                                    <WrapPanel>
+                                        <local:MyButton x:Name="BtnDashCopyShot" Text="复制截图" Height="26" Padding="10,0" Margin="0,0,6,0" />
+                                        <local:MyButton x:Name="BtnDashShareShot" Text="发给好友" Height="26" Padding="10,0" ColorType="Highlight" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <WrapPanel>
+                            <local:MyButton x:Name="BtnDashOpenDir" Text="打开游戏目录" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                            <local:MyButton x:Name="BtnDashOpenMods" Text="打开 mods" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                            <local:MyButton x:Name="BtnDashOpenSaves" Text="打开 saves" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                            <local:MyButton x:Name="BtnDashInstanceSetup" Text="实例设置" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                            <local:MyButton x:Name="BtnDashSnapshot" Text="一键快照备份" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                            <local:MyButton x:Name="BtnDashBatchUpdate" Text="批量更新检测" Height="30" Padding="12,0" Margin="0,0,8,6" ColorType="Highlight" />
+                            <local:MyButton x:Name="BtnDashScreenshots" Text="截图相册" Height="30" Padding="12,0" Margin="0,0,0,6" />
+                        </WrapPanel>
+                    </StackPanel>
+                </local:MyCard>
+
+                <local:MyCard x:Name="CardDashRecent" Title="最近游玩与收藏实例" Margin="0,0,0,14" CanSwap="True" IsSwapped="True">
+                    <StackPanel x:Name="PanDashRecent" Margin="20,40,20,16" />
+                </local:MyCard>
+
+                <local:MyCard x:Name="CardDashSocial" Title="联机与好友动态" Margin="0,0,0,14" CanSwap="True" IsSwapped="True">
+                    <StackPanel Margin="22,40,22,16">
+                        <TextBlock x:Name="LabDashSocialStatus" Text="展开查看当前联机房间状态与好友未读动态" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,10" />
+                        <WrapPanel>
+                            <local:MyButton x:Name="BtnDashGoLink" Text="前往联机大厅" Height="30" Padding="12,0" Margin="0,0,8,4" ColorType="Highlight" />
+                            <local:MyButton x:Name="BtnDashGoFriends" Text="打开好友与传输" Height="30" Padding="12,0" Margin="0,0,8,4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </local:MyCard>
+
+                <local:MyCard x:Name="CardDashServers" Title="服务器状态探测" Margin="0,0,0,14" CanSwap="True" IsSwapped="True">
+                    <StackPanel Margin="20,40,20,16">
+                        <WrapPanel Margin="2,0,0,8">
+                            <local:MyButton x:Name="BtnDashProbeServers" Text="刷新服务器探测" Height="28" Padding="12,0" Margin="0,0,8,4" ColorType="Highlight" />
+                            <local:MyButton x:Name="BtnDashManageServers" Text="前往设置管理服务器" Height="28" Padding="12,0" Margin="0,0,0,4" />
+                        </WrapPanel>
+                        <StackPanel x:Name="PanDashServers" />
+                    </StackPanel>
+                </local:MyCard>
+
+                <local:MyCard x:Name="CardDashHealth" Title="启动前健康体检" Margin="0,0,0,14" CanSwap="True" IsSwapped="True">
+                    <StackPanel Margin="22,40,22,16">
+                        <StackPanel x:Name="PanDashHealth" />
+                        <WrapPanel Margin="0,8,0,0">
+                            <local:MyButton x:Name="BtnDashCheckJava" Text="Java 环境管理" Height="28" Padding="12,0" Margin="0,0,8,4" />
+                            <local:MyButton x:Name="BtnDashCheckCrash" Text="打开崩溃分析" Height="28" Padding="12,0" Margin="0,0,8,4" />
+                            <local:MyButton x:Name="BtnDashScanUpdates" Text="检测可更新 Mod/资源" Height="28" Padding="12,0" Margin="0,0,0,4" ColorType="Highlight" />
+                        </WrapPanel>
+                    </StackPanel>
+                </local:MyCard>
+
+                <local:MyCard x:Name="CardDashTips" Title="你知道吗？" Margin="0,0,0,14" CanSwap="True" IsSwapped="True">
+                    <StackPanel Margin="22,40,22,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="LabDashTip" Grid.Column="0" Text="" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource ColorBrush1}" VerticalAlignment="Center" />
+                            <local:MyButton x:Name="BtnDashNextTip" Grid.Column="1" Text="换一条" Height="26" Padding="10,0" Margin="10,0,0,0" VerticalAlignment="Top" />
+                        </Grid>
+                    </StackPanel>
+                </local:MyCard>
+
+                <local:MyCard x:Name="CardDashRecentDownloads" Title="最近下载" Margin="0,0,0,14" CanSwap="True" IsSwapped="True">
+                    <StackPanel Margin="22,40,22,16">
+                        <StackPanel x:Name="PanDashRecentDownloads" />
+                    </StackPanel>
+                </local:MyCard>
+            </StackPanel>
             <StackPanel x:Name="PanCustom">
             </StackPanel>
             <local:MyCard Margin="0,0,0,15" Title="启动日志" x:Name="PanLog">

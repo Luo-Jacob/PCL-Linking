@@ -157,7 +157,7 @@ Public Class ResourceProject
             Else
                 Platform = If(Data.ContainsKey("summary"), ResourcePlatforms.CurseForge, ResourcePlatforms.Modrinth)
             End If
-            If Platform = ResourcePlatforms.CurseForge Then
+            If Platform = ResourcePlatforms.CurseForge OrElse Platform = ResourcePlatforms.BukkitDev Then
 #Region "CurseForge"
                 '简单信息
                 Id = Data("id")
@@ -190,6 +190,8 @@ Public Class ResourceProject
                     Types = ResourceTypes.Plugin
                 ElseIf Website.Contains("/worlds/") OrElse Data("classId")?.ToObject(Of Integer)() = 17 Then
                     Types = ResourceTypes.Map
+                ElseIf Platform = ResourcePlatforms.BukkitDev Then
+                    Types = ResourceTypes.Plugin
                 Else
                     Types = ResourceTypes.DataPack
                 End If
@@ -315,6 +317,149 @@ Public Class ResourceProject
                     End Select
                 Next
 #End Region
+            ElseIf Platform = ResourcePlatforms.Smithed Then
+#Region "Smithed"
+                Dim DocId = If(Data("docId")?.ToString(), If(Data("id")?.ToString(), "")).Trim()
+                Dim PackObj = If(TryCast(Data("pack"), JObject), Data)
+                Dim MetaObj = TryCast(Data("meta"), JObject)
+                Dim DisplayObj = If(TryCast(PackObj("display"), JObject), New JObject())
+                Dim RawId = If(PackObj("id")?.ToString(), DocId).Trim()
+                If DocId = "" Then DocId = RawId
+                Id = If(DocId.StartsWith("smithed:", StringComparison.OrdinalIgnoreCase), DocId, "smithed:" & DocId)
+                Slug = If(RawId <> "", RawId, Id.Substring(8))
+                RawName = If(DisplayObj("name")?.ToString(), If(Data("displayName")?.ToString(), Slug)).Trim()
+                Description = If(DisplayObj("description")?.ToString(), "Smithed 原版数据包").ReplaceLineEndings(" ").Trim()
+                Dim UrlsObj = TryCast(DisplayObj("urls"), JObject)
+                Website = If(UrlsObj?("homepage")?.ToString(), If(UrlsObj?("source")?.ToString(), $"https://smithed.dev/packs/{Slug}")).Trim()
+                If String.IsNullOrWhiteSpace(Website) Then Website = $"https://smithed.dev/packs/{Slug}"
+                LogoUrl = If(DisplayObj("icon")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.DataPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(MetaObj?("stats")?("downloads")?("total")?.ToObject(Of Integer)(), 0)
+                Dim UpdatedMs As Long = If(MetaObj?("stats")?("updated") IsNot Nothing, MetaObj("stats")("updated").ToObject(Of Long), 0)
+                LastUpdate = If(UpdatedMs > 0, DateTimeOffset.FromUnixTimeMilliseconds(UpdatedMs).LocalDateTime, Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim VersArr = TryCast(PackObj("versions"), JArray)
+                If VersArr IsNot Nothing Then
+                    For Each VObj In VersArr
+                        Dim SupportsArr = TryCast(VObj("supports"), JArray)
+                        If SupportsArr Is Nothing Then Continue For
+                        For Each Sv In SupportsArr
+                            Dim VerStr = Sv.ToString().Trim()
+                            If McVersion.IsStandardFormat(VerStr) Then
+                                Dim Dp = McVersion.VersionToDrop(VerStr)
+                                If Dp <> 209 Then DropSet.Add(Dp)
+                            End If
+                        Next
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Smithed"}
+                Dim CatsArr = TryCast(PackObj("categories"), JArray)
+                If CatsArr IsNot Nothing Then
+                    For Each Cat In CatsArr
+                        Select Case Cat.ToString().Trim().ToLowerInvariant()
+                            Case "qol", "utility" : Tags.Add("实用")
+                            Case "vanilla+", "vanilla" : Tags.Add("原版风")
+                            Case "exploration", "adventure" : Tags.Add("冒险")
+                            Case "technology", "tech" : Tags.Add("科技")
+                            Case "magic" : Tags.Add("魔法")
+                            Case "library", "api" : Tags.Add("支持库")
+                            Case "worldgen" : Tags.Add("世界元素")
+                            Case "extensive" : Tags.Add("大型")
+                        End Select
+                    Next
+                End If
+#End Region
+            ElseIf Platform = ResourcePlatforms.Polymart Then
+#Region "Polymart"
+                Dim NumId = If(Data("id")?.ToString(), "").Trim()
+                Id = If(NumId.StartsWith("polymart:", StringComparison.OrdinalIgnoreCase), NumId, "polymart:" & NumId)
+                Slug = NumId
+                RawName = If(Data("title")?.ToString(), "Polymart Plugin " & NumId).Trim()
+                Description = If(Data("subtitle")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Dim RawSite = If(Data("url")?.ToString(), $"https://polymart.org/resource/{NumId}").Trim()
+                Website = If(RawSite.Contains("?"), RawSite.BeforeFirst("?"), RawSite)
+                LogoUrl = If(Data("thumbnailURL")?.ToString(), Data("headerURL")?.ToString())
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.Plugin
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                Dim UpdateSec As Long = 0
+                If Data("lastUpdateTime") IsNot Nothing AndAlso Data("lastUpdateTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("lastUpdateTime").ToObject(Of Long)
+                ElseIf Data("updates")?("latest")?("time") IsNot Nothing Then
+                    UpdateSec = Data("updates")("latest")("time").ToObject(Of Long)
+                ElseIf Data("creationTime") IsNot Nothing AndAlso Data("creationTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("creationTime").ToObject(Of Long)
+                End If
+                LastUpdate = If(UpdateSec > 0, DateTimeOffset.FromUnixTimeSeconds(UpdateSec).LocalDateTime, Date.Now)
+                Dim VerTexts As New List(Of String)
+                Dim McVerTok = Data("supportedMinecraftVersions")
+                If McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.Array Then
+                    For Each Item In CType(McVerTok, JArray)
+                        VerTexts.Add(Item.ToString().Trim())
+                    Next
+                ElseIf McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.String Then
+                    For Each Part In McVerTok.ToString().Split(","c)
+                        If Not String.IsNullOrWhiteSpace(Part) Then VerTexts.Add(Part.Trim())
+                    Next
+                End If
+                Drops = VerTexts.Where(Function(v) McVersion.IsStandardFormat(v)).
+                    Select(Function(v) McVersion.VersionToDrop(v)).
+                    Where(Function(d) d <> 209).Distinct().OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Polymart"}
+                Dim PriceVal As Double = 0
+                Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
+                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                    Tags.Add("免费")
+                Else
+                    Tags.Add("付费插件")
+                End If
+                Dim SwText = If(Data("supportedServerSoftware")?.ToString(), "")
+                For Each Sw In {"Paper", "Spigot", "Purpur", "Bukkit", "Folia", "Velocity", "BungeeCord"}
+                    If SwText.IndexOf(Sw, StringComparison.OrdinalIgnoreCase) >= 0 Then Tags.Add(Sw)
+                Next
+#End Region
+            ElseIf Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse Platform = ResourcePlatforms.Technic Then
+#Region "ThirdPartyModPacks"
+                Dim RawId = If(Data("id")?.ToString(), "").Trim()
+                Dim Prefix = If(Platform = ResourcePlatforms.FTB, "ftb:", If(Platform = ResourcePlatforms.ATLauncher, "atl:", "technic:"))
+                Id = If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId, Prefix & RawId)
+                Slug = If(Data("slug")?.ToString(), If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId.Substring(Prefix.Length), RawId))
+                RawName = If(Data("name")?.ToString(), Slug).Trim()
+                Description = If(Data("summary")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Website = If(Data("url")?.ToString(), "").Trim()
+                LogoUrl = If(Data("iconUrl")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.ModPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                LastUpdate = If(Data("lastUpdate") IsNot Nothing AndAlso Data("lastUpdate").Type <> JTokenType.Null, Data("lastUpdate").ToObject(Of Date), Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim McVerStr = If(Data("mcVersion")?.ToString(), "").Trim()
+                If McVersion.IsStandardFormat(McVerStr) Then
+                    Dim Dp = McVersion.VersionToDrop(McVerStr)
+                    If Dp <> 209 Then DropSet.Add(Dp)
+                End If
+                Dim McVersArr = TryCast(Data("mcVersions"), JArray)
+                If McVersArr IsNot Nothing Then
+                    For Each Item In McVersArr
+                        Dim V = Item.ToString().Trim()
+                        If McVersion.IsStandardFormat(V) Then
+                            Dim Dp = McVersion.VersionToDrop(V)
+                            If Dp <> 209 Then DropSet.Add(Dp)
+                        End If
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {If(Platform = ResourcePlatforms.FTB, "FTB", If(Platform = ResourcePlatforms.ATLauncher, "ATLauncher", "Technic"))}
+                Dim LatestTag = If(Data("latestVersionName")?.ToString(), "").Trim()
+                If Not String.IsNullOrWhiteSpace(LatestTag) AndAlso LatestTag.Length <= 24 Then Tags.Add(LatestTag)
+                '附带第三方安装元信息 JSON 字符串，写入 Tags/扩展查找或 Cache 中供详情页识别
+                If Data("thirdPartyMeta") IsNot Nothing Then ThirdPartyMetaCache(Id) = Data("thirdPartyMeta").ToString()
+#End Region
             ElseIf Platform = ResourcePlatforms.Hangar Then
 #Region "Hangar"
                 Dim Owner = If(Data("namespace")?("owner")?.ToString(), "")
@@ -385,6 +530,149 @@ Public Class ResourceProject
                 Drops = New List(Of Integer)
                 Tags = New List(Of String) From {"PMC"}
 #End Region
+            ElseIf Platform = ResourcePlatforms.Smithed Then
+#Region "Smithed"
+                Dim DocId = If(Data("docId")?.ToString(), If(Data("id")?.ToString(), "")).Trim()
+                Dim PackObj = If(TryCast(Data("pack"), JObject), Data)
+                Dim MetaObj = TryCast(Data("meta"), JObject)
+                Dim DisplayObj = If(TryCast(PackObj("display"), JObject), New JObject())
+                Dim RawId = If(PackObj("id")?.ToString(), DocId).Trim()
+                If DocId = "" Then DocId = RawId
+                Id = If(DocId.StartsWith("smithed:", StringComparison.OrdinalIgnoreCase), DocId, "smithed:" & DocId)
+                Slug = If(RawId <> "", RawId, Id.Substring(8))
+                RawName = If(DisplayObj("name")?.ToString(), If(Data("displayName")?.ToString(), Slug)).Trim()
+                Description = If(DisplayObj("description")?.ToString(), "Smithed 原版数据包").ReplaceLineEndings(" ").Trim()
+                Dim UrlsObj = TryCast(DisplayObj("urls"), JObject)
+                Website = If(UrlsObj?("homepage")?.ToString(), If(UrlsObj?("source")?.ToString(), $"https://smithed.dev/packs/{Slug}")).Trim()
+                If String.IsNullOrWhiteSpace(Website) Then Website = $"https://smithed.dev/packs/{Slug}"
+                LogoUrl = If(DisplayObj("icon")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.DataPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(MetaObj?("stats")?("downloads")?("total")?.ToObject(Of Integer)(), 0)
+                Dim UpdatedMs As Long = If(MetaObj?("stats")?("updated") IsNot Nothing, MetaObj("stats")("updated").ToObject(Of Long), 0)
+                LastUpdate = If(UpdatedMs > 0, DateTimeOffset.FromUnixTimeMilliseconds(UpdatedMs).LocalDateTime, Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim VersArr = TryCast(PackObj("versions"), JArray)
+                If VersArr IsNot Nothing Then
+                    For Each VObj In VersArr
+                        Dim SupportsArr = TryCast(VObj("supports"), JArray)
+                        If SupportsArr Is Nothing Then Continue For
+                        For Each Sv In SupportsArr
+                            Dim VerStr = Sv.ToString().Trim()
+                            If McVersion.IsStandardFormat(VerStr) Then
+                                Dim Dp = McVersion.VersionToDrop(VerStr)
+                                If Dp <> 209 Then DropSet.Add(Dp)
+                            End If
+                        Next
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Smithed"}
+                Dim CatsArr = TryCast(PackObj("categories"), JArray)
+                If CatsArr IsNot Nothing Then
+                    For Each Cat In CatsArr
+                        Select Case Cat.ToString().Trim().ToLowerInvariant()
+                            Case "qol", "utility" : Tags.Add("实用")
+                            Case "vanilla+", "vanilla" : Tags.Add("原版风")
+                            Case "exploration", "adventure" : Tags.Add("冒险")
+                            Case "technology", "tech" : Tags.Add("科技")
+                            Case "magic" : Tags.Add("魔法")
+                            Case "library", "api" : Tags.Add("支持库")
+                            Case "worldgen" : Tags.Add("世界元素")
+                            Case "extensive" : Tags.Add("大型")
+                        End Select
+                    Next
+                End If
+#End Region
+            ElseIf Platform = ResourcePlatforms.Polymart Then
+#Region "Polymart"
+                Dim NumId = If(Data("id")?.ToString(), "").Trim()
+                Id = If(NumId.StartsWith("polymart:", StringComparison.OrdinalIgnoreCase), NumId, "polymart:" & NumId)
+                Slug = NumId
+                RawName = If(Data("title")?.ToString(), "Polymart Plugin " & NumId).Trim()
+                Description = If(Data("subtitle")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Dim RawSite = If(Data("url")?.ToString(), $"https://polymart.org/resource/{NumId}").Trim()
+                Website = If(RawSite.Contains("?"), RawSite.BeforeFirst("?"), RawSite)
+                LogoUrl = If(Data("thumbnailURL")?.ToString(), Data("headerURL")?.ToString())
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.Plugin
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                Dim UpdateSec As Long = 0
+                If Data("lastUpdateTime") IsNot Nothing AndAlso Data("lastUpdateTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("lastUpdateTime").ToObject(Of Long)
+                ElseIf Data("updates")?("latest")?("time") IsNot Nothing Then
+                    UpdateSec = Data("updates")("latest")("time").ToObject(Of Long)
+                ElseIf Data("creationTime") IsNot Nothing AndAlso Data("creationTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("creationTime").ToObject(Of Long)
+                End If
+                LastUpdate = If(UpdateSec > 0, DateTimeOffset.FromUnixTimeSeconds(UpdateSec).LocalDateTime, Date.Now)
+                Dim VerTexts As New List(Of String)
+                Dim McVerTok = Data("supportedMinecraftVersions")
+                If McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.Array Then
+                    For Each Item In CType(McVerTok, JArray)
+                        VerTexts.Add(Item.ToString().Trim())
+                    Next
+                ElseIf McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.String Then
+                    For Each Part In McVerTok.ToString().Split(","c)
+                        If Not String.IsNullOrWhiteSpace(Part) Then VerTexts.Add(Part.Trim())
+                    Next
+                End If
+                Drops = VerTexts.Where(Function(v) McVersion.IsStandardFormat(v)).
+                    Select(Function(v) McVersion.VersionToDrop(v)).
+                    Where(Function(d) d <> 209).Distinct().OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Polymart"}
+                Dim PriceVal As Double = 0
+                Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
+                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                    Tags.Add("免费")
+                Else
+                    Tags.Add("付费插件")
+                End If
+                Dim SwText = If(Data("supportedServerSoftware")?.ToString(), "")
+                For Each Sw In {"Paper", "Spigot", "Purpur", "Bukkit", "Folia", "Velocity", "BungeeCord"}
+                    If SwText.IndexOf(Sw, StringComparison.OrdinalIgnoreCase) >= 0 Then Tags.Add(Sw)
+                Next
+#End Region
+            ElseIf Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse Platform = ResourcePlatforms.Technic Then
+#Region "ThirdPartyModPacks"
+                Dim RawId = If(Data("id")?.ToString(), "").Trim()
+                Dim Prefix = If(Platform = ResourcePlatforms.FTB, "ftb:", If(Platform = ResourcePlatforms.ATLauncher, "atl:", "technic:"))
+                Id = If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId, Prefix & RawId)
+                Slug = If(Data("slug")?.ToString(), If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId.Substring(Prefix.Length), RawId))
+                RawName = If(Data("name")?.ToString(), Slug).Trim()
+                Description = If(Data("summary")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Website = If(Data("url")?.ToString(), "").Trim()
+                LogoUrl = If(Data("iconUrl")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.ModPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                LastUpdate = If(Data("lastUpdate") IsNot Nothing AndAlso Data("lastUpdate").Type <> JTokenType.Null, Data("lastUpdate").ToObject(Of Date), Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim McVerStr = If(Data("mcVersion")?.ToString(), "").Trim()
+                If McVersion.IsStandardFormat(McVerStr) Then
+                    Dim Dp = McVersion.VersionToDrop(McVerStr)
+                    If Dp <> 209 Then DropSet.Add(Dp)
+                End If
+                Dim McVersArr = TryCast(Data("mcVersions"), JArray)
+                If McVersArr IsNot Nothing Then
+                    For Each Item In McVersArr
+                        Dim V = Item.ToString().Trim()
+                        If McVersion.IsStandardFormat(V) Then
+                            Dim Dp = McVersion.VersionToDrop(V)
+                            If Dp <> 209 Then DropSet.Add(Dp)
+                        End If
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {If(Platform = ResourcePlatforms.FTB, "FTB", If(Platform = ResourcePlatforms.ATLauncher, "ATLauncher", "Technic"))}
+                Dim LatestTag = If(Data("latestVersionName")?.ToString(), "").Trim()
+                If Not String.IsNullOrWhiteSpace(LatestTag) AndAlso LatestTag.Length <= 24 Then Tags.Add(LatestTag)
+                '附带第三方安装元信息 JSON 字符串，写入 Tags/扩展查找或 Cache 中供详情页识别
+                If Data("thirdPartyMeta") IsNot Nothing Then ThirdPartyMetaCache(Id) = Data("thirdPartyMeta").ToString()
+#End Region
             ElseIf Platform = ResourcePlatforms.GitHub Then
 #Region "GitHub"
                 Dim FullName = If(Data("full_name")?.ToString(), If(Data("name")?.ToString(), ""))
@@ -409,6 +697,149 @@ Public Class ResourceProject
                 Tags = New List(Of String) From {"GitHub"}
                 Dim Lang = Data("language")?.ToString()
                 If Not String.IsNullOrWhiteSpace(Lang) Then Tags.Add(Lang)
+#End Region
+            ElseIf Platform = ResourcePlatforms.Smithed Then
+#Region "Smithed"
+                Dim DocId = If(Data("docId")?.ToString(), If(Data("id")?.ToString(), "")).Trim()
+                Dim PackObj = If(TryCast(Data("pack"), JObject), Data)
+                Dim MetaObj = TryCast(Data("meta"), JObject)
+                Dim DisplayObj = If(TryCast(PackObj("display"), JObject), New JObject())
+                Dim RawId = If(PackObj("id")?.ToString(), DocId).Trim()
+                If DocId = "" Then DocId = RawId
+                Id = If(DocId.StartsWith("smithed:", StringComparison.OrdinalIgnoreCase), DocId, "smithed:" & DocId)
+                Slug = If(RawId <> "", RawId, Id.Substring(8))
+                RawName = If(DisplayObj("name")?.ToString(), If(Data("displayName")?.ToString(), Slug)).Trim()
+                Description = If(DisplayObj("description")?.ToString(), "Smithed 原版数据包").ReplaceLineEndings(" ").Trim()
+                Dim UrlsObj = TryCast(DisplayObj("urls"), JObject)
+                Website = If(UrlsObj?("homepage")?.ToString(), If(UrlsObj?("source")?.ToString(), $"https://smithed.dev/packs/{Slug}")).Trim()
+                If String.IsNullOrWhiteSpace(Website) Then Website = $"https://smithed.dev/packs/{Slug}"
+                LogoUrl = If(DisplayObj("icon")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.DataPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(MetaObj?("stats")?("downloads")?("total")?.ToObject(Of Integer)(), 0)
+                Dim UpdatedMs As Long = If(MetaObj?("stats")?("updated") IsNot Nothing, MetaObj("stats")("updated").ToObject(Of Long), 0)
+                LastUpdate = If(UpdatedMs > 0, DateTimeOffset.FromUnixTimeMilliseconds(UpdatedMs).LocalDateTime, Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim VersArr = TryCast(PackObj("versions"), JArray)
+                If VersArr IsNot Nothing Then
+                    For Each VObj In VersArr
+                        Dim SupportsArr = TryCast(VObj("supports"), JArray)
+                        If SupportsArr Is Nothing Then Continue For
+                        For Each Sv In SupportsArr
+                            Dim VerStr = Sv.ToString().Trim()
+                            If McVersion.IsStandardFormat(VerStr) Then
+                                Dim Dp = McVersion.VersionToDrop(VerStr)
+                                If Dp <> 209 Then DropSet.Add(Dp)
+                            End If
+                        Next
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Smithed"}
+                Dim CatsArr = TryCast(PackObj("categories"), JArray)
+                If CatsArr IsNot Nothing Then
+                    For Each Cat In CatsArr
+                        Select Case Cat.ToString().Trim().ToLowerInvariant()
+                            Case "qol", "utility" : Tags.Add("实用")
+                            Case "vanilla+", "vanilla" : Tags.Add("原版风")
+                            Case "exploration", "adventure" : Tags.Add("冒险")
+                            Case "technology", "tech" : Tags.Add("科技")
+                            Case "magic" : Tags.Add("魔法")
+                            Case "library", "api" : Tags.Add("支持库")
+                            Case "worldgen" : Tags.Add("世界元素")
+                            Case "extensive" : Tags.Add("大型")
+                        End Select
+                    Next
+                End If
+#End Region
+            ElseIf Platform = ResourcePlatforms.Polymart Then
+#Region "Polymart"
+                Dim NumId = If(Data("id")?.ToString(), "").Trim()
+                Id = If(NumId.StartsWith("polymart:", StringComparison.OrdinalIgnoreCase), NumId, "polymart:" & NumId)
+                Slug = NumId
+                RawName = If(Data("title")?.ToString(), "Polymart Plugin " & NumId).Trim()
+                Description = If(Data("subtitle")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Dim RawSite = If(Data("url")?.ToString(), $"https://polymart.org/resource/{NumId}").Trim()
+                Website = If(RawSite.Contains("?"), RawSite.BeforeFirst("?"), RawSite)
+                LogoUrl = If(Data("thumbnailURL")?.ToString(), Data("headerURL")?.ToString())
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.Plugin
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                Dim UpdateSec As Long = 0
+                If Data("lastUpdateTime") IsNot Nothing AndAlso Data("lastUpdateTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("lastUpdateTime").ToObject(Of Long)
+                ElseIf Data("updates")?("latest")?("time") IsNot Nothing Then
+                    UpdateSec = Data("updates")("latest")("time").ToObject(Of Long)
+                ElseIf Data("creationTime") IsNot Nothing AndAlso Data("creationTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("creationTime").ToObject(Of Long)
+                End If
+                LastUpdate = If(UpdateSec > 0, DateTimeOffset.FromUnixTimeSeconds(UpdateSec).LocalDateTime, Date.Now)
+                Dim VerTexts As New List(Of String)
+                Dim McVerTok = Data("supportedMinecraftVersions")
+                If McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.Array Then
+                    For Each Item In CType(McVerTok, JArray)
+                        VerTexts.Add(Item.ToString().Trim())
+                    Next
+                ElseIf McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.String Then
+                    For Each Part In McVerTok.ToString().Split(","c)
+                        If Not String.IsNullOrWhiteSpace(Part) Then VerTexts.Add(Part.Trim())
+                    Next
+                End If
+                Drops = VerTexts.Where(Function(v) McVersion.IsStandardFormat(v)).
+                    Select(Function(v) McVersion.VersionToDrop(v)).
+                    Where(Function(d) d <> 209).Distinct().OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Polymart"}
+                Dim PriceVal As Double = 0
+                Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
+                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                    Tags.Add("免费")
+                Else
+                    Tags.Add("付费插件")
+                End If
+                Dim SwText = If(Data("supportedServerSoftware")?.ToString(), "")
+                For Each Sw In {"Paper", "Spigot", "Purpur", "Bukkit", "Folia", "Velocity", "BungeeCord"}
+                    If SwText.IndexOf(Sw, StringComparison.OrdinalIgnoreCase) >= 0 Then Tags.Add(Sw)
+                Next
+#End Region
+            ElseIf Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse Platform = ResourcePlatforms.Technic Then
+#Region "ThirdPartyModPacks"
+                Dim RawId = If(Data("id")?.ToString(), "").Trim()
+                Dim Prefix = If(Platform = ResourcePlatforms.FTB, "ftb:", If(Platform = ResourcePlatforms.ATLauncher, "atl:", "technic:"))
+                Id = If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId, Prefix & RawId)
+                Slug = If(Data("slug")?.ToString(), If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId.Substring(Prefix.Length), RawId))
+                RawName = If(Data("name")?.ToString(), Slug).Trim()
+                Description = If(Data("summary")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Website = If(Data("url")?.ToString(), "").Trim()
+                LogoUrl = If(Data("iconUrl")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.ModPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                LastUpdate = If(Data("lastUpdate") IsNot Nothing AndAlso Data("lastUpdate").Type <> JTokenType.Null, Data("lastUpdate").ToObject(Of Date), Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim McVerStr = If(Data("mcVersion")?.ToString(), "").Trim()
+                If McVersion.IsStandardFormat(McVerStr) Then
+                    Dim Dp = McVersion.VersionToDrop(McVerStr)
+                    If Dp <> 209 Then DropSet.Add(Dp)
+                End If
+                Dim McVersArr = TryCast(Data("mcVersions"), JArray)
+                If McVersArr IsNot Nothing Then
+                    For Each Item In McVersArr
+                        Dim V = Item.ToString().Trim()
+                        If McVersion.IsStandardFormat(V) Then
+                            Dim Dp = McVersion.VersionToDrop(V)
+                            If Dp <> 209 Then DropSet.Add(Dp)
+                        End If
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {If(Platform = ResourcePlatforms.FTB, "FTB", If(Platform = ResourcePlatforms.ATLauncher, "ATLauncher", "Technic"))}
+                Dim LatestTag = If(Data("latestVersionName")?.ToString(), "").Trim()
+                If Not String.IsNullOrWhiteSpace(LatestTag) AndAlso LatestTag.Length <= 24 Then Tags.Add(LatestTag)
+                '附带第三方安装元信息 JSON 字符串，写入 Tags/扩展查找或 Cache 中供详情页识别
+                If Data("thirdPartyMeta") IsNot Nothing Then ThirdPartyMetaCache(Id) = Data("thirdPartyMeta").ToString()
 #End Region
             ElseIf Platform = ResourcePlatforms.SpigotMC Then
 #Region "SpigotMC"
@@ -473,6 +904,149 @@ Public Class ResourceProject
                     Case 25 : Tags.Add("Skript")
                     Case 27 : Tags.Add("网页管理")
                 End Select
+#End Region
+            ElseIf Platform = ResourcePlatforms.Smithed Then
+#Region "Smithed"
+                Dim DocId = If(Data("docId")?.ToString(), If(Data("id")?.ToString(), "")).Trim()
+                Dim PackObj = If(TryCast(Data("pack"), JObject), Data)
+                Dim MetaObj = TryCast(Data("meta"), JObject)
+                Dim DisplayObj = If(TryCast(PackObj("display"), JObject), New JObject())
+                Dim RawId = If(PackObj("id")?.ToString(), DocId).Trim()
+                If DocId = "" Then DocId = RawId
+                Id = If(DocId.StartsWith("smithed:", StringComparison.OrdinalIgnoreCase), DocId, "smithed:" & DocId)
+                Slug = If(RawId <> "", RawId, Id.Substring(8))
+                RawName = If(DisplayObj("name")?.ToString(), If(Data("displayName")?.ToString(), Slug)).Trim()
+                Description = If(DisplayObj("description")?.ToString(), "Smithed 原版数据包").ReplaceLineEndings(" ").Trim()
+                Dim UrlsObj = TryCast(DisplayObj("urls"), JObject)
+                Website = If(UrlsObj?("homepage")?.ToString(), If(UrlsObj?("source")?.ToString(), $"https://smithed.dev/packs/{Slug}")).Trim()
+                If String.IsNullOrWhiteSpace(Website) Then Website = $"https://smithed.dev/packs/{Slug}"
+                LogoUrl = If(DisplayObj("icon")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.DataPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(MetaObj?("stats")?("downloads")?("total")?.ToObject(Of Integer)(), 0)
+                Dim UpdatedMs As Long = If(MetaObj?("stats")?("updated") IsNot Nothing, MetaObj("stats")("updated").ToObject(Of Long), 0)
+                LastUpdate = If(UpdatedMs > 0, DateTimeOffset.FromUnixTimeMilliseconds(UpdatedMs).LocalDateTime, Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim VersArr = TryCast(PackObj("versions"), JArray)
+                If VersArr IsNot Nothing Then
+                    For Each VObj In VersArr
+                        Dim SupportsArr = TryCast(VObj("supports"), JArray)
+                        If SupportsArr Is Nothing Then Continue For
+                        For Each Sv In SupportsArr
+                            Dim VerStr = Sv.ToString().Trim()
+                            If McVersion.IsStandardFormat(VerStr) Then
+                                Dim Dp = McVersion.VersionToDrop(VerStr)
+                                If Dp <> 209 Then DropSet.Add(Dp)
+                            End If
+                        Next
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Smithed"}
+                Dim CatsArr = TryCast(PackObj("categories"), JArray)
+                If CatsArr IsNot Nothing Then
+                    For Each Cat In CatsArr
+                        Select Case Cat.ToString().Trim().ToLowerInvariant()
+                            Case "qol", "utility" : Tags.Add("实用")
+                            Case "vanilla+", "vanilla" : Tags.Add("原版风")
+                            Case "exploration", "adventure" : Tags.Add("冒险")
+                            Case "technology", "tech" : Tags.Add("科技")
+                            Case "magic" : Tags.Add("魔法")
+                            Case "library", "api" : Tags.Add("支持库")
+                            Case "worldgen" : Tags.Add("世界元素")
+                            Case "extensive" : Tags.Add("大型")
+                        End Select
+                    Next
+                End If
+#End Region
+            ElseIf Platform = ResourcePlatforms.Polymart Then
+#Region "Polymart"
+                Dim NumId = If(Data("id")?.ToString(), "").Trim()
+                Id = If(NumId.StartsWith("polymart:", StringComparison.OrdinalIgnoreCase), NumId, "polymart:" & NumId)
+                Slug = NumId
+                RawName = If(Data("title")?.ToString(), "Polymart Plugin " & NumId).Trim()
+                Description = If(Data("subtitle")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Dim RawSite = If(Data("url")?.ToString(), $"https://polymart.org/resource/{NumId}").Trim()
+                Website = If(RawSite.Contains("?"), RawSite.BeforeFirst("?"), RawSite)
+                LogoUrl = If(Data("thumbnailURL")?.ToString(), Data("headerURL")?.ToString())
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.Plugin
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                Dim UpdateSec As Long = 0
+                If Data("lastUpdateTime") IsNot Nothing AndAlso Data("lastUpdateTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("lastUpdateTime").ToObject(Of Long)
+                ElseIf Data("updates")?("latest")?("time") IsNot Nothing Then
+                    UpdateSec = Data("updates")("latest")("time").ToObject(Of Long)
+                ElseIf Data("creationTime") IsNot Nothing AndAlso Data("creationTime").Type <> JTokenType.Null Then
+                    UpdateSec = Data("creationTime").ToObject(Of Long)
+                End If
+                LastUpdate = If(UpdateSec > 0, DateTimeOffset.FromUnixTimeSeconds(UpdateSec).LocalDateTime, Date.Now)
+                Dim VerTexts As New List(Of String)
+                Dim McVerTok = Data("supportedMinecraftVersions")
+                If McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.Array Then
+                    For Each Item In CType(McVerTok, JArray)
+                        VerTexts.Add(Item.ToString().Trim())
+                    Next
+                ElseIf McVerTok IsNot Nothing AndAlso McVerTok.Type = JTokenType.String Then
+                    For Each Part In McVerTok.ToString().Split(","c)
+                        If Not String.IsNullOrWhiteSpace(Part) Then VerTexts.Add(Part.Trim())
+                    Next
+                End If
+                Drops = VerTexts.Where(Function(v) McVersion.IsStandardFormat(v)).
+                    Select(Function(v) McVersion.VersionToDrop(v)).
+                    Where(Function(d) d <> 209).Distinct().OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {"Polymart"}
+                Dim PriceVal As Double = 0
+                Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
+                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                    Tags.Add("免费")
+                Else
+                    Tags.Add("付费插件")
+                End If
+                Dim SwText = If(Data("supportedServerSoftware")?.ToString(), "")
+                For Each Sw In {"Paper", "Spigot", "Purpur", "Bukkit", "Folia", "Velocity", "BungeeCord"}
+                    If SwText.IndexOf(Sw, StringComparison.OrdinalIgnoreCase) >= 0 Then Tags.Add(Sw)
+                Next
+#End Region
+            ElseIf Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse Platform = ResourcePlatforms.Technic Then
+#Region "ThirdPartyModPacks"
+                Dim RawId = If(Data("id")?.ToString(), "").Trim()
+                Dim Prefix = If(Platform = ResourcePlatforms.FTB, "ftb:", If(Platform = ResourcePlatforms.ATLauncher, "atl:", "technic:"))
+                Id = If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId, Prefix & RawId)
+                Slug = If(Data("slug")?.ToString(), If(RawId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), RawId.Substring(Prefix.Length), RawId))
+                RawName = If(Data("name")?.ToString(), Slug).Trim()
+                Description = If(Data("summary")?.ToString(), "").ReplaceLineEndings(" ").Trim()
+                Website = If(Data("url")?.ToString(), "").Trim()
+                LogoUrl = If(Data("iconUrl")?.ToString(), Nothing)
+                If String.IsNullOrWhiteSpace(LogoUrl) OrElse Not LogoUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then LogoUrl = Nothing
+                Types = ResourceTypes.ModPack
+                ModLoaders = ModLoaders.None
+                DownloadCount = If(Data("downloads")?.ToObject(Of Integer)(), 0)
+                LastUpdate = If(Data("lastUpdate") IsNot Nothing AndAlso Data("lastUpdate").Type <> JTokenType.Null, Data("lastUpdate").ToObject(Of Date), Date.Now)
+                Dim DropSet As New HashSet(Of Integer)
+                Dim McVerStr = If(Data("mcVersion")?.ToString(), "").Trim()
+                If McVersion.IsStandardFormat(McVerStr) Then
+                    Dim Dp = McVersion.VersionToDrop(McVerStr)
+                    If Dp <> 209 Then DropSet.Add(Dp)
+                End If
+                Dim McVersArr = TryCast(Data("mcVersions"), JArray)
+                If McVersArr IsNot Nothing Then
+                    For Each Item In McVersArr
+                        Dim V = Item.ToString().Trim()
+                        If McVersion.IsStandardFormat(V) Then
+                            Dim Dp = McVersion.VersionToDrop(V)
+                            If Dp <> 209 Then DropSet.Add(Dp)
+                        End If
+                    Next
+                End If
+                Drops = DropSet.OrderByDescending(Function(d) d).ToList()
+                Tags = New List(Of String) From {If(Platform = ResourcePlatforms.FTB, "FTB", If(Platform = ResourcePlatforms.ATLauncher, "ATLauncher", "Technic"))}
+                Dim LatestTag = If(Data("latestVersionName")?.ToString(), "").Trim()
+                If Not String.IsNullOrWhiteSpace(LatestTag) AndAlso LatestTag.Length <= 24 Then Tags.Add(LatestTag)
+                '附带第三方安装元信息 JSON 字符串，写入 Tags/扩展查找或 Cache 中供详情页识别
+                If Data("thirdPartyMeta") IsNot Nothing Then ThirdPartyMetaCache(Id) = Data("thirdPartyMeta").ToString()
 #End Region
             Else
 #Region "Modrinth"
@@ -611,8 +1185,8 @@ Public Class ResourceProject
         If Not Platform.Flags.IsSingle Then Throw New ArgumentException($"必须指定单一平台，当前值为 {Platform}")
         If Cache.ContainsKey(ProjectId) Then '存在缓存
             Return Cache(ProjectId)
-        ElseIf Platform = ResourcePlatforms.CurseForge Then 'CurseForge
-            Return New ResourceProject(DlModRequest("https://api.curseforge.com/v1/mods/" & ProjectId)("data"), ResourcePlatforms.CurseForge)
+        ElseIf Platform = ResourcePlatforms.CurseForge OrElse Platform = ResourcePlatforms.BukkitDev Then 'CurseForge / BukkitDev
+            Return New ResourceProject(DlModRequest("https://api.curseforge.com/v1/mods/" & ProjectId)("data"), Platform)
         ElseIf Platform = ResourcePlatforms.Hangar Then 'Hangar
             Return New ResourceProject(DlModRequest("https://hangar.papermc.io/api/v1/projects/" & ProjectId), ResourcePlatforms.Hangar)
         ElseIf Platform = ResourcePlatforms.SpigotMC Then 'SpigotMC
@@ -621,6 +1195,74 @@ Public Class ResourceProject
         ElseIf Platform = ResourcePlatforms.GitHub Then 'GitHub
             Dim FullName = If(ProjectId.StartsWith("gh:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(3), ProjectId)
             Return New ResourceProject(CType(WikiAndCommunityCore.FetchGitHubJson("https://api.github.com/repos/" & FullName), JObject), ResourcePlatforms.GitHub)
+        ElseIf Platform = ResourcePlatforms.Smithed Then 'Smithed
+            Dim DocId = If(ProjectId.StartsWith("smithed:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(8), ProjectId)
+            Dim PackObj = CType(NetRequestByClientRetry("https://api.smithed.dev/v2/packs/" & Uri.EscapeDataString(DocId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+            Dim MetaObj As JObject = Nothing
+            Try
+                MetaObj = CType(NetRequestByClientRetry("https://api.smithed.dev/v2/packs/" & Uri.EscapeDataString(DocId) & "/meta", SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+            Catch
+            End Try
+            Dim Combined As New JObject From {{"docId", DocId}, {"pack", PackObj}}
+            If MetaObj IsNot Nothing Then Combined("meta") = MetaObj
+            Return New ResourceProject(Combined, ResourcePlatforms.Smithed)
+        ElseIf Platform = ResourcePlatforms.Polymart Then 'Polymart
+            Dim NumId = If(ProjectId.StartsWith("polymart:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(9), ProjectId)
+            Dim RootObj = CType(NetRequestByClientRetry("https://api.polymart.org/v1/getResourceInfo?resource_id=" & Uri.EscapeDataString(NumId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+            Dim ResObj = If(TryCast(RootObj("response")?("resource"), JObject), New JObject From {{"id", NumId}})
+            Return New ResourceProject(ResObj, ResourcePlatforms.Polymart)
+        ElseIf Platform = ResourcePlatforms.FTB Then 'FTB
+            Dim PackId = If(ProjectId.StartsWith("ftb:", StringComparison.OrdinalIgnoreCase), ProjectId.Substring(4), ProjectId)
+            Dim PackData = CType(NetRequestByClientRetry("https://api.modpacks.ch/public/modpack/" & Uri.EscapeDataString(PackId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)
+            Dim ArtUrl As String = Nothing
+            Dim ArtArr = TryCast(PackData("art"), JArray)
+            If ArtArr IsNot Nothing AndAlso ArtArr.Any() Then ArtUrl = ArtArr(0)("url")?.ToString()
+            Dim VersArr = TryCast(PackData("versions"), JArray)
+            Dim LatestVer = If(VersArr IsNot Nothing AndAlso VersArr.Any(), VersArr.Last(), Nothing)
+            Dim LatestVerId = If(LatestVer?("id")?.ToString(), "")
+            Dim LatestVerName = If(LatestVer?("name")?.ToString(), "")
+            Dim McVer As String = ""
+            Dim Targets = TryCast(LatestVer?("targets"), JArray)
+            If Targets IsNot Nothing Then
+                For Each T In Targets
+                    If String.Equals(T("type")?.ToString(), "game", StringComparison.OrdinalIgnoreCase) AndAlso String.Equals(T("name")?.ToString(), "minecraft", StringComparison.OrdinalIgnoreCase) Then
+                        McVer = If(T("version")?.ToString(), "")
+                        Exit For
+                    End If
+                Next
+            End If
+            Dim MetaJson = New JObject From {
+                {"platform", "FTB"},
+                {"id", PackId},
+                {"name", If(PackData("name")?.ToString(), PackId)},
+                {"mcVersion", McVer},
+                {"latestVersionId", LatestVerId},
+                {"latestVersionName", LatestVerName},
+                {"url", $"https://www.feed-the-beast.com/modpacks/{PackId}"}
+            }
+            Dim Obj As New JObject From {
+                {"id", "ftb:" & PackId},
+                {"slug", PackId},
+                {"name", If(PackData("name")?.ToString(), PackId)},
+                {"summary", If(PackData("synopsis")?.ToString(), PackData("description")?.ToString())},
+                {"url", $"https://www.feed-the-beast.com/modpacks/{PackId}"},
+                {"iconUrl", ArtUrl},
+                {"downloads", If(PackData("installs")?.ToObject(Of Integer)(), 0)},
+                {"mcVersion", McVer},
+                {"latestVersionName", LatestVerName},
+                {"thirdPartyMeta", MetaJson.ToString(Formatting.None)}
+            }
+            Return New ResourceProject(Obj, ResourcePlatforms.FTB)
+        ElseIf Platform = ResourcePlatforms.ATLauncher OrElse Platform = ResourcePlatforms.Technic Then
+            Dim Prefix = If(Platform = ResourcePlatforms.ATLauncher, "atl:", "technic:")
+            Dim SlugId = If(ProjectId.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase), ProjectId.Substring(Prefix.Length), ProjectId)
+            Dim FallbackObj As New JObject From {
+                {"id", Prefix & SlugId},
+                {"slug", SlugId},
+                {"name", SlugId},
+                {"summary", "请在搜索列表中查看整合包详情并安装。"}
+            }
+            Return New ResourceProject(FallbackObj, Platform)
         ElseIf Platform = ResourcePlatforms.PlanetMinecraft Then 'PlanetMinecraft
             Dim FallbackObj As New JObject From {
                 {"id", ProjectId},
@@ -650,21 +1292,24 @@ Public Class ResourceProject
         If Not MissingProjectIds.Any() Then Return
         '联网获取剩余的工程对象
         If Platform = ResourcePlatforms.Hangar OrElse Platform = ResourcePlatforms.SpigotMC OrElse
-           Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft Then
+           Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft OrElse
+           Platform = ResourcePlatforms.Smithed OrElse Platform = ResourcePlatforms.Polymart OrElse
+           Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse
+           Platform = ResourcePlatforms.Technic Then
             For Each MissingId In MissingProjectIds
                 Yield FromProjectId(MissingId, Platform)
             Next
             Return
         End If
         Dim Projects As JArray
-        If Platform.HasFlagF(ResourcePlatforms.CurseForge) Then
+        If Platform.HasFlagF(ResourcePlatforms.CurseForge) OrElse Platform = ResourcePlatforms.BukkitDev Then
             Projects = DlModRequest("https://api.curseforge.com/v1/mods",
                 HttpMethod.Post, "{""modIds"": [" & MissingProjectIds.Join(","c) & "]}", "application/json")("data")
         Else
             Projects = DlModRequest($"https://api.modrinth.com/v2/projects?ids=[""{MissingProjectIds.Join(""",""")}""]")
         End If
         For Each Project In Projects
-            Yield New ResourceProject(Project)
+            Yield New ResourceProject(Project, Platform)
         Next
     End Function
 
@@ -698,7 +1343,10 @@ Public Class ResourceProject
         '获取版本描述
         Dim GameVersionDescription As String
         If Drops Is Nothing OrElse Not Drops.Any() Then
-            GameVersionDescription = LocalizationCore.TranslateText(If(Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft, "见发布详情", "仅快照版本")) '#5412
+            GameVersionDescription = LocalizationCore.TranslateText(
+                If(Platform = ResourcePlatforms.GitHub OrElse Platform = ResourcePlatforms.PlanetMinecraft OrElse
+                   Platform = ResourcePlatforms.FTB OrElse Platform = ResourcePlatforms.ATLauncher OrElse
+                   Platform = ResourcePlatforms.Technic, "见发布详情", "仅快照版本")) '#5412
         Else
             Dim Segments As New List(Of String)
             Dim IsOld As Boolean = False
@@ -795,8 +1443,17 @@ Public Class ResourceProject
                 '仅显示 Mod 加载器
                 NewItem.LabVersion.Text = ModLoaderDescriptionFull
             End If
-            NewItem.LabSource.Text = If(Platform = ResourcePlatforms.SpigotMC, "SpigotMC",
-                                        If(Platform = ResourcePlatforms.PlanetMinecraft, "PMC", Platform.ToString))
+            Select Case Platform
+                Case ResourcePlatforms.SpigotMC : NewItem.LabSource.Text = "SpigotMC"
+                Case ResourcePlatforms.PlanetMinecraft : NewItem.LabSource.Text = "PMC"
+                Case ResourcePlatforms.BukkitDev : NewItem.LabSource.Text = "BukkitDev"
+                Case ResourcePlatforms.Polymart : NewItem.LabSource.Text = "Polymart"
+                Case ResourcePlatforms.Smithed : NewItem.LabSource.Text = "Smithed"
+                Case ResourcePlatforms.FTB : NewItem.LabSource.Text = "FTB"
+                Case ResourcePlatforms.ATLauncher : NewItem.LabSource.Text = "ATLauncher"
+                Case ResourcePlatforms.Technic : NewItem.LabSource.Text = "Technic"
+                Case Else : NewItem.LabSource.Text = Platform.ToString()
+            End Select
             NewItem.LabTime.Text = LocalizationCore.TranslateText(StringUtils.FormatTimeSpan(LastUpdate - Date.Now, True))
             NewItem.LabDownload.Text = FormatCompactDownloadCount(DownloadCount)
             SetupAction?.Invoke(NewItem)
@@ -911,6 +1568,10 @@ NoSubtitle:
     ''' 工程 ID 对应的工程实例的缓存。不会保存到文件。
     ''' </summary>
     Protected Friend Shared Cache As New ConcurrentDictionary(Of String, ResourceProject)
+    ''' <summary>
+    ''' 第三方整合包（FTB / ATLauncher / Technic）附加安装元数据缓存（Key 为 ResourceProject.Id）。
+    ''' </summary>
+    Public Shared ThirdPartyMetaCache As New ConcurrentDictionary(Of String, String)
 
     ''' <summary>
     ''' 检查是否与某个 Project 是相同的工程，只是在不同的网站。

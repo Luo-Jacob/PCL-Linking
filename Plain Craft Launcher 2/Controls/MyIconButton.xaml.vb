@@ -103,7 +103,7 @@ Public Class MyIconButton
                         Case Themes.Red
                             Path.Fill = New MyColor(160, 255, 76, 76)
                         Case Themes.Black
-                            Path.Fill = New MyColor(160, 0, 0, 0)
+                            Path.SetResourceReference(Shape.FillProperty, "ColorBrushGray2")
                         Case Themes.Custom
                             Path.Fill = New MyColor(160, Foreground)
                     End Select
@@ -120,7 +120,7 @@ Public Class MyIconButton
                         Case Themes.Red
                             AnimList.Add(AaColor(Path, Shape.FillProperty, New MyColor(255, 76, 76) - Path.Fill, AnimationColorIn))
                         Case Themes.Black
-                            AnimList.Add(AaColor(Path, Shape.FillProperty, New MyColor(230, 0, 0, 0) - Path.Fill, AnimationColorIn))
+                            AnimList.Add(AaColor(Path, Shape.FillProperty, "ColorBrush1", AnimationColorIn))
                         Case Themes.Custom
                             AnimList.Add(AaColor(Path, Shape.FillProperty, New MyColor(255, Foreground) - Path.Fill, AnimationColorIn))
                     End Select
@@ -136,7 +136,7 @@ Public Class MyIconButton
                             AnimList.Add(AaColor(Path, Shape.FillProperty, New MyColor(160, 255, 76, 76) - Path.Fill, AnimationColorOut))
                             PanBack.Background = New MyColor(0, 255, 255, 255)
                         Case Themes.Black
-                            AnimList.Add(AaColor(Path, Shape.FillProperty, New MyColor(160, 0, 0, 0) - Path.Fill, AnimationColorOut))
+                            AnimList.Add(AaColor(Path, Shape.FillProperty, "ColorBrushGray2", AnimationColorOut))
                             PanBack.Background = New MyColor(0, 255, 255, 255)
                         Case Themes.Custom
                             AnimList.Add(AaColor(Path, Shape.FillProperty, New MyColor(160, Foreground) - Path.Fill, AnimationColorOut))
@@ -155,7 +155,7 @@ Public Class MyIconButton
                         Case Themes.Red
                             Path.Fill = New MyColor(160, 255, 76, 76)
                         Case Themes.Black
-                            Path.Fill = New MyColor(160, 0, 0, 0)
+                            Path.SetResourceReference(Shape.FillProperty, "ColorBrushGray2")
                         Case Themes.Custom
                             Path.Fill = New MyColor(160, Foreground)
                     End Select

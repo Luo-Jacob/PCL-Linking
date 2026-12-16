@@ -10,7 +10,7 @@
             <local:MyCard Title="服务端核心一键下载" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,20">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,14" Foreground="{DynamicResource ColorBrush2}"
-                               Text="快速下载主流服务端核心或服务端安装器（Paper / Purpur / Leaf / Fabric Server / NeoForge Server），可自动生成 eula.txt 与启动脚本，并与「百宝箱 → 服务器生成/管理」及插件直装联动。" />
+                               Text="快速下载主流服务端核心或服务端安装器（Paper / Folia / Purpur / Leaf / Fabric / NeoForge / Arclight / Mohist / Banner / Velocity / Waterfall / BungeeCord），可自动生成 eula.txt 与启动脚本。" />
 
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
@@ -29,10 +29,17 @@
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="服务端核心" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <local:MyComboBox Grid.Row="0" Grid.Column="1" x:Name="ComboServerCore">
                             <local:MyComboBoxItem Content="Paper（高性能插件服，推荐）" Tag="0" IsSelected="True" />
+                            <local:MyComboBoxItem Content="Folia（PaperMC 区域多线程分支）" Tag="5" />
                             <local:MyComboBoxItem Content="Purpur（功能丰富的 Paper 分支）" Tag="1" />
                             <local:MyComboBoxItem Content="Leaf（极致性能优化分支）" Tag="2" />
                             <local:MyComboBoxItem Content="Fabric Server（原生生电 / Fabric 模组服）" Tag="3" />
                             <local:MyComboBoxItem Content="NeoForge Server（NeoForge 模组服安装器）" Tag="4" />
+                            <local:MyComboBoxItem Content="Arclight（Forge / NeoForge / Fabric 混合端）" Tag="6" />
+                            <local:MyComboBoxItem Content="Mohist（Forge + Bukkit / Spigot 混合端）" Tag="7" />
+                            <local:MyComboBoxItem Content="Banner（Fabric + Bukkit / Spigot 混合端）" Tag="8" />
+                            <local:MyComboBoxItem Content="Velocity（现代高性能群组代理端，推荐）" Tag="9" />
+                            <local:MyComboBoxItem Content="Waterfall（经典 BungeeCord 优化代理端）" Tag="10" />
+                            <local:MyComboBoxItem Content="BungeeCord（官方经典群组代理端）" Tag="11" />
                         </local:MyComboBox>
 
                         <TextBlock Grid.Row="0" Grid.Column="3" Text="MC 版本" VerticalAlignment="Center" Margin="0,0,14,0" />
@@ -71,7 +78,7 @@
                     <local:MyHint Theme="Blue" Margin="0,0,0,8"
                                   Text="• 纯插件服推荐选 Paper / Purpur / Leaf，随后去「下载 → 插件」即可搜索并把插件直接装入此服务端的 plugins\ 文件夹。" />
                     <local:MyHint Theme="Blue" Margin="0,0,0,8"
-                                  Text="• 模组服选择 Fabric Server 或 NeoForge Server，再前往「百宝箱 → 服务器生成/管理」或直接运行 start.bat 即可配合 EasyTier 联机。" />
+                                  Text="• 模组服选择 Fabric Server 或 NeoForge Server，再前往「更多 → 服务器生成/管理」或直接运行 start.bat 即可配合 EasyTier 联机。" />
                     <local:MyHint Theme="Yellow"
                                   Text="NeoForge 下载的是官方/BMCLAPI 安装器 jar，首次双击 start.bat 会自动运行 --installServer 完成服务端库部署。" />
                 </StackPanel>

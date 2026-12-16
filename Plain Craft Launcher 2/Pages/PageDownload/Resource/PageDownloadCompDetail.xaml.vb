@@ -593,52 +593,96 @@ GroupDone:
     '整合包安装
     Public Sub Install_Click(sender As MyListItem, e As EventArgs)
         Try
-
             '获取基本信息
             Dim File As ResourceVersion = sender.Tag
+            If Project.Platform = ResourcePlatforms.FTB OrElse Project.Platform = ResourcePlatforms.ATLauncher OrElse Project.Platform = ResourcePlatforms.Technic Then
+                Dim Pack As ThirdPartyModpackCore.ThirdPartyPackSummary = Nothing
+                Dim MetaStr As String = Nothing
+                If ResourceProject.ThirdPartyMetaCache.TryGetValue(Project.Id, MetaStr) AndAlso Not String.IsNullOrWhiteSpace(MetaStr) Then
+                    Try
+                        Pack = Newtonsoft.Json.JsonConvert.DeserializeObject(Of ThirdPartyModpackCore.ThirdPartyPackSummary)(MetaStr)
+                    Catch
+                        Pack = Nothing
+                    End Try
+                End If
+                If Pack Is Nothing Then
+                    Dim Plat = If(Project.Platform = ResourcePlatforms.FTB, ThirdPartyModpackCore.ThirdPartyPackPlatform.FTB,
+                        If(Project.Platform = ResourcePlatforms.ATLauncher, ThirdPartyModpackCore.ThirdPartyPackPlatform.ATLauncher, ThirdPartyModpackCore.ThirdPartyPackPlatform.Technic))
+                    Pack = New ThirdPartyModpackCore.ThirdPartyPackSummary With {
+                        .Platform = Plat,
+                        .Id = Project.Slug,
+                        .Name = Project.RawName,
+                        .Summary = Project.Description,
+                        .DownloadUrl = Project.Website,
+                        .IconUrl = Project.LogoUrl,
+                        .McVersion = If(File.GameVersions?.FirstOrDefault(), "")
+                    }
+                End If
+                If Project.Platform = ResourcePlatforms.FTB AndAlso File.Id.StartsWith("ftb:", StringComparison.OrdinalIgnoreCase) Then
+                    Dim Parts = File.Id.Split(":"c)
+                    If Parts.Length >= 3 Then
+                        Pack.Id = Parts(1)
+                        Pack.LatestVersionId = Parts(2)
+                        Pack.LatestVersionName = File.Version
+                        If File.GameVersions IsNot Nothing AndAlso File.GameVersions.Any() AndAlso File.GameVersions(0) <> "其他" Then
+                            Pack.McVersion = File.GameVersions(0)
+                        End If
+                    End If
+                End If
+                PageDownloadManage.InstallThirdPartyModpack(Pack)
+                Return
+            End If
+            If TryRedirectExternalOnly(File) Then Return
+
             Dim LoaderName As String = $"{Project.Platform} 整合包下载：{Project.TranslatedName} "
 
             '获取版本名
             Dim PackName As String = Project.TranslatedName.Replace(".zip", "").Replace(".rar", "").Replace(".mrpack", "").Replace("\", "＼").Replace("/", "／").Replace("|", "｜").Replace(":", "：").Replace("<", "＜").Replace(">", "＞").Replace("*", "＊").Replace("?", "？").Replace("""", "").Replace("： ", "：")
             Dim Validate As New ValidateFolderName(McFolderSelected & "versions")
             If Validate.Validate(PackName) <> "" Then PackName = ""
-            Dim InstanceName As String = MyMsgBoxInput("输入版本名称", "", PackName, New Collection(Of Validate) From {Validate})
+            Dim InstanceName As String = MyMsgBoxInput("输入实例名称", "", PackName, New Collection(Of Validate) From {Validate})
             If String.IsNullOrEmpty(InstanceName) Then Return
 
-            '构造步骤加载器
-            Dim Loaders As New List(Of LoaderBase)
             Dim Target As String = $"{McFolderSelected}versions\{InstanceName}\原始整合包.{If(Project.Platform = ResourcePlatforms.CurseForge, "zip", "mrpack")}"
             Dim LogoFileAddress As String = ResourceItem.PathLogo.ActualSource
-            Loaders.Add(New LoaderDownload("下载整合包文件", {
-                File.ToNetFile(Target, ResourceVersion.DownloadReason.Standalone, File.GameVersions.FirstOrDefault, File.ModLoaders)
-            }) With {.ProgressWeight = 10, .Block = True})
-            Loaders.Add(New LoaderTask(Of Integer, Integer)("准备安装整合包",
+            Hint("正在对下载源测速择优并准备下载整合包...", Log:=False)
+            RunInNewThread(
             Sub()
-                ModpackUpdater.SaveModpackMeta(McFolderSelected & "versions\" & InstanceName & "\", Project.Platform, Project.Id,
-                                               Project.TranslatedName, File.Id, File.Display, File.GameVersions.FirstOrDefault(), Target)
-                ModpackInstall(Target, InstanceName, If(FileUtils.Exists(LogoFileAddress), LogoFileAddress, Nothing))
-            End Sub) With {.ProgressWeight = 0.1})
-
-            '启动
-            Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders)
-            DownloadHistoryCore.HookLoaderForHistory(Loader, Project.TranslatedName, File.FileName, Project.Id,
-                Project.Platform, ResourceTypes.ModPack, File.Id, File.Display, File.DownloadUrls, Target)
-            Loader.OnStateChanged =
-            Sub(MyLoader)
-                Select Case MyLoader.State
-                    Case LoadState.Failed
-                        Hint(MyLoader.Name & "失败：" & MyLoader.Error.GetDisplay(False), HintType.Red)
-                    Case LoadState.Canceled
-                        Hint(MyLoader.Name & "已取消！", HintType.Blue)
-                    Case LoadState.Loading
-                        Return '不重新加载版本列表
-                End Select
-                McInstallFailedClearFolder(MyLoader)
-            End Sub
-            Loader.Start(McFolderSelected & "versions\" & InstanceName & "\")
-            LoaderTaskbarAdd(Loader)
-            FrmMain.BtnExtraDownload.ShowRefresh()
-            FrmMain.PageChange(FormMain.PageType.TaskManager)
+                DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
+                RunInUi(
+                Sub()
+                    Dim Loaders As New List(Of LoaderBase) From {
+                        New LoaderDownload("下载整合包文件", {
+                            File.ToNetFile(Target, ResourceVersion.DownloadReason.Standalone, File.GameVersions.FirstOrDefault, File.ModLoaders)
+                        }) With {.ProgressWeight = 10, .Block = True},
+                        New LoaderTask(Of Integer, Integer)("准备安装整合包",
+                        Sub()
+                            ModpackUpdater.SaveModpackMeta(McFolderSelected & "versions\" & InstanceName & "\", Project.Platform, Project.Id,
+                                                           Project.TranslatedName, File.Id, File.Display, File.GameVersions.FirstOrDefault(), Target)
+                            ModpackInstall(Target, InstanceName, If(FileUtils.Exists(LogoFileAddress), LogoFileAddress, Nothing))
+                        End Sub) With {.ProgressWeight = 0.1}
+                    }
+                    Dim Loader As New LoaderCombo(Of String)(LoaderName, Loaders)
+                    DownloadHistoryCore.HookLoaderForHistory(Loader, Project.TranslatedName, File.FileName, Project.Id,
+                        Project.Platform, ResourceTypes.ModPack, File.Id, File.Display, File.DownloadUrls, Target)
+                    Loader.OnStateChanged =
+                    Sub(MyLoader)
+                        Select Case MyLoader.State
+                            Case LoadState.Failed
+                                Hint(MyLoader.Name & "失败：" & MyLoader.Error.GetDisplay(False), HintType.Red)
+                            Case LoadState.Canceled
+                                Hint(MyLoader.Name & "已取消！", HintType.Blue)
+                            Case LoadState.Loading
+                                Return '不重新加载版本列表
+                        End Select
+                        McInstallFailedClearFolder(MyLoader)
+                    End Sub
+                    Loader.Start(McFolderSelected & "versions\" & InstanceName & "\")
+                    LoaderTaskbarAdd(Loader)
+                    FrmMain.BtnExtraDownload.ShowRefresh()
+                    FrmMain.PageChange(FormMain.PageType.TaskManager)
+                End Sub)
+            End Sub, "ModPack SpeedTest Install")
 
         Catch ex As Exception
             Logger.Error(ex, "下载资源整合包失败")
@@ -826,32 +870,40 @@ GroupDone:
             DirectoryUtils.Create(PathTemp & "Cache\")
             Dim DestSaveDir As String = IO.Path.Combine(SavesDir, SaveName)
             Dim LoaderName As String = $"地图安装：{SaveName} "
-            Dim Loaders As New List(Of LoaderBase) From {
-                New LoaderDownload("下载地图压缩包", {
-                    File.ToNetFile(TempZipPath, ResourceVersion.DownloadReason.Standalone)
-                }) With {.ProgressWeight = 8, .Block = True},
-                New LoaderTask(Of Integer, Integer)("安全校验并解压地图",
-                    Sub() ExtractMapZipSafely(TempZipPath, DestSaveDir)) With {.ProgressWeight = 2}
-            }
-            Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders)
-            DownloadHistoryCore.HookLoaderForHistory(Loader, $"地图：{SaveName}", File.FileName, Project.Id,
-                Project.Platform, ResourceTypes.Map, File.Id, File.Display, File.DownloadUrls, DestSaveDir)
-            Loader.OnStateChanged =
-            Sub(MyLoader)
-                Select Case MyLoader.State
-                    Case LoadState.Finished
-                        Hint($"地图「{SaveName}」已安装到 saves 目录！", HintType.Green)
-                    Case LoadState.Failed
-                        Hint(MyLoader.Name & "失败：" & MyLoader.Error.GetDisplay(False), HintType.Red)
-                    Case LoadState.Canceled
-                        Hint(MyLoader.Name & "已取消！", HintType.Blue)
-                End Select
-            End Sub
-            Loader.Start(1)
-            LoaderTaskbarAdd(Loader)
-            FrmMain.BtnExtraDownload.ShowRefresh()
-            FrmMain.BtnExtraDownload.Ribble()
-            Hint($"已开始下载并安装地图「{SaveName}」到 saves 目录", HintType.Blue)
+            Hint($"正在对下载源测速择优并准备下载地图「{SaveName}」...", Log:=False)
+            RunInNewThread(
+            Sub()
+                DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
+                RunInUi(
+                Sub()
+                    Dim Loaders As New List(Of LoaderBase) From {
+                        New LoaderDownload("下载地图压缩包", {
+                            File.ToNetFile(TempZipPath, ResourceVersion.DownloadReason.Standalone)
+                        }) With {.ProgressWeight = 8, .Block = True},
+                        New LoaderTask(Of Integer, Integer)("安全校验并解压地图",
+                            Sub() ExtractMapZipSafely(TempZipPath, DestSaveDir)) With {.ProgressWeight = 2}
+                    }
+                    Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders)
+                    DownloadHistoryCore.HookLoaderForHistory(Loader, $"地图：{SaveName}", File.FileName, Project.Id,
+                        Project.Platform, ResourceTypes.Map, File.Id, File.Display, File.DownloadUrls, DestSaveDir)
+                    Loader.OnStateChanged =
+                    Sub(MyLoader)
+                        Select Case MyLoader.State
+                            Case LoadState.Finished
+                                Hint($"地图「{SaveName}」已安装到 saves 目录！", HintType.Green)
+                            Case LoadState.Failed
+                                Hint(MyLoader.Name & "失败：" & MyLoader.Error.GetDisplay(False), HintType.Red)
+                            Case LoadState.Canceled
+                                Hint(MyLoader.Name & "已取消！", HintType.Blue)
+                        End Select
+                    End Sub
+                    Loader.Start(1)
+                    LoaderTaskbarAdd(Loader)
+                    FrmMain.BtnExtraDownload.ShowRefresh()
+                    FrmMain.BtnExtraDownload.Ribble()
+                    Hint($"已开始下载并安装地图「{SaveName}」到 saves 目录", HintType.Blue)
+                End Sub)
+            End Sub, "Map SpeedTest Install")
         Catch ex As Exception
             Logger.Error(ex, "安装地图存档失败")
         End Try

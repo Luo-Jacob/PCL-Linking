@@ -531,8 +531,8 @@ UseDefault:
             FrmLaunchLeft.AprilPosTrans.Y = 0
             FrmMain.BtnExtraApril.ShowRefresh()
         End If
-        '实际的启动
-        If BtnLaunch.Text = "启动游戏" Then
+        '实际的启动（按 BtnLaunchState 分支，防止英文翻译按钮文本导致点击无响应）
+        If BtnLaunchState = 3 Then
             If Settings.Get(Of McLoginType)("LoginType") = McLoginType.Ms AndAlso Not HasUsableMsCachedToken() Then
                 Dim SelectedInput = PageLoginMs.GetLoginData()
                 If Not HasEffectiveMsOAuthClientId() Then
@@ -544,12 +544,16 @@ UseDefault:
                 End If
             End If
             McLaunchStart()
-        ElseIf BtnLaunch.Text = "下载游戏" Then
+        ElseIf BtnLaunchState = 2 Then
             FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadInstall)
         End If
     End Sub
     Private BtnLaunchState As Integer = 0
     Private BtnLaunchInstance As McInstance = Nothing
+    Public Sub ForceRefreshButtonsUi()
+        BtnLaunchState = -1
+        RefreshButtonsUI()
+    End Sub
     Public Sub RefreshButtonsUI() Handles BtnLaunch.Loaded
         If Not BtnLaunch.IsLoaded Then Return
         '获取当前状态
@@ -575,28 +579,28 @@ UseDefault:
         Select Case CurrentState
             Case 0
                 Logger.Info("启动按钮：正在加载 Minecraft 版本")
-                FrmLaunchLeft.BtnLaunch.Text = "正在加载"
+                FrmLaunchLeft.BtnLaunch.Text = LocalizationCore.TranslateText("正在加载")
                 FrmLaunchLeft.BtnLaunch.IsEnabled = False
-                FrmLaunchLeft.LabVersion.Text = "正在加载中，请稍候"
+                FrmLaunchLeft.LabVersion.Text = LocalizationCore.TranslateText("正在加载中，请稍候")
                 FrmLaunchLeft.BtnVersion.IsEnabled = False
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 1
                 Logger.Info("启动按钮：无 Minecraft 实例，下载已禁用")
-                FrmLaunchLeft.BtnLaunch.Text = "启动游戏"
+                FrmLaunchLeft.BtnLaunch.Text = LocalizationCore.TranslateText("启动游戏")
                 FrmLaunchLeft.BtnLaunch.IsEnabled = False
-                FrmLaunchLeft.LabVersion.Text = "未找到可用的游戏实例"
+                FrmLaunchLeft.LabVersion.Text = LocalizationCore.TranslateText("未找到可用的游戏实例")
                 FrmLaunchLeft.BtnVersion.IsEnabled = True
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 2
                 Logger.Info("启动按钮：无 Minecraft 实例，要求下载")
-                FrmLaunchLeft.BtnLaunch.Text = "下载游戏"
+                FrmLaunchLeft.BtnLaunch.Text = LocalizationCore.TranslateText("下载游戏")
                 FrmLaunchLeft.BtnLaunch.IsEnabled = True
-                FrmLaunchLeft.LabVersion.Text = "未找到可用的游戏实例"
+                FrmLaunchLeft.LabVersion.Text = LocalizationCore.TranslateText("未找到可用的游戏实例")
                 FrmLaunchLeft.BtnVersion.IsEnabled = True
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 3
                 Logger.Info($"启动按钮：Minecraft 版本：{McInstanceSelected.PathVersion}")
-                FrmLaunchLeft.BtnLaunch.Text = "启动游戏"
+                FrmLaunchLeft.BtnLaunch.Text = LocalizationCore.TranslateText("启动游戏")
                 FrmLaunchLeft.BtnVersion.IsEnabled = True
                 FrmLaunchLeft.BtnLaunch.IsEnabled = True
                 FrmLaunchLeft.LabVersion.Text = McInstanceSelected.Name

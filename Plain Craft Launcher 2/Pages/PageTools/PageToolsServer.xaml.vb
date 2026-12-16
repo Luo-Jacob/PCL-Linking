@@ -402,10 +402,9 @@ Public Class PageToolsServer
                 RefreshPlayerJsonLists(SavedDir)
             Else
                 IsDirManuallyEdited = False
-                IsUpdatingUi = True
-                TextServerDir.Text = ""
-                IsUpdatingUi = False
+                UpdateDefaultServerDir()
             End If
+            AutoSelectBestJavaForMcVersion(GetTargetMcVersion(), False)
             RefreshServerProfilesCombo(SavedDir)
             RefreshServerPluginsList(SavedDir)
             LoadPerformanceConfigToUi(SavedDir)
@@ -461,7 +460,7 @@ Public Class PageToolsServer
     End Function
 
     Private Sub UpdateDefaultServerDir()
-        If IsDirManuallyEdited OrElse String.IsNullOrWhiteSpace(TextServerDir.Text) Then Return
+        If IsDirManuallyEdited Then Return
         Dim Core = GetSelectedServerType()
         Dim Ver = GetTargetMcVersion()
         If String.IsNullOrWhiteSpace(Ver) Then Ver = "1.21.1"
@@ -473,6 +472,106 @@ Public Class PageToolsServer
     Private Sub ComboServer_SelectionChanged() Handles ComboServerType.SelectionChanged, ComboServerMcVer.SelectionChanged
         If Not IsFirstLoad OrElse IsUpdatingUi Then Return
         UpdateDefaultServerDir()
+        AutoSelectBestJavaForMcVersion(GetTargetMcVersion(), False)
+    End Sub
+
+    Private Shared Function CreateServerHttpClient() As HttpClient
+        Dim Handler As HttpClientHandler
+        Try
+            Dim Mode = CType(Settings.Get(Of Integer)("ToolNetProxyMode"), NetworkProxyCore.ProxyMode)
+            Dim Host = Settings.Get(Of String)("ToolNetProxyHost")
+            Dim Port = Settings.Get(Of Integer)("ToolNetProxyPort")
+            Dim User = Settings.Get(Of String)("ToolNetProxyUser")
+            Dim Pass = Settings.Get(Of String)("ToolNetProxyPass")
+            Handler = NetworkProxyCore.CreateHttpClientHandler(Mode, Host, Port, User, Pass, UseCookies:=False)
+        Catch
+            Handler = New HttpClientHandler()
+        End Try
+        Dim Client As New HttpClient(Handler, True) With {.Timeout = TimeSpan.FromMinutes(3)}
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd($"PCL-Linking-Fork/{VersionBaseName.Replace(" ", "")} (+https://github.com/Luo-Jacob/PCL-Linking)")
+        Return Client
+    End Function
+
+    Private Shared Function GetRequiredJavaMajor(McVer As String) As Integer
+        Dim Clean = If(McVer, "").Trim()
+        Dim M = System.Text.RegularExpressions.Regex.Match(Clean, "^(\d+)\.(\d+)(?:\.(\d+))?")
+        If Not M.Success Then Return 21
+        Dim MajorNum As Integer = Integer.Parse(M.Groups(1).Value)
+        Dim MinorNum As Integer = Integer.Parse(M.Groups(2).Value)
+        Dim PatchNum As Integer = 0
+        If M.Groups(3).Success Then Integer.TryParse(M.Groups(3).Value, PatchNum)
+        If MajorNum >= 26 Then Return 25
+        If MajorNum = 1 Then
+            If MinorNum >= 21 OrElse (MinorNum = 20 AndAlso PatchNum >= 5) Then Return 21
+            If MinorNum >= 17 Then Return 17
+            Return 8
+        End If
+        Return 21
+    End Function
+
+    Private Shared Function ParseJavaMajorFromText(Content As String) As Integer
+        Dim Text = If(Content, "")
+        Dim M = System.Text.RegularExpressions.Regex.Match(Text, "Java\s+(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        Dim ValInt As Integer = 0
+        If M.Success AndAlso Integer.TryParse(M.Groups(1).Value, ValInt) Then Return ValInt
+        M = System.Text.RegularExpressions.Regex.Match(Text, "\b(1\.8|8|11|17|21|25)\b")
+        If M.Success Then
+            If M.Groups(1).Value = "1.8" Then Return 8
+            If Integer.TryParse(M.Groups(1).Value, ValInt) Then Return ValInt
+        End If
+        Return 0
+    End Function
+
+    Private Function AutoSelectBestJavaForMcVersion(McVer As String, Optional ShowHint As Boolean = False) As Boolean
+        If ComboServerJava Is Nothing OrElse ComboServerJava.Items.Count = 0 Then Return False
+        Dim NeedMajor = GetRequiredJavaMajor(McVer)
+        Dim BestIdx As Integer = -1
+        Dim BestScore As Integer = Integer.MaxValue
+
+        For i As Integer = 0 To ComboServerJava.Items.Count - 1
+            Dim Item = TryCast(ComboServerJava.Items(i), MyComboBoxItem)
+            Dim TagExe = If(Item?.Tag?.ToString(), "")
+            If TagExe = "java" Then Continue For
+            Dim Major = ParseJavaMajorFromText(If(Item?.Content?.ToString(), ""))
+            If Major <= 0 Then Continue For
+            Dim Score As Integer = Integer.MaxValue
+            If NeedMajor = 8 Then
+                If Major = 8 Then
+                    Score = 0
+                ElseIf Major <= 11 Then
+                    Score = 100 + Major
+                Else
+                    Score = 1000 + Major
+                End If
+            Else
+                If Major >= NeedMajor Then
+                    Score = Major - NeedMajor
+                End If
+            End If
+            If Score < BestScore Then
+                BestScore = Score
+                BestIdx = i
+            End If
+        Next
+
+        If BestIdx >= 0 AndAlso (NeedMajor = 8 OrElse BestScore < 1000) Then
+            IsUpdatingUi = True
+            ComboServerJava.SelectedIndex = BestIdx
+            IsUpdatingUi = False
+            If ShowHint Then
+                Dim PickedText = CType(ComboServerJava.Items(BestIdx), MyComboBoxItem).Content.ToString()
+                Hint($"已为 {McVer} 自动匹配：{PickedText}", HintType.Green)
+            End If
+            Return True
+        End If
+        If ShowHint Then
+            Hint($"未检测到适配 {McVer}（建议 Java {NeedMajor}+）的本地 Java，可在「更多 → Java 环境管理」一键安装。", HintType.Red)
+        End If
+        Return False
+    End Function
+
+    Private Sub BtnAutoPickJava_Click() Handles BtnAutoPickJava.Click
+        AutoSelectBestJavaForMcVersion(GetTargetMcVersion(), True)
     End Sub
 
     Private Sub RefreshJavaCombo()
@@ -607,7 +706,13 @@ Public Class PageToolsServer
                     Case "server-port" : TextPropPort.Text = Val
                     Case "max-players" : TextPropMaxPlayers.Text = Val
                     Case "view-distance" : TextPropViewDistance.Text = Val
-                    Case "motd" : TextPropMotd.Text = Val
+                    Case "motd"
+                        If Val.Equals("A LML Local Minecraft Server", StringComparison.OrdinalIgnoreCase) OrElse
+                           Val.Equals("A LML Pro Local Minecraft Server", StringComparison.OrdinalIgnoreCase) Then
+                            TextPropMotd.Text = "A PCL Linking Local Minecraft Server"
+                        Else
+                            TextPropMotd.Text = Val
+                        End If
                     Case "online-mode" : ChkPropOnlineMode.Checked = Val.Equals("true", StringComparison.OrdinalIgnoreCase)
                     Case "pvp" : ChkPropPvp.Checked = Val.Equals("true", StringComparison.OrdinalIgnoreCase)
                     Case "white-list" : ChkPropWhitelist.Checked = Val.Equals("true", StringComparison.OrdinalIgnoreCase)
@@ -731,6 +836,44 @@ Public Class PageToolsServer
         Return JavaExe
     End Function
 
+    Private Sub BtnSaveServerProps_Click() Handles BtnSaveServerProps.Click
+        Dim ServerDir = TextServerDir.Text.Trim()
+        If String.IsNullOrWhiteSpace(ServerDir) Then
+            Hint("请先设置服务端目录！", HintType.Red)
+            Return
+        End If
+        Dim PortNum As Integer = 0
+        If Not Integer.TryParse(If(TextPropPort.Text, "").Trim(), PortNum) OrElse PortNum < 1 OrElse PortNum > 65535 Then
+            Hint("监听端口必须为 1~65535 的整数！", HintType.Red)
+            Return
+        End If
+        Dim Xms = If(String.IsNullOrWhiteSpace(TextJvmXms.Text), "1024M", TextJvmXms.Text.Trim())
+        Dim Xmx = If(String.IsNullOrWhiteSpace(TextJvmXmx.Text), "4096M", TextJvmXmx.Text.Trim())
+        If Not System.Text.RegularExpressions.Regex.IsMatch(Xms, "^\d+[KMGkmg]$") OrElse
+           Not System.Text.RegularExpressions.Regex.IsMatch(Xmx, "^\d+[KMGkmg]$") Then
+            Hint("JVM 内存参数格式无效，请使用如 1024M / 4G 的格式！", HintType.Red)
+            Return
+        End If
+        Try
+            Directory.CreateDirectory(ServerDir)
+            WriteServerProperties(ServerDir)
+            SaveServerDir(ServerDir)
+            Dim WinArgs = FindModLoaderWinArgsFile(ServerDir)
+            Dim PrimaryJar = FindPrimaryServerJar(ServerDir)
+            If Not String.IsNullOrEmpty(WinArgs) OrElse Not String.IsNullOrEmpty(PrimaryJar) Then
+                Dim JavaExe = GetSelectedJavaExe()
+                Dim NoguiArg = If(ChkServerNogui.Checked, " nogui", "")
+                Dim BatCmd As String = If(Not String.IsNullOrEmpty(WinArgs),
+                    $"""{JavaExe}"" -Xms{Xms} -Xmx{Xmx} -Dfile.encoding=UTF-8 @""{WinArgs}""{NoguiArg}",
+                    $"""{JavaExe}"" -Xms{Xms} -Xmx{Xmx} -Dfile.encoding=UTF-8 -jar ""{PrimaryJar}""{NoguiArg}")
+                File.WriteAllText(Path.Combine(ServerDir, "start.bat"), $"@echo off{Environment.NewLine}chcp 65001 >nul{Environment.NewLine}{BatCmd}{Environment.NewLine}pause{Environment.NewLine}", New UTF8Encoding(False))
+            End If
+            Hint("已保存 server.properties 配置！", HintType.Green)
+        Catch ex As Exception
+            Hint($"保存配置失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
     Private Sub BtnGenerateServer_Click() Handles BtnGenerateServer.Click
         If IsBusyGenerating Then Return
         Dim McVer = GetTargetMcVersion()
@@ -759,7 +902,13 @@ Public Class PageToolsServer
             Hint("JVM 内存参数格式无效，请使用如 1024M / 4G 的格式！", HintType.Red)
             Return
         End If
+        Dim NeedMajor = GetRequiredJavaMajor(McVer)
+        Dim JavaMajor = GetSelectedJavaMajor()
+        If (Core = "NeoForge" OrElse Core = "Forge") AndAlso JavaExe <> "java" AndAlso JavaMajor > 0 AndAlso NeedMajor > 8 AndAlso JavaMajor < NeedMajor Then
+            AppendConsole($"[警告] 当前选择的 Java 版本为 {JavaMajor}，{McVer} 建议至少 Java {NeedMajor}，若安装失败请先点「自动匹配 Java」。")
+        End If
         Dim NoguiArg = If(ChkServerNogui.Checked, " nogui", "")
+        Dim AutoStartAfterGen = (ChkAutoStartAfterGen IsNot Nothing AndAlso ChkAutoStartAfterGen.Checked)
         SaveServerDir(ServerDir)
         IsBusyGenerating = True
         RefreshProcessButtons()
@@ -770,21 +919,21 @@ Public Class PageToolsServer
         Sub()
             Try
                 Directory.CreateDirectory(ServerDir)
-                Using Http As New HttpClient() With {.Timeout = TimeSpan.FromMinutes(3)}
-                    Http.DefaultRequestHeaders.UserAgent.ParseAdd($"PCL-Linking-Fork/{VersionBaseName.Replace(" ", "")} (+https://github.com/Luo-Jacob/PCL-Linking)")
+                Dim UpdateStatus As Action(Of String) = Sub(Msg) RunInUi(Sub() LabServerStatus.Text = Msg)
+                Using Http As HttpClient = CreateServerHttpClient()
                     Select Case Core
                         Case "Vanilla"
-                            GenerateVanillaServer(Http, McVer, ServerDir)
+                            GenerateVanillaServer(Http, McVer, ServerDir, UpdateStatus)
                         Case "Paper"
-                            GeneratePaperServer(Http, McVer, ServerDir)
+                            GeneratePaperServer(Http, McVer, ServerDir, UpdateStatus)
                         Case "Purpur"
-                            GeneratePurpurServer(Http, McVer, ServerDir)
+                            GeneratePurpurServer(Http, McVer, ServerDir, UpdateStatus)
                         Case "Fabric"
-                            GenerateFabricServer(Http, McVer, ServerDir)
+                            GenerateFabricServer(Http, McVer, ServerDir, UpdateStatus)
                         Case "NeoForge"
-                            GenerateNeoForgeServer(Http, McVer, ServerDir, JavaExe)
+                            GenerateNeoForgeServer(Http, McVer, ServerDir, JavaExe, UpdateStatus)
                         Case "Forge"
-                            GenerateForgeServer(Http, McVer, ServerDir, JavaExe)
+                            GenerateForgeServer(Http, McVer, ServerDir, JavaExe, UpdateStatus)
                         Case Else
                             Throw New Exception($"不支持的服务端核心：{Core}")
                     End Select
@@ -799,11 +948,11 @@ Public Class PageToolsServer
                 '写入便捷 start.bat
                 Dim WinArgs = FindModLoaderWinArgsFile(ServerDir)
                 Dim BatCmd As String = If(Not String.IsNullOrEmpty(WinArgs),
-                    $"""{JavaExe}"" -Xms{Xms} -Xmx{Xmx} @""{WinArgs}""{NoguiArg}",
-                    $"""{JavaExe}"" -Xms{Xms} -Xmx{Xmx} -jar ""{FindPrimaryServerJar(ServerDir)}""{NoguiArg}")
-                File.WriteAllText(Path.Combine(ServerDir, "start.bat"), $"@echo off{Environment.NewLine}{BatCmd}{Environment.NewLine}pause{Environment.NewLine}", Encoding.Default)
+                    $"""{JavaExe}"" -Xms{Xms} -Xmx{Xmx} -Dfile.encoding=UTF-8 @""{WinArgs}""{NoguiArg}",
+                    $"""{JavaExe}"" -Xms{Xms} -Xmx{Xmx} -Dfile.encoding=UTF-8 -jar ""{FindPrimaryServerJar(ServerDir)}""{NoguiArg}")
+                File.WriteAllText(Path.Combine(ServerDir, "start.bat"), $"@echo off{Environment.NewLine}chcp 65001 >nul{Environment.NewLine}{BatCmd}{Environment.NewLine}pause{Environment.NewLine}", New UTF8Encoding(False))
 
-                AppendConsole("=== 服务端生成与 EULA / server.properties 配置完成！可直接点击「启动服务端」。 ===")
+                AppendConsole("=== 服务端生成与 EULA / server.properties 配置完成！ ===")
                 Dim PortStr = "25565"
                 RunInUiWait(
                 Sub()
@@ -823,6 +972,14 @@ Public Class PageToolsServer
                     LabServerStatus.Text = $"{Core} {McVer} 服务端已就绪！"
                     Hint($"服务端 {Core} {McVer} 生成成功！", HintType.Green)
                 End Sub)
+                RunInUi(
+                Sub()
+                    IsBusyGenerating = False
+                    RefreshProcessButtons()
+                    If AutoStartAfterGen AndAlso Not IsServerRunning() Then
+                        StartServerCore(IsAutoRestart:=False)
+                    End If
+                End Sub)
             Catch ex As Exception
                 Logger.Warn(ex, "生成服务端失败")
                 AppendConsole($"[错误] 生成失败：{ex.Message}")
@@ -830,10 +987,6 @@ Public Class PageToolsServer
                 Sub()
                     LabServerStatus.Text = $"生成失败：{ex.Message}"
                     Hint($"服务端生成失败：{ex.Message}", HintType.Red)
-                End Sub)
-            Finally
-                RunInUi(
-                Sub()
                     IsBusyGenerating = False
                     RefreshProcessButtons()
                 End Sub)
@@ -841,19 +994,46 @@ Public Class PageToolsServer
         End Sub, "Generate Minecraft Server")
     End Sub
 
-    Private Shared Sub DownloadToFile(Http As HttpClient, Url As String, DestPath As String)
+    Private Shared Sub DownloadToFile(Http As HttpClient, Url As String, DestPath As String, Optional OnStatus As Action(Of String) = Nothing)
         Dim TempPath = DestPath & ".tmp"
-        Using Resp = Http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()
-            Resp.EnsureSuccessStatusCode()
-            Using NetStream = Resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult(), Fs As New FileStream(TempPath, FileMode.Create, FileAccess.Write, FileShare.None)
-                NetStream.CopyTo(Fs)
+        Try
+            Using Resp = Http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()
+                Resp.EnsureSuccessStatusCode()
+                Dim TotalBytes = Resp.Content.Headers.ContentLength.GetValueOrDefault(-1L)
+                Dim Downloaded As Long = 0
+                Dim LastTick As Long = Environment.TickCount
+                Dim Buf(65535) As Byte
+                Using NetStream = Resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult(), Fs As New FileStream(TempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536)
+                    While True
+                        Dim ReadCnt = NetStream.Read(Buf, 0, Buf.Length)
+                        If ReadCnt <= 0 Then Exit While
+                        Fs.Write(Buf, 0, ReadCnt)
+                        Downloaded += ReadCnt
+                        Dim NowTick = Environment.TickCount
+                        If OnStatus IsNot Nothing AndAlso (NowTick - LastTick) >= 250 Then
+                            LastTick = NowTick
+                            If TotalBytes > 0 Then
+                                Dim Pct = Math.Min(100, CInt(Math.Round(Downloaded * 100.0 / TotalBytes)))
+                                OnStatus($"正在下载服务端核心：{Downloaded / 1048576.0:F1} / {TotalBytes / 1048576.0:F1} MB ({Pct}%)")
+                            Else
+                                OnStatus($"正在下载服务端核心：{Downloaded / 1048576.0:F1} MB")
+                            End If
+                        End If
+                    End While
+                End Using
             End Using
-        End Using
-        If File.Exists(DestPath) Then File.Delete(DestPath)
-        File.Move(TempPath, DestPath)
+            If File.Exists(DestPath) Then File.Delete(DestPath)
+            File.Move(TempPath, DestPath)
+        Catch
+            Try
+                If File.Exists(TempPath) Then File.Delete(TempPath)
+            Catch
+            End Try
+            Throw
+        End Try
     End Sub
 
-    Private Shared Sub DownloadServerFile(Http As HttpClient, Urls As IEnumerable(Of String), DestPath As String)
+    Private Shared Sub DownloadServerFile(Http As HttpClient, Urls As IEnumerable(Of String), DestPath As String, Optional OnStatus As Action(Of String) = Nothing)
         Dim UrlList = Urls.Where(Function(u) Not String.IsNullOrWhiteSpace(u)).Distinct().ToList()
         If Not UrlList.Any() Then Throw New Exception("未找到有效的服务端下载地址")
         Dim FullDest = Path.GetFullPath(DestPath)
@@ -861,7 +1041,11 @@ Public Class PageToolsServer
             Dim Dl As New LoaderDownload("下载服务端核心", New List(Of NetFile) From {
                 New NetFile(UrlList, FullDest, New FileChecker With {.MinSize = 10240})
             })
-            Dl.WaitForExit()
+            Dl.Start()
+            While Dl.State < LoadState.Finished
+                OnStatus?.Invoke($"正在多线程下载服务端核心：{Math.Max(0, Math.Min(100, CInt(Math.Round(Dl.Progress * 100))))}%")
+                Threading.Thread.Sleep(250)
+            End While
             If Dl.State = LoadState.Finished AndAlso File.Exists(FullDest) Then Return
         Catch ex As Exception
             Logger.Warn(ex, "分片引擎下载服务端失败，回退直连重试")
@@ -869,7 +1053,7 @@ Public Class PageToolsServer
         Dim LastEx As Exception = Nothing
         For Each U In UrlList
             Try
-                DownloadToFile(Http, U, FullDest)
+                DownloadToFile(Http, U, FullDest, OnStatus)
                 Return
             Catch ex As Exception
                 LastEx = ex
@@ -878,10 +1062,11 @@ Public Class PageToolsServer
         If LastEx IsNot Nothing Then Throw LastEx
     End Sub
 
-    Private Sub GenerateVanillaServer(Http As HttpClient, McVer As String, ServerDir As String)
+    Private Sub GenerateVanillaServer(Http As HttpClient, McVer As String, ServerDir As String, OnStatus As Action(Of String))
         If DlClientListLoader.State <> LoadState.Finished Then DlClientListLoader.WaitForExit()
         Dim Versions = TryCast(DlClientListLoader.Output.Value?("versions"), JArray)
-        Dim Entry = Versions?.FirstOrDefault(Function(v) v("id")?.ToString() = McVer)
+        If Versions Is Nothing Then Throw New Exception("尚未获取到原版版本清单，请检查网络连接后重试")
+        Dim Entry = Versions.FirstOrDefault(Function(v) v("id")?.ToString() = McVer)
         If Entry Is Nothing Then Throw New Exception($"未在原版清单中找到 Minecraft {McVer}")
         AppendConsole("正在读取原版服务端元数据（优先使用已配置的下载源）...")
         Dim JsonText As String = Nothing
@@ -903,50 +1088,73 @@ Public Class PageToolsServer
         If String.IsNullOrEmpty(ServerUrl) Then Throw New Exception($"Minecraft {McVer} 未提供服务端下载包")
         Dim CandidateUrls = DlSourceLauncherOrMetaGet(ServerUrl).ToList()
         AppendConsole($"正在使用多线程分片引擎下载 server.jar（候选源 {CandidateUrls.Count} 个）...")
-        DownloadServerFile(Http, CandidateUrls, Path.Combine(ServerDir, "server.jar"))
+        DownloadServerFile(Http, CandidateUrls, Path.Combine(ServerDir, "server.jar"), OnStatus)
     End Sub
 
-    Private Sub GeneratePaperServer(Http As HttpClient, McVer As String, ServerDir As String)
-        AppendConsole($"正在通过 PaperMC Fill v3 查询 Paper {McVer} 最新构建...")
+    Private Sub GeneratePaperServer(Http As HttpClient, McVer As String, ServerDir As String, OnStatus As Action(Of String))
+        AppendConsole($"正在查询 Paper {McVer} 最新构建...")
         Dim EscapedVer = Uri.EscapeDataString(McVer)
-        Dim BuildJson As JObject = Nothing
+        Dim CandidateUrls As New List(Of String)
+        Dim BuildLabel As String = ""
+        Dim FileLabel As String = $"paper-{McVer}.jar"
+
         Try
-            Dim RespText = Http.GetStringAsync($"https://fill.papermc.io/v3/projects/paper/versions/{EscapedVer}/builds/latest").GetAwaiter().GetResult()
-            BuildJson = JObject.Parse(RespText)
-        Catch ex As HttpRequestException
-            '若 latest 不可用则回退到 builds 列表获取最新可用构建
-            Dim ArrResp = Http.GetStringAsync($"https://fill.papermc.io/v3/projects/paper/versions/{EscapedVer}/builds").GetAwaiter().GetResult()
-            Dim BuildsArr = JArray.Parse(ArrResp)
-            If BuildsArr Is Nothing OrElse Not BuildsArr.Any() Then
-                Throw New Exception($"Paper 暂不支持 Minecraft {McVer}")
+            Dim BuildJson As JObject = Nothing
+            Try
+                Dim RespText = Http.GetStringAsync($"https://fill.papermc.io/v3/projects/paper/versions/{EscapedVer}/builds/latest").GetAwaiter().GetResult()
+                BuildJson = JObject.Parse(RespText)
+            Catch ex As HttpRequestException
+                Dim ArrResp = Http.GetStringAsync($"https://fill.papermc.io/v3/projects/paper/versions/{EscapedVer}/builds").GetAwaiter().GetResult()
+                Dim BuildsArr = JArray.Parse(ArrResp)
+                If BuildsArr IsNot Nothing AndAlso BuildsArr.Any() Then
+                    BuildJson = CType(BuildsArr.First, JObject)
+                End If
+            End Try
+            If BuildJson IsNot Nothing Then
+                Dim DownloadNode = BuildJson("downloads")?("server:default")
+                If DownloadNode Is Nothing Then
+                    Dim DownloadsMap = TryCast(BuildJson("downloads"), JObject)
+                    If DownloadsMap IsNot Nothing AndAlso DownloadsMap.Properties().Any() Then
+                        DownloadNode = DownloadsMap.Properties().First().Value
+                    End If
+                End If
+                If DownloadNode IsNot Nothing Then
+                    BuildLabel = If(BuildJson("id"), BuildJson("build"))?.ToString()
+                    FileLabel = If(DownloadNode("name")?.ToString(), $"paper-{McVer}-{BuildLabel}.jar")
+                    Dim PrimaryUrl = DownloadNode("url")?.ToString()
+                    If Not String.IsNullOrWhiteSpace(PrimaryUrl) Then CandidateUrls.Add(PrimaryUrl)
+                    If Not String.IsNullOrWhiteSpace(BuildLabel) Then
+                        CandidateUrls.Add($"https://fill-data.papermc.io/v3/projects/paper/versions/{EscapedVer}/builds/{BuildLabel}/downloads/{FileLabel}")
+                    End If
+                End If
             End If
-            BuildJson = CType(BuildsArr.First, JObject)
+        Catch
+            ' Fill v3 失败时回退 PaperMC v2 API
         End Try
 
-        Dim DownloadNode = BuildJson("downloads")?("server:default")
-        If DownloadNode Is Nothing Then
-            Dim DownloadsMap = TryCast(BuildJson("downloads"), JObject)
-            If DownloadsMap IsNot Nothing AndAlso DownloadsMap.Properties().Any() Then
-                DownloadNode = DownloadsMap.Properties().First().Value
-            End If
+        If Not CandidateUrls.Any() Then
+            Dim V2VerText = Http.GetStringAsync($"https://api.papermc.io/v2/projects/paper/versions/{EscapedVer}/builds").GetAwaiter().GetResult()
+            Dim V2Obj = JObject.Parse(V2VerText)
+            Dim Builds = TryCast(V2Obj("builds"), JArray)
+            If Builds Is Nothing OrElse Not Builds.Any() Then Throw New Exception($"Paper 暂不支持 Minecraft {McVer}")
+            Dim LastBuild = CType(Builds.Last, JObject)
+            BuildLabel = LastBuild("build")?.ToString()
+            Dim AppNode = LastBuild("downloads")?("application")
+            FileLabel = If(AppNode?("name")?.ToString(), $"paper-{McVer}-{BuildLabel}.jar")
+            CandidateUrls.Add($"https://api.papermc.io/v2/projects/paper/versions/{EscapedVer}/builds/{BuildLabel}/downloads/{FileLabel}")
         End If
-        If DownloadNode Is Nothing Then Throw New Exception($"Paper {McVer} 未提供可下载的服务端文件")
 
-        Dim BuildNum = If(BuildJson("id"), BuildJson("build"))?.ToString()
-        Dim FileName = If(DownloadNode("name")?.ToString(), $"paper-{McVer}-{BuildNum}.jar")
-        Dim PrimaryUrl = DownloadNode("url")?.ToString()
-        Dim FallbackUrl = $"https://fill-data.papermc.io/v3/projects/paper/versions/{EscapedVer}/builds/{BuildNum}/downloads/{FileName}"
-        AppendConsole($"正在下载 Paper #{BuildNum} ({FileName})...")
-        DownloadServerFile(Http, {PrimaryUrl, FallbackUrl}, Path.Combine(ServerDir, "server.jar"))
+        AppendConsole($"正在下载 Paper #{BuildLabel} ({FileLabel})...")
+        DownloadServerFile(Http, CandidateUrls, Path.Combine(ServerDir, "server.jar"), OnStatus)
     End Sub
 
-    Private Sub GeneratePurpurServer(Http As HttpClient, McVer As String, ServerDir As String)
+    Private Sub GeneratePurpurServer(Http As HttpClient, McVer As String, ServerDir As String, OnStatus As Action(Of String))
         Dim Url = $"https://api.purpurmc.org/v2/purpur/{Uri.EscapeDataString(McVer)}/latest/download"
         AppendConsole($"正在下载 Purpur {McVer} 最新构建 ({Url})...")
-        DownloadServerFile(Http, {Url}, Path.Combine(ServerDir, "server.jar"))
+        DownloadServerFile(Http, {Url}, Path.Combine(ServerDir, "server.jar"), OnStatus)
     End Sub
 
-    Private Sub GenerateFabricServer(Http As HttpClient, McVer As String, ServerDir As String)
+    Private Sub GenerateFabricServer(Http As HttpClient, McVer As String, ServerDir As String, OnStatus As Action(Of String))
         AppendConsole($"正在查询 Fabric Loader 与安装器版本 ({McVer})...")
         Dim LoadersArr = JArray.Parse(Http.GetStringAsync($"https://meta.fabricmc.net/v2/versions/loader/{Uri.EscapeDataString(McVer)}").GetAwaiter().GetResult())
         If Not LoadersArr.Any() Then Throw New Exception($"Fabric 暂不支持 Minecraft {McVer}")
@@ -956,22 +1164,23 @@ Public Class PageToolsServer
         Dim InstVer = If(StableInst, InstallersArr(0))("version").ToString()
         Dim Url = $"https://meta.fabricmc.net/v2/versions/loader/{Uri.EscapeDataString(McVer)}/{Uri.EscapeDataString(LoaderVer)}/{Uri.EscapeDataString(InstVer)}/server/jar"
         AppendConsole($"正在下载 Fabric 服务端启动核心 (Loader {LoaderVer})...")
-        DownloadServerFile(Http, {Url}, Path.Combine(ServerDir, "server.jar"))
+        DownloadServerFile(Http, {Url}, Path.Combine(ServerDir, "server.jar"), OnStatus)
     End Sub
 
-    Private Sub GenerateNeoForgeServer(Http As HttpClient, McVer As String, ServerDir As String, JavaExe As String)
+    Private Sub GenerateNeoForgeServer(Http As HttpClient, McVer As String, ServerDir As String, JavaExe As String, OnStatus As Action(Of String))
         AppendConsole($"正在查找 NeoForge 匹配版本 ({McVer})...")
         If DlNeoForgeListLoader.State <> LoadState.Finished Then DlNeoForgeListLoader.WaitForExit()
         Dim List = DlNeoForgeListLoader.Output.Value
+        If List Is Nothing Then Throw New Exception("尚未获取到 NeoForge 版本清单，请检查网络连接后重试")
         Dim Matches = List.Where(Function(n) n.Inherit = McVer).ToList()
         If Not Matches.Any() Then Throw New Exception($"未找到适配 Minecraft {McVer} 的 NeoForge 版本")
         Dim Entry = If(Matches.FirstOrDefault(Function(n) Not n.IsBeta), Matches(0))
         Dim InstallerPath = Path.Combine(ServerDir, $"neoforge-{Entry.ApiName}-installer.jar")
-        DownloadServerFile(Http, {$"https://bmclapi2.bangbang93.com/neoforge/version/{Entry.ApiName}/download/installer.jar", $"{Entry.UrlBase}-installer.jar"}, InstallerPath)
+        DownloadServerFile(Http, {$"https://bmclapi2.bangbang93.com/neoforge/version/{Entry.ApiName}/download/installer.jar", $"{Entry.UrlBase}-installer.jar"}, InstallerPath, OnStatus)
         RunInstallerServer(JavaExe, InstallerPath, ServerDir)
     End Sub
 
-    Private Sub GenerateForgeServer(Http As HttpClient, McVer As String, ServerDir As String, JavaExe As String)
+    Private Sub GenerateForgeServer(Http As HttpClient, McVer As String, ServerDir As String, JavaExe As String, OnStatus As Action(Of String))
         AppendConsole($"正在查找 Forge 匹配版本 ({McVer})...")
         Dim ForgeLoader As New LoaderTask(Of String, List(Of DlForgeVersionEntry))("Server Forge Lookup", AddressOf DlForgeVersionMain)
         ForgeLoader.WaitForExit(McVer)
@@ -984,7 +1193,7 @@ Public Class PageToolsServer
         DownloadServerFile(Http, {
             $"https://bmclapi2.bangbang93.com/forge/download?mcversion={Entry.Inherit}&version={Entry.VersionName}&category=installer&format=jar",
             $"https://maven.minecraftforge.net/net/minecraftforge/forge/{Entry.Inherit}-{Entry.FileVersion}/forge-{Entry.Inherit}-{Entry.FileVersion}-installer.jar"
-        }, InstallerPath)
+        }, InstallerPath, OnStatus)
         RunInstallerServer(JavaExe, InstallerPath, ServerDir)
     End Sub
 
@@ -992,11 +1201,13 @@ Public Class PageToolsServer
         AppendConsole($"正在执行服务端安装器：{Path.GetFileName(InstallerPath)} --installServer（首次需联网下载依赖库，请稍候）...")
         Dim Psi As New ProcessStartInfo With {
             .FileName = JavaExe,
-            .Arguments = $"-jar ""{InstallerPath}"" --installServer",
+            .Arguments = $"-Dfile.encoding=UTF-8 -jar ""{InstallerPath}"" --installServer",
             .WorkingDirectory = ServerDir,
             .UseShellExecute = False,
             .RedirectStandardOutput = True,
             .RedirectStandardError = True,
+            .StandardOutputEncoding = Encoding.UTF8,
+            .StandardErrorEncoding = Encoding.UTF8,
             .CreateNoWindow = True
         }
         Using Proc = Process.Start(Psi)
@@ -1069,8 +1280,8 @@ Public Class PageToolsServer
         Dim JvmPrefix = If(String.IsNullOrWhiteSpace(ExtraJvmFlags), "", " " & ExtraJvmFlags)
         Dim NoguiArg = If(ChkServerNogui.Checked, " nogui", "")
         Dim Args As String = If(Not String.IsNullOrEmpty(WinArgs),
-            $"-Xms{Xms} -Xmx{Xmx}{JvmPrefix} @""{WinArgs}""{NoguiArg}",
-            $"-Xms{Xms} -Xmx{Xmx}{JvmPrefix} -jar ""{ServerJar}""{NoguiArg}")
+            $"-Xms{Xms} -Xmx{Xmx} -Dfile.encoding=UTF-8{JvmPrefix} @""{WinArgs}""{NoguiArg}",
+            $"-Xms{Xms} -Xmx{Xmx} -Dfile.encoding=UTF-8{JvmPrefix} -jar ""{ServerJar}""{NoguiArg}")
 
         AppendConsole($"=== {If(IsAutoRestart, $"[自动重启 #{ConsecutiveCrashCount}] ", "")}正在启动服务端：{JavaExe} {Args} ===")
         IsIntentionalServerStop = False
@@ -1086,6 +1297,8 @@ Public Class PageToolsServer
                 .RedirectStandardInput = True,
                 .RedirectStandardOutput = True,
                 .RedirectStandardError = True,
+                .StandardOutputEncoding = Encoding.UTF8,
+                .StandardErrorEncoding = Encoding.UTF8,
                 .CreateNoWindow = True
             }
             Proc = New Process With {.StartInfo = Psi, .EnableRaisingEvents = True}

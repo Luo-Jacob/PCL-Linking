@@ -7,7 +7,7 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
-            <local:MyCard Title="主世界 ↔ 下界坐标、区块与建材换算" Margin="0,0,0,15">
+            <local:MyCard Title="主世界 / 下界坐标与区块换算" CanSwap="True" Margin="0,0,0,15">
                 <StackPanel x:Name="PanCoordBody" Margin="25,40,25,18">
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -37,11 +37,12 @@
                         <local:MyButton Grid.Row="2" Grid.Column="6" x:Name="BtnNetherToOver" Text="← 换算为主世界" Height="28" Padding="12,0" />
                     </Grid>
                     <TextBlock x:Name="LabCoordInfo" Text="区块：(0, 0)  |  区域文件：r.0.0.mca  |  提示：主世界坐标 ÷ 8 即为对应下界传送门理想坐标"
-                               TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,12" />
+                               TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,2" />
+                </StackPanel>
+            </local:MyCard>
 
-                    <Border Height="1" Background="{DynamicResource ColorBrush5}" Opacity="0.35" Margin="0,0,0,12" />
-
-                    <TextBlock Text="两点坐标测距" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,0,8" />
+            <local:MyCard Title="两点坐标测距" CanSwap="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanDistanceBody" Margin="25,40,25,18">
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -79,11 +80,12 @@
                         <local:MyTextBox Grid.Row="2" Grid.Column="8" x:Name="TextDistZ2" Text="100" />
                         <local:MyButton Grid.Row="2" Grid.Column="10" x:Name="BtnCalcDistance" Text="计算测距" Height="28" Padding="12,0" ColorType="Highlight" />
                     </Grid>
-                    <TextBlock x:Name="LabDistanceResult" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,12" />
+                    <TextBlock x:Name="LabDistanceResult" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,2" />
+                </StackPanel>
+            </local:MyCard>
 
-                    <Border Height="1" Background="{DynamicResource ColorBrush5}" Opacity="0.35" Margin="0,0,0,12" />
-
-                    <TextBlock Text="方块数量 ↔ 箱盒（大箱子套潜影盒）换算" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,0,8" />
+            <local:MyCard Title="方块与箱盒 / 潜影盒换算" CanSwap="True" Margin="0,0,0,15">
+                <StackPanel x:Name="PanStorageBody" Margin="25,40,25,18">
                     <Grid Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

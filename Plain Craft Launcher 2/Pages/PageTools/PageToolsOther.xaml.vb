@@ -12,7 +12,9 @@ Public Class PageToolsOther
     Private ReadOnly ToolEntries As (Key As String, CardFunc As Func(Of PageToolsOther, MyCard), Title As String, Keywords As String)() = {
         ("skin3d", Function(p) p.CardOtherSkin3D, "皮肤 3D 预览", "皮肤 3d 预览 披风 动作 模型 skin cape player 3d"),
         ("resourcemerge", Function(p) p.CardOtherResourceMerge, "材质包合并", "材质包 资源包 合并 去重 冲突 打包 resourcepack merge zip"),
-        ("coord", Function(p) p.CardOtherCoord, "坐标 · 测距 · 箱盒换算", "坐标 测距 下界 主世界 区块 区域 潜影盒 箱盒 大箱子 方块 coord nether chunk region distance shulker box"),
+        ("coord", Function(p) p.CardOtherCoord, "主世界 / 下界坐标与区块换算", "坐标 下界 主世界 区块 区域 coord nether chunk region"),
+        ("distance", Function(p) p.CardOtherDistance, "两点坐标测距", "测距 距离 坐标 直线 曼哈顿 等效下界 distance"),
+        ("storage", Function(p) p.CardOtherStorage, "方块与箱盒 / 潜影盒换算", "潜影盒 箱盒 大箱子 方块 组 换算 shulker box stack"),
         ("circle", Function(p) p.CardOtherCircle, "圆 / 椭圆像素网格生成器", "圆 椭圆 像素 网格 建筑 圆环 circle ellipse pixel grid"),
         ("motd", Function(p) p.CardOtherMotd, "彩色文字 / MOTD / Hex 渐变生成", "motd 彩色 文字 hex 渐变 颜色 服务端 color gradient text"),
         ("uuid", Function(p) p.CardOtherUuid, "正版 / 离线 UUID 查询", "uuid 正版 离线 玩家 皮肤 查询 mojang offline uuid"),
@@ -157,7 +159,7 @@ Public Class PageToolsOther
 
     Public Sub Refresh() Implements IRefreshable.Refresh
         FrmToolsSkin3D?.Refresh()
-        If TypeOf FrmToolsMcCalc Is IRefreshable AndAlso PanHostCoord.Children.Count + PanHostCircle.Children.Count + PanHostMotd.Children.Count + PanHostUuid.Children.Count > 0 Then
+        If TypeOf FrmToolsMcCalc Is IRefreshable AndAlso PanHostCoord.Children.Count + PanHostDistance.Children.Count + PanHostStorage.Children.Count + PanHostCircle.Children.Count + PanHostMotd.Children.Count + PanHostUuid.Children.Count > 0 Then
             CType(FrmToolsMcCalc, IRefreshable).Refresh()
         End If
         If FrmToolsCreative IsNot Nothing AndAlso PanHostAudioPack.Children.Count > 0 Then
@@ -235,6 +237,12 @@ Public Class PageToolsOther
             Case "coord"
                 If FrmToolsMcCalc Is Nothing Then FrmToolsMcCalc = New PageToolsMcCalc
                 MountDetachedBody(PanHostCoord, FrmToolsMcCalc.DetachCardBody("coord"))
+            Case "distance"
+                If FrmToolsMcCalc Is Nothing Then FrmToolsMcCalc = New PageToolsMcCalc
+                MountDetachedBody(PanHostDistance, FrmToolsMcCalc.DetachCardBody("distance"))
+            Case "storage"
+                If FrmToolsMcCalc Is Nothing Then FrmToolsMcCalc = New PageToolsMcCalc
+                MountDetachedBody(PanHostStorage, FrmToolsMcCalc.DetachCardBody("storage"))
             Case "circle"
                 If FrmToolsMcCalc Is Nothing Then FrmToolsMcCalc = New PageToolsMcCalc
                 MountDetachedBody(PanHostCircle, FrmToolsMcCalc.DetachCardBody("circle"))
@@ -264,6 +272,10 @@ Public Class PageToolsOther
             Case "coord", "mccalc"
                 CleanKey = "coord"
                 TargetCard = CardOtherCoord
+            Case "distance"
+                TargetCard = CardOtherDistance
+            Case "storage"
+                TargetCard = CardOtherStorage
             Case "circle"
                 TargetCard = CardOtherCircle
             Case "motd"
@@ -302,6 +314,14 @@ Public Class PageToolsOther
         If CardOtherCoord.IsSwapped Then EnsureSectionMounted("coord")
     End Sub
 
+    Private Sub CardOtherDistance_PreviewSwap(sender As Object, e As RouteEventArgs) Handles CardOtherDistance.PreviewSwap
+        If CardOtherDistance.IsSwapped Then EnsureSectionMounted("distance")
+    End Sub
+
+    Private Sub CardOtherStorage_PreviewSwap(sender As Object, e As RouteEventArgs) Handles CardOtherStorage.PreviewSwap
+        If CardOtherStorage.IsSwapped Then EnsureSectionMounted("storage")
+    End Sub
+
     Private Sub CardOtherCircle_PreviewSwap(sender As Object, e As RouteEventArgs) Handles CardOtherCircle.PreviewSwap
         If CardOtherCircle.IsSwapped Then EnsureSectionMounted("circle")
     End Sub
@@ -322,7 +342,7 @@ Public Class PageToolsOther
         If CardOtherAudioPack.IsSwapped Then EnsureSectionMounted("audiopack")
     End Sub
 
-    Private Sub CardOtherAny_Swap(sender As Object, e As RouteEventArgs) Handles CardOtherSkin3D.Swap, CardOtherResourceMerge.Swap, CardOtherCoord.Swap, CardOtherCircle.Swap, CardOtherMotd.Swap, CardOtherUuid.Swap, CardOtherMapArt.Swap, CardOtherAudioPack.Swap
+    Private Sub CardOtherAny_Swap(sender As Object, e As RouteEventArgs) Handles CardOtherSkin3D.Swap, CardOtherResourceMerge.Swap, CardOtherCoord.Swap, CardOtherDistance.Swap, CardOtherStorage.Swap, CardOtherCircle.Swap, CardOtherMotd.Swap, CardOtherUuid.Swap, CardOtherMapArt.Swap, CardOtherAudioPack.Swap
         SaveExpandedKeys()
     End Sub
 

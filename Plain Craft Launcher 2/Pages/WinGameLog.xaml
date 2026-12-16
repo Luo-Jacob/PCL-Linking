@@ -5,8 +5,8 @@
         Title="Minecraft 实时日志监控与诊断 - PCL Linking修改版"
         Width="900" Height="580" MinWidth="640" MinHeight="400"
         WindowStartupLocation="CenterScreen"
-        Icon="/PCLLK;component/Images/icon.ico"
-        Background="#FFF5F7FB">
+        Foreground="{DynamicResource ColorBrush1}"
+        Background="{DynamicResource ColorBrushCard}">
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -26,9 +26,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="监控进程" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#334155" />
+            <TextBlock Grid.Column="0" Text="监控进程" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource ColorBrush1}" />
             <ComboBox Grid.Column="1" x:Name="ComboProcess" Height="28" VerticalContentAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="级别过滤" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#334155" />
+            <TextBlock Grid.Column="3" Text="级别过滤" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource ColorBrush1}" />
             <ComboBox Grid.Column="4" x:Name="ComboLevelFilter" Height="28" VerticalContentAlignment="Center" SelectedIndex="0">
                 <ComboBoxItem Content="全部日志" Tag="ALL" />
                 <ComboBoxItem Content="仅 WARN / ERROR" Tag="WARN" />
@@ -36,6 +36,7 @@
                 <ComboBoxItem Content="仅 Mixin / Mod 报错" Tag="MIXIN" />
             </ComboBox>
             <TextBox Grid.Column="6" x:Name="TextSearch" Height="28" VerticalContentAlignment="Center" Padding="8,0"
+                     Background="{DynamicResource ColorBrushHalfWhite}" Foreground="{DynamicResource ColorBrush1}" BorderBrush="{DynamicResource ColorBrushBg0}"
                      ToolTip="按关键字或正则表达式筛选日志行（如 Mod ID、Exception、Mixin）" />
             <TextBlock Grid.Column="6" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0" Foreground="#94A3B8"
                        Text="输入关键字过滤（如 Mod名 / ERROR / Exception）">
@@ -107,7 +108,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="LabStatus" Grid.Column="0" Text="等待 Minecraft 日志输出..." Foreground="#475569" VerticalAlignment="Center" FontSize="12" />
+            <TextBlock x:Name="LabStatus" Grid.Column="0" Text="等待 Minecraft 日志输出..." Foreground="{DynamicResource ColorBrushGray2}" VerticalAlignment="Center" FontSize="12" />
             <Button Grid.Column="1" x:Name="BtnOpenLatestLog" Content="打开实例 logs 文件夹" Height="26" Padding="10,0" />
         </Grid>
     </Grid>

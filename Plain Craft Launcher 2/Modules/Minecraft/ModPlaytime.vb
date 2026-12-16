@@ -139,24 +139,26 @@ Public Module ModPlaytime
     End Function
 
     Public Function FormatDuration(TotalSeconds As Long) As String
-        If TotalSeconds <= 0 Then Return "0 分钟"
-        If TotalSeconds < 60 Then Return $"{TotalSeconds} 秒"
+        Dim IsEn = LocalizationCore.IsEnglishActive()
+        If TotalSeconds <= 0 Then Return If(IsEn, "0 min", "0 分钟")
+        If TotalSeconds < 60 Then Return If(IsEn, $"{TotalSeconds}s", $"{TotalSeconds} 秒")
         Dim Ts = TimeSpan.FromSeconds(TotalSeconds)
         Dim Hours = CLng(Math.Floor(Ts.TotalHours))
         If Hours >= 1 Then
-            If Ts.Minutes = 0 Then Return $"{Hours} 小时"
-            Return $"{Hours} 小时 {Ts.Minutes} 分钟"
+            If Ts.Minutes = 0 Then Return If(IsEn, $"{Hours}h", $"{Hours} 小时")
+            Return If(IsEn, $"{Hours}h {Ts.Minutes}m", $"{Hours} 小时 {Ts.Minutes} 分钟")
         End If
-        Return $"{Ts.Minutes} 分钟"
+        Return If(IsEn, $"{Ts.Minutes} min", $"{Ts.Minutes} 分钟")
     End Function
 
     Public Function FormatLastPlayed(LastUtc As DateTime?) As String
-        If Not LastUtc.HasValue Then Return "尚未游玩"
+        Dim IsEn = LocalizationCore.IsEnglishActive()
+        If Not LastUtc.HasValue Then Return If(IsEn, "Not played yet", "尚未游玩")
         Dim LocalTime = LastUtc.Value.ToLocalTime()
         Dim Diff = DateTime.Now - LocalTime
-        If Diff.TotalSeconds >= -60 AndAlso Diff.TotalMinutes < 2 Then Return "刚刚"
-        If LocalTime.Date = DateTime.Now.Date Then Return $"今天 {LocalTime:HH:mm}"
-        If LocalTime.Date = DateTime.Now.Date.AddDays(-1) Then Return $"昨天 {LocalTime:HH:mm}"
+        If Diff.TotalSeconds >= -60 AndAlso Diff.TotalMinutes < 2 Then Return If(IsEn, "Just now", "刚刚")
+        If LocalTime.Date = DateTime.Now.Date Then Return If(IsEn, $"Today {LocalTime:HH:mm}", $"今天 {LocalTime:HH:mm}")
+        If LocalTime.Date = DateTime.Now.Date.AddDays(-1) Then Return If(IsEn, $"Yesterday {LocalTime:HH:mm}", $"昨天 {LocalTime:HH:mm}")
         Return LocalTime.ToString("yyyy-MM-dd HH:mm")
     End Function
 

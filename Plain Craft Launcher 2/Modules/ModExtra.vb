@@ -150,7 +150,7 @@ Public Module ModExtra
         Sub()
             FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsToolbox)
             FrmToolsToolbox?.PrefillCustomDownload(Url, FileName, Folder)
-            Hint("已切换到「百宝箱 → 自定义下载」，确认参数后点击开始下载即可。", HintType.Blue)
+            Hint("已切换到「更多 → 百宝箱 → 自定义下载」，确认参数后点击开始下载即可。", HintType.Blue)
         End Sub)
     End Sub
 

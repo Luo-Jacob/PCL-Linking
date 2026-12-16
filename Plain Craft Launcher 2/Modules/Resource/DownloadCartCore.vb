@@ -23,6 +23,10 @@ Public Module DownloadCartCore
     Private ReadOnly ItemsList As New List(Of DownloadCartItem)
     Public Event CartChanged()
 
+    Public Sub NotifyCartChanged()
+        RaiseEvent CartChanged()
+    End Sub
+
     Public Function GetItems() As List(Of DownloadCartItem)
         SyncLock CartLock
             Return ItemsList.ToList()
@@ -113,7 +117,8 @@ Public Module DownloadCartCore
                 Return True
             End If
         End Function).
-        OrderBy(Function(v) CInt(v.ReleaseType)).
+        OrderByDescending(Function(v) v.GameVersions IsNot Nothing AndAlso v.GameVersions.Any(Function(gv) gv.Equals(TargetVer, StringComparison.OrdinalIgnoreCase))).
+        ThenBy(Function(v) CInt(v.ReleaseType)).
         ThenByDescending(Function(v) v.ReleaseDate).
         FirstOrDefault()
     End Function
@@ -132,22 +137,26 @@ Public Module DownloadCartCore
             OnCompleted?.Invoke(False, "待装清单为空！")
             Return
         End If
-        If Not TargetInstance.IsLoaded Then TargetInstance.Load()
-        Dim TargetMcVer = TargetInstance.Version.VanillaName
-        Dim TargetLoader = ModLoaders.None
-        If TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then
-            TargetLoader = ModLoaders.NeoForge
-        ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then
-            TargetLoader = ModLoaders.Fabric
-        ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then
-            TargetLoader = ModLoaders.Forge
-        ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.LiteLoader) Then
-            TargetLoader = ModLoaders.LiteLoader
-        End If
 
         RunInNewThread(
         Sub()
             Try
+                DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
+                If Not TargetInstance.IsLoaded Then TargetInstance.Load()
+                Dim TargetMcVer = TargetInstance.Version.VanillaName
+                Dim TargetLoader = ModLoaders.None
+                If TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then
+                    TargetLoader = ModLoaders.NeoForge
+                ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then
+                    TargetLoader = ModLoaders.Fabric
+                ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Quilt) Then
+                    TargetLoader = ModLoaders.Quilt
+                ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then
+                    TargetLoader = ModLoaders.Forge
+                ElseIf TargetInstance.Version.ModLoaders.HasFlagF(ModLoaders.LiteLoader) Then
+                    TargetLoader = ModLoaders.LiteLoader
+                End If
+
                 Dim Resolved As New List(Of (Proj As ResourceProject, Ver As ResourceVersion, ResType As ResourceTypes))
                 Dim FailedItems As New List(Of String)
                 Dim ExternalItems As New List(Of String)
@@ -165,8 +174,14 @@ Public Module DownloadCartCore
                     End If
                     Dim BestVer = Entry.PreferredVersion
                     If BestVer Is Nothing Then
-                        Dim AllVers = ResourceVersion.FromProjectId(Entry.Project.Id, Entry.Project.Platform, LoadDependencies:=IncludeRequiredDeps)
-                        BestVer = MatchVersionForInstance(AllVers, ResType, TargetMcVer, TargetLoader)
+                        Try
+                            Dim AllVers = ResourceVersion.FromProjectId(Entry.Project.Id, Entry.Project.Platform, LoadDependencies:=IncludeRequiredDeps)
+                            BestVer = MatchVersionForInstance(AllVers, ResType, TargetMcVer, TargetLoader)
+                        Catch exEntry As Exception
+                            Logger.Warn(exEntry, $"队列获取资源版本失败：{Entry.Project.TranslatedName}")
+                            FailedItems.Add($"{Entry.Project.TranslatedName}（获取版本失败：{exEntry.Message}）")
+                            Continue For
+                        End Try
                     End If
                     If BestVer Is Nothing Then
                         FailedItems.Add($"{Entry.Project.TranslatedName}（无适配 {TargetMcVer} 的版本）")
@@ -243,8 +258,9 @@ Public Module DownloadCartCore
                     DataPackDir = ChosenDir
                 End If
 
-                '生成 NetFile 列表并过滤目标文件夹已有同名/同 Hash 文件
+                '生成 NetFile 列表并过滤目标文件夹已有同名文件及重复目标路径
                 Dim NetFiles As New List(Of NetFile)
+                Dim SeenDestPaths As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
                 Dim RecordTargets As New List(Of (Proj As ResourceProject, Ver As ResourceVersion, ResType As ResourceTypes, TargetPath As String))
                 For Each Entry In Resolved
                     Dim SubFolder As String
@@ -258,15 +274,23 @@ Public Module DownloadCartCore
                     End Select
                     Dim TargetDir = If(SubFolder Is Nothing, DataPackDir & "\", Path.Combine(TargetInstance.PathIndie, SubFolder))
                     DirectoryUtils.Create(TargetDir)
-                    Dim DestPath = Path.Combine(TargetDir, Path.GetFileName(Entry.Ver.FileName))
-                    If File.Exists(DestPath) Then Continue For
+                    Dim RawName = Path.GetFileName(If(Entry.Ver.FileName, ""))
+                    If String.IsNullOrWhiteSpace(RawName) Then
+                        RawName = If(String.IsNullOrWhiteSpace(Entry.Proj.Slug), Entry.Proj.Id, Entry.Proj.Slug) & If(Entry.ResType = ResourceTypes.Mod, ".jar", ".zip")
+                    End If
+                    Dim DestPath = Path.Combine(TargetDir, RawName)
+                    If Not SeenDestPaths.Add(DestPath) OrElse File.Exists(DestPath) Then Continue For
                     Dim Nf = Entry.Ver.ToNetFile(DestPath, ResourceVersion.DownloadReason.Standalone, TargetMcVer, TargetLoader)
                     NetFiles.Add(Nf)
                     RecordTargets.Add((Entry.Proj, Entry.Ver, Entry.ResType, DestPath))
                 Next
 
                 If Not NetFiles.Any() Then
-                    RunInUi(Sub() OnCompleted?.Invoke(True, "目标实例中已包含所选全部文件，无需重复下载！"))
+                    RunInUi(
+                    Sub()
+                        If Not FailedItems.Any() AndAlso Not ExternalItems.Any() Then Clear()
+                        OnCompleted?.Invoke(True, "目标实例中已包含所选全部文件，无需重复下载！")
+                    End Sub)
                     Return
                 End If
 

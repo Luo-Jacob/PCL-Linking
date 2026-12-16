@@ -16,6 +16,45 @@ Public Class PageSetupAbout
         Finally
             IsSyncingAutoUpdate = False
         End Try
+        RefreshRollbackButton()
+    End Sub
+
+    Private Sub RefreshRollbackButton()
+        If BtnRollbackUpdate Is Nothing Then Return
+        Dim CurrentExe = If(File.Exists(PathExe), PathExe, Process.GetCurrentProcess().MainModule?.FileName)
+        Dim HasBackup = Not String.IsNullOrWhiteSpace(CurrentExe) AndAlso File.Exists(CurrentExe & ".old")
+        BtnRollbackUpdate.Visibility = If(HasBackup, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Sub BtnRollbackUpdate_Click() Handles BtnRollbackUpdate.Click
+        Dim CurrentExe = If(File.Exists(PathExe), PathExe, Process.GetCurrentProcess().MainModule?.FileName)
+        Dim BackupExe = CurrentExe & ".old"
+        If String.IsNullOrWhiteSpace(CurrentExe) OrElse Not File.Exists(BackupExe) Then
+            RefreshRollbackButton()
+            Hint("未在当前目录找到可回退的旧版本备份 (.exe.old)。", HintType.Red)
+            Return
+        End If
+        If MyMsgBox($"确定回退到上一版本备份吗？{vbCrLf}将恢复：{Path.GetFileName(BackupExe)} → {Path.GetFileName(CurrentExe)} 并立即重启。", "回退版本确认", "确认回退并重启", "取消", IsWarn:=True) <> 1 Then Return
+        Dim TempOld = Path.Combine(PathTemp, "Cache", $"PCLLK_Rollback_{GetUuid()}.exe")
+        Try
+            DirectoryUtils.Create(Path.GetDirectoryName(TempOld))
+            File.Move(CurrentExe, TempOld)
+            Try
+                File.Move(BackupExe, CurrentExe)
+            Catch
+                If Not File.Exists(CurrentExe) AndAlso File.Exists(TempOld) Then File.Move(TempOld, CurrentExe)
+                Throw
+            End Try
+            Hint("正在回退到上一版本并重启…", HintType.Green)
+            Process.Start(New ProcessStartInfo(CurrentExe, "--wait") With {
+                .UseShellExecute = False,
+                .WorkingDirectory = Path.GetDirectoryName(CurrentExe)
+            })
+            FrmMain.EndProgram(False)
+        Catch ex As Exception
+            Logger.Error(ex, "回退旧版本失败")
+            Hint($"回退失败：{ex.Message}", HintType.Red)
+        End Try
     End Sub
 
     Private Sub ChkAutoUpdate_Change() Handles ChkAutoUpdate.Change
@@ -141,7 +180,7 @@ Public Class PageSetupAbout
 
                     If SilentIfLatest Then
                         If String.Equals(SkippedTag, Res.LatestTag, StringComparison.OrdinalIgnoreCase) Then Return
-                        Hint($"发现新版本 {Res.LatestTag}！可前往「设置 → 关于」查看更新日志并下载。", HintType.Green)
+                        Hint($"发现新版本 {Res.LatestTag}！可前往「设置 → 版本与关于」查看更新日志并下载。", HintType.Green)
                     Else
                         Dim HasDlUrl = Not String.IsNullOrEmpty(Res.AssetDownloadUrl)
                         Dim Choice = If(HasDlUrl,
@@ -154,7 +193,7 @@ Public Class PageSetupAbout
                             OpenWebsite(Res.HtmlUrl)
                         ElseIf (HasDlUrl AndAlso Choice = 3) OrElse (Not HasDlUrl AndAlso Choice = 2) Then
                             Settings.Set("SystemSkippedUpdateTag", Res.LatestTag)
-                            Hint($"已跳过版本 {Res.LatestTag} 的自动更新提示，后续可在「设置 → 关于」随时手动更新。", HintType.Blue)
+                            Hint($"已跳过版本 {Res.LatestTag} 的自动更新提示，后续可在「设置 → 版本与关于」随时手动更新。", HintType.Blue)
                         End If
                     End If
                 End Sub)
@@ -222,12 +261,19 @@ Public Class PageSetupAbout
                     End If
                 End Using
 
-                Dim BackupExe = CurrentExe & ".old"
+                Dim KeepBackup = Settings.Get(Of Boolean)("SystemKeepUpdateBackup")
+                Dim BackupExe = If(KeepBackup, CurrentExe & ".old", Path.Combine(PathTemp, "Cache", $"PCLLK_Old_{GetUuid()}.exe"))
                 If File.Exists(BackupExe) Then
                     Try
                         File.Delete(BackupExe)
                     Catch exDel As Exception
                         Logger.Warn(exDel, "清理旧版备份失败，尝试继续覆盖")
+                    End Try
+                End If
+                If Not KeepBackup AndAlso File.Exists(CurrentExe & ".old") Then
+                    Try
+                        File.Delete(CurrentExe & ".old")
+                    Catch
                     End Try
                 End If
 

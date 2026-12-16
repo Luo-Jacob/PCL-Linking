@@ -47,18 +47,19 @@ Public Class MyResourceItem
         Set(Tags As List(Of String))
             PanTags.Children.Clear()
             PanTags.Visibility = If(Tags.Any(), Visibility.Visible, Visibility.Collapsed)
+            Dim IsDark = IsThemeDark()
             For Each TagText In Tags
-                Dim BgBrush As Brush = New MyColor("#11000000")
-                Dim FgBrush As Brush = New MyColor("#868686")
+                Dim BgBrush As Brush = If(IsDark, CType(New MyColor("#1EFFFFFF"), Brush), New MyColor("#11000000"))
+                Dim FgBrush As Brush = If(IsDark, CType(New MyColor("#B8B8B8"), Brush), New MyColor("#767676"))
                 If TagText = "已安装" OrElse TagText = "Installed" Then
-                    BgBrush = New SolidColorBrush(Color.FromArgb(&H26, &H16, &HA3, &H4A))
-                    FgBrush = New SolidColorBrush(Color.FromRgb(&H15, &H80, &H3D))
+                    BgBrush = New SolidColorBrush(Color.FromArgb(If(IsDark, &H38, &H26), &H16, &HA3, &H4A))
+                    FgBrush = New SolidColorBrush(If(IsDark, Color.FromRgb(&H4A, &HDE, &H80), Color.FromRgb(&H15, &H80, &H3D)))
                 ElseIf TagText = "有新版" OrElse TagText = "Update" Then
-                    BgBrush = New SolidColorBrush(Color.FromArgb(&H28, &HD9, &H77, &H6))
-                    FgBrush = New SolidColorBrush(Color.FromRgb(&HB4, &H53, &H9))
-                ElseIf TagText = "必需前置" OrElse TagText = "必需" Then
-                    BgBrush = New SolidColorBrush(Color.FromArgb(&H24, &H25, &H63, &HEB))
-                    FgBrush = New SolidColorBrush(Color.FromRgb(&H1D, &H4E, &HD8))
+                    BgBrush = New SolidColorBrush(Color.FromArgb(If(IsDark, &H38, &H28), &HD9, &H77, &H6))
+                    FgBrush = New SolidColorBrush(If(IsDark, Color.FromRgb(&HFB, &HBF, &H24), Color.FromRgb(&HB4, &H53, &H9)))
+                ElseIf TagText = "必需前置" OrElse TagText = "必需" OrElse TagText = "Required" Then
+                    BgBrush = New SolidColorBrush(Color.FromArgb(If(IsDark, &H38, &H24), &H25, &H63, &HEB))
+                    FgBrush = New SolidColorBrush(If(IsDark, Color.FromRgb(&H60, &HA5, &HFA), Color.FromRgb(&H1D, &H4E, &HD8)))
                 End If
                 Dim BorderTag As New Border With {
                     .Background = BgBrush, .Padding = New Thickness(4, 1, 4, 1), .CornerRadius = New CornerRadius(3),
@@ -97,6 +98,7 @@ Public Class MyResourceItem
             "M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474c-6.1-7.7-15.3-12.2-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z",
             "M469 469V128a43 43 0 0 1 86 0v341h341a43 43 0 0 1 0 86H555v341a43 43 0 0 1-86 0V555H128a43 43 0 0 1 0-86h341z")
         BtnQuickCart.LogoScale = If(InCart, 0.85, 0.8)
+        BtnQuickCart.InvalidateVisual()
     End Sub
 
     Public Sub SetupCartButton(Proj As ResourceProject, ResType As ResourceTypes)

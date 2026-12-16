@@ -4,6 +4,8 @@ Imports System.Text
 Imports System.Text.RegularExpressions
 Imports System.Windows
 Imports System.Windows.Markup
+Imports System.Xml
+Imports System.Xml.Linq
 Imports Newtonsoft.Json.Linq
 
 ''' <summary>
@@ -27,6 +29,8 @@ Public Module ExtensionManager
         Public Property XamlContent As String = ""
         Public Property Buttons As New List(Of ExtensionUiActionButton)
         Public Property CustomElement As UIElement = Nothing
+        Public Property IsDllCustomPanel As Boolean = False
+        Public Property SourceExtension As ExtensionRecord = Nothing
     End Class
 
     Public Class ExtensionRecord
@@ -165,7 +169,8 @@ Public Module ExtensionManager
 
     Private Sub SaveDisabledSet(SetItems As IEnumerable(Of String))
         Try
-            DirectoryUtils.Create(Paths.BaseThenName)
+            Dim Dir = Path.GetDirectoryName(DisabledConfigPath)
+            If Not String.IsNullOrWhiteSpace(Dir) Then Directory.CreateDirectory(Dir)
             File.WriteAllText(DisabledConfigPath, New JArray(SetItems).ToString(), New UTF8Encoding(False))
         Catch ex As Exception
             Logger.Warn(ex, "保存禁用扩展状态失败")
@@ -174,17 +179,68 @@ Public Module ExtensionManager
 
     Private Function ValidateSafeDeclarativeXaml(RawXaml As String) As String
         If String.IsNullOrWhiteSpace(RawXaml) Then Return "XAML 内容为空"
-        Dim ForbiddenPatterns As String() = {
-            "<x:Code", "x:Class", "ObjectDataProvider", "MethodParameters",
-            "System.Diagnostics", "Process", "System.Reflection", "Assembly",
-            "System.Runtime", "Script", "FileStream", "WebClient", "HttpClient", "mc:Ignorable"
-        }
-        For Each Pat In ForbiddenPatterns
-            If RawXaml.IndexOf(Pat, StringComparison.OrdinalIgnoreCase) >= 0 Then
-                Return $"包含受限 XAML 元素或脚本标记：{Pat}"
-            End If
-        Next
-        Return Nothing
+        Try
+            Dim SettingsXml As New XmlReaderSettings With {
+                .DtdProcessing = DtdProcessing.Prohibit,
+                .XmlResolver = Nothing
+            }
+            Dim Doc As XDocument
+            Using Sr As New StringReader(RawXaml)
+                Using Xr = XmlReader.Create(Sr, SettingsXml)
+                    Doc = XDocument.Load(Xr, LoadOptions.None)
+                End Using
+            End Using
+            If Doc.Root Is Nothing Then Return "XAML 缺少根节点"
+
+            Dim BlockedElements As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+                "ObjectDataProvider", "XmlDataProvider", "ResourceDictionary",
+                "Code", "Script", "EventTrigger", "BeginStoryboard"
+            }
+            Dim BlockedAttrNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+                "Class", "Code", "FactoryMethod", "MethodName",
+                "Click", "MouseDown", "MouseUp", "MouseEnter", "MouseLeave", "MouseLeftButtonDown", "MouseLeftButtonUp",
+                "Loaded", "Unloaded", "Initialized", "PreviewMouseDown", "PreviewMouseUp", "KeyDown", "PreviewKeyDown",
+                "TextChanged", "SelectionChanged", "Checked", "Unchecked"
+            }
+
+            For Each Elem In Doc.Descendants()
+                Dim Ns = Elem.Name.NamespaceName
+                If Not String.IsNullOrEmpty(Ns) Then
+                    If Ns.IndexOf("clr-namespace:", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                       Ns.IndexOf("assembly=", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                        Return $"包含受限 CLR 命名空间声明：{Ns}"
+                    End If
+                End If
+                If BlockedElements.Contains(Elem.Name.LocalName) Then
+                    Return $"包含受限 XAML 元素：<{Elem.Name.LocalName}>"
+                End If
+                For Each Attr In Elem.Attributes()
+                    Dim AttrNs = Attr.Name.NamespaceName
+                    If Not String.IsNullOrEmpty(AttrNs) AndAlso AttrNs.IndexOf("clr-namespace:", StringComparison.OrdinalIgnoreCase) >= 0 Then
+                        Return $"包含受限命名空间属性：{Attr.Name}"
+                    End If
+                    If Attr.IsNamespaceDeclaration AndAlso
+                       (Attr.Value.IndexOf("clr-namespace:", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                        Attr.Value.IndexOf("assembly=", StringComparison.OrdinalIgnoreCase) >= 0) Then
+                        Return $"包含受限程序集命名空间绑定：{Attr.Value}"
+                    End If
+                    If BlockedAttrNames.Contains(Attr.Name.LocalName) Then
+                        Return $"包含受限事件或脚本属性：{Attr.Name.LocalName}"
+                    End If
+                    Dim V = If(Attr.Value, "").Trim()
+                    If V.StartsWith("{", StringComparison.Ordinal) AndAlso
+                       (V.IndexOf("x:Static", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                        V.IndexOf("x:Type", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                        V.IndexOf("x:Reference", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                        V.IndexOf("ObjectDataProvider", StringComparison.OrdinalIgnoreCase) >= 0) Then
+                        Return $"包含受限 XAML 标记扩展：{V}"
+                    End If
+                Next
+            Next
+            Return Nothing
+        Catch ex As XmlException
+            Return $"XAML XML 语法无效：{ex.Message}"
+        End Try
     End Function
 
     Public Function TryParseDeclarativeXaml(RawXaml As String, ByRef OutError As String) As UIElement
@@ -225,19 +281,29 @@ Public Module ExtensionManager
         Dim DisabledSet = LoadDisabledSet()
         Dim AllowDll = IsDllExtensionsAllowed()
 
+        Dim SeenIds As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         Dim NewList As New List(Of ExtensionRecord)
         For Each SubDir In Directory.GetDirectories(ExtensionsRootDir)
             Dim ManifestPath = Path.Combine(SubDir, "extension.json")
             If Not File.Exists(ManifestPath) Then Continue For
             Try
                 Dim Json = JObject.Parse(File.ReadAllText(ManifestPath, Encoding.UTF8))
-                If String.Equals(Json("id")?.ToString(), "sample-ui-theme", StringComparison.OrdinalIgnoreCase) AndAlso
-                   String.Equals(Json("author")?.ToString(), "PCL Linking 示例", StringComparison.Ordinal) AndAlso
-                   String.Equals(Json("version")?.ToString(), "1.0.0", StringComparison.Ordinal) Then
-                    Json = BuildSampleUiThemeManifest()
-                    File.WriteAllText(ManifestPath, Json.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
-                End If
                 Dim Id = If(Json("id")?.ToString(), Path.GetFileName(SubDir)).Trim()
+                If String.IsNullOrWhiteSpace(Id) Then Id = Path.GetFileName(SubDir)
+                If Not SeenIds.Add(Id) Then
+                    NewList.Add(New ExtensionRecord With {
+                        .Id = Id & "_" & Path.GetFileName(SubDir),
+                        .Name = $"{Id} (重复扩展)",
+                        .Version = If(Json("version")?.ToString(), "1.0.0"),
+                        .Author = If(Json("author")?.ToString(), "社区作者"),
+                        .Description = $"与已加载扩展 ID「{Id}」冲突，已跳过该目录：{Path.GetFileName(SubDir)}",
+                        .Kind = "错误",
+                        .Enabled = False,
+                        .FolderPath = SubDir,
+                        .LoadError = $"重复的扩展 ID：{Id}"
+                    })
+                    Continue For
+                End If
                 Dim Rec As New ExtensionRecord With {
                     .Id = Id,
                     .Name = If(Json("name")?.ToString(), Id),
@@ -328,7 +394,9 @@ Public Module ExtensionManager
                             Rec.LoadError = $"找不到入口 DLL：{Rec.EntryDll}"
                         Else
                             Try
-                                Dim Asm = Assembly.LoadFrom(DllFull)
+                                '使用字节数组加载，避免锁定磁盘 .dll 文件导致卸载/重装扩展报访问拒绝
+                                Dim AsmBytes = File.ReadAllBytes(DllFull)
+                                Dim Asm = Assembly.Load(AsmBytes)
                                 Dim ExtType = Asm.GetTypes().FirstOrDefault(Function(t) Not t.IsAbstract AndAlso Not t.IsInterface AndAlso GetType(IPcllkExtension).IsAssignableFrom(t))
                                 If ExtType Is Nothing Then
                                     Rec.LoadError = "DLL 中未找到实现 IPcllkExtension 的类型"
@@ -347,6 +415,18 @@ Public Module ExtensionManager
                 NewList.Add(Rec)
             Catch ex As Exception
                 Logger.Warn(ex, $"解析扩展清单失败：{ManifestPath}")
+                Dim FolderName = Path.GetFileName(SubDir)
+                NewList.Add(New ExtensionRecord With {
+                    .Id = FolderName,
+                    .Name = $"损坏扩展 ({FolderName})",
+                    .Version = "?",
+                    .Author = "未知",
+                    .Description = $"extension.json 解析失败：{ex.Message}",
+                    .Kind = "错误",
+                    .Enabled = False,
+                    .FolderPath = SubDir,
+                    .LoadError = $"清单格式错误：{ex.Message}"
+                })
             End Try
         Next
 
@@ -414,18 +494,12 @@ Public Module ExtensionManager
                     Res.Add((Ext, C))
                 Next
                 If Ext.Instance IsNot Nothing Then
-                    Try
-                        Dim Panel = Ext.Instance.CreateCustomPanel()
-                        If Panel IsNot Nothing Then
-                            Res.Add((Ext, New ExtensionUiCardDef With {
-                                .ExtensionId = Ext.Id,
-                                .Title = $"{Ext.Name}（DLL 扩展面板）",
-                                .CustomElement = Panel
-                            }))
-                        End If
-                    Catch ex As Exception
-                        Logger.Warn(ex, $"扩展 {Ext.Id} CreateCustomPanel 异常")
-                    End Try
+                    Res.Add((Ext, New ExtensionUiCardDef With {
+                        .ExtensionId = Ext.Id,
+                        .Title = $"{Ext.Name}（DLL 扩展面板）",
+                        .IsDllCustomPanel = True,
+                        .SourceExtension = Ext
+                    }))
                 End If
             Next
         End SyncLock
@@ -459,15 +533,25 @@ Public Module ExtensionManager
 
     Public Function UninstallExtension(ExtId As String) As Boolean
         Dim TargetDir As String = Nothing
+        Dim InstToUnload As IPcllkExtension = Nothing
         SyncLock ExtLock
-            TargetDir = LoadedExtensions.FirstOrDefault(Function(e) e.Id.Equals(ExtId, StringComparison.OrdinalIgnoreCase))?.FolderPath
+            Dim Found = LoadedExtensions.FirstOrDefault(Function(e) e.Id.Equals(ExtId, StringComparison.OrdinalIgnoreCase))
+            If Found IsNot Nothing Then
+                TargetDir = Found.FolderPath
+                InstToUnload = Found.Instance
+            End If
         End SyncLock
         If String.IsNullOrWhiteSpace(TargetDir) OrElse Not Directory.Exists(TargetDir) Then Return False
+        If InstToUnload IsNot Nothing Then
+            Try : InstToUnload.OnUnload() : Catch : End Try
+        End If
         Try
             Dim RootFull = Path.GetFullPath(ExtensionsRootDir).TrimEnd("\"c) & "\"
             Dim TargetFull = Path.GetFullPath(TargetDir).TrimEnd("\"c) & "\"
             If Not TargetFull.StartsWith(RootFull, StringComparison.OrdinalIgnoreCase) Then Return False
             Directory.Delete(TargetFull, True)
+            Dim DisabledSet = LoadDisabledSet()
+            If DisabledSet.Remove(ExtId) Then SaveDisabledSet(DisabledSet)
             LoadAllExtensions()
             Return True
         Catch ex As Exception
@@ -493,7 +577,31 @@ Public Module ExtensionManager
             Dim CleanId = Regex.Replace(RawId, "[^a-zA-Z0-9_.\-]", "_")
             If String.IsNullOrWhiteSpace(CleanId) Then CleanId = "ext_" & GetUuid()
 
+            '清理已有同 ID 不同目录名的旧扩展，防止冲突
+            Dim OldFolders As New List(Of String)
+            SyncLock ExtLock
+                For Each Rec In LoadedExtensions
+                    If Rec.Id.Equals(RawId, StringComparison.OrdinalIgnoreCase) OrElse Rec.Id.Equals(CleanId, StringComparison.OrdinalIgnoreCase) Then
+                        If Rec.Instance IsNot Nothing Then
+                            Try : Rec.Instance.OnUnload() : Catch : End Try
+                        End If
+                        If Not String.IsNullOrWhiteSpace(Rec.FolderPath) Then OldFolders.Add(Rec.FolderPath)
+                    End If
+                Next
+            End SyncLock
+
             Directory.CreateDirectory(ExtensionsRootDir)
+            Dim RootFull = Path.GetFullPath(ExtensionsRootDir).TrimEnd("\"c) & "\"
+            For Each OldDir In OldFolders
+                Try
+                    Dim FullOld = Path.GetFullPath(OldDir).TrimEnd("\"c) & "\"
+                    If FullOld.StartsWith(RootFull, StringComparison.OrdinalIgnoreCase) AndAlso Directory.Exists(FullOld) Then
+                        Directory.Delete(FullOld, True)
+                    End If
+                Catch
+                End Try
+            Next
+
             Dim DestDir = Path.Combine(ExtensionsRootDir, CleanId)
             If Directory.Exists(DestDir) Then Directory.Delete(DestDir, True)
             ZipSafetyCore.CopyDirectorySafe(SrcRoot, DestDir)
@@ -530,22 +638,13 @@ Public Module ExtensionManager
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsJava)
             Case "other"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-            Case "skin3d"
+            Case "skin3d", "resourcemerge", "merge", "calc", "mccalc", "creative", "mapart"
+                Dim SectionKey = If(Key = "merge", "resourcemerge", If(Key = "calc", "mccalc", If(Key = "mapart", "creative", Key)))
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
-                FrmToolsOther?.ExpandSection("skin3d")
-            Case "resourcemerge", "merge"
-                FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
-                FrmToolsOther?.ExpandSection("resourcemerge")
-            Case "calc", "mccalc"
-                FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
-                FrmToolsOther?.ExpandSection("mccalc")
-            Case "creative", "mapart"
-                FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsOther)
-                If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
-                FrmToolsOther?.ExpandSection("creative")
+                RunInUi(Sub()
+                            If FrmToolsOther Is Nothing Then FrmToolsLeft?.PageGet(FormMain.PageSubType.ToolsOther)
+                            FrmToolsOther?.ExpandSection(SectionKey)
+                        End Sub, True)
             Case "extensions", "ext"
                 FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsExtensions)
             Case "help"
@@ -652,81 +751,5 @@ Public Module ExtensionManager
                 Hint(If(String.IsNullOrWhiteSpace(Target), $"扩展动作已触发：{Btn.Text}", Target), HintType.Blue)
         End Select
     End Sub
-
-    Public Sub CreateSampleExtensions()
-        Directory.CreateDirectory(ExtensionsRootDir)
-
-        '1. 示例：社区下载与工作流扩展（镜像 + 自定义资源清单 + 快捷页面）
-        Dim DlExtDir = Path.Combine(ExtensionsRootDir, "sample-download-pack")
-        Directory.CreateDirectory(DlExtDir)
-        Dim DlManifest As New JObject From {
-            {"id", "sample-download-pack"},
-            {"name", "示例：生电 / 服务器常用工作流扩展"},
-            {"version", "1.1.0"},
-            {"author", "PCL Linking 示例"},
-            {"kind", "下载+工作流"},
-            {"description", "演示任意扩展能力：自定义下载资源列表、一键切换镜像站、快捷跳转与实用按钮。"},
-            {"mirrorHost", "mod.mcimirror.top"},
-            {"downloadItems", New JArray From {
-                New JObject From {
-                    {"title", "Carpet Mod（Modrinth 项目页）"},
-                    {"description", "原版生电核心辅助模组，支持假人与技术特性统计。"},
-                    {"category", "生电扩展"},
-                    {"version", "1.20.x ~ 1.21.x"},
-                    {"projectUrl", "https://modrinth.com/mod/carpet"}
-                },
-                New JObject From {
-                    {"title", "Litematica 投影（Modrinth 项目页）"},
-                    {"description", "配合百宝箱「图片转 .litematic」功能直接在游戏中加载投影建造。"},
-                    {"category", "建筑辅助"},
-                    {"version", "Fabric / NeoForge"},
-                    {"projectUrl", "https://modrinth.com/mod/litematica"}
-                }
-            }},
-            {"pages", New JArray From {
-                New JObject From {
-                    {"title", "社区扩展自定义页 · 快捷导航与指令工作流"},
-                    {"description", "扩展不仅限于下载和主题，还可注入自定义页面、指令剪贴板与页面直达动作："},
-                    {"buttons", New JArray From {
-                        New JObject From {{"text", "直达「地图画与唱片」"}, {"actionType", "nav_page"}, {"actionTarget", "creative"}},
-                        New JObject From {{"text", "复制推荐 JVM 参数"}, {"actionType", "copy_text"}, {"actionTarget", "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200"}},
-                        New JObject From {{"text", "打开当前实例目录"}, {"actionType", "open_folder"}, {"actionTarget", "instance"}}
-                    }}
-                }
-            }}
-        }
-        File.WriteAllText(Path.Combine(DlExtDir, "extension.json"), DlManifest.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
-
-        '2. 示例：UI 扩展（自定义 XAML 卡片 + 深浅色模式快捷切换）
-        Dim UiExtDir = Path.Combine(ExtensionsRootDir, "sample-ui-theme")
-        Directory.CreateDirectory(UiExtDir)
-        Dim UiManifest = BuildSampleUiThemeManifest()
-        File.WriteAllText(Path.Combine(UiExtDir, "extension.json"), UiManifest.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
-
-        LoadAllExtensions()
-    End Sub
-
-    Private Function BuildSampleUiThemeManifest() As JObject
-        Return New JObject From {
-            {"id", "sample-ui-theme"},
-            {"name", "示例：深浅色快捷切换 UI 扩展"},
-            {"version", "1.1.0"},
-            {"author", "PCL Linking 示例"},
-            {"kind", "ui"},
-            {"description", "演示声明式 UI 扩展：向百宝箱与扩展中心注入安全 XAML 卡片及一键切换深浅色模式按钮。"},
-            {"uiCards", New JArray From {
-                New JObject From {
-                    {"title", "社区 UI 扩展 · 快捷深浅色面板"},
-                    {"description", "无需编写 C#/VB 代码即可通过安全 XAML 与动作按钮扩展界面："},
-                    {"xaml", "<Border xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" Padding=""10"" CornerRadius=""6"" Background=""#152563EB""><TextBlock Text=""此面板由社区扩展 sample-ui-theme 声明式 XAML 动态渲染，可在 PCL Linking\Extensions\ 自由修改或卸载。"" TextWrapping=""Wrap"" FontSize=""12.5""/></Border>"},
-                    {"buttons", New JArray From {
-                        New JObject From {{"text", "切换「浅色模式」"}, {"actionType", "apply_theme"}, {"actionTarget", "light"}},
-                        New JObject From {{"text", "切换「深色模式」"}, {"actionType", "apply_theme"}, {"actionTarget", "dark"}},
-                        New JObject From {{"text", "跟随系统深浅色"}, {"actionType", "apply_theme"}, {"actionTarget", "system"}}
-                    }}
-                }
-            }}
-        }
-    End Function
 
 End Module

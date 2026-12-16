@@ -31,6 +31,7 @@ Public Module WikiAndCommunityCore
         Public Property TextureUrl As String = ""
         Public Property PageUrl As String = ""
         Public Property UploaderName As String = ""
+        Public Property BaseUrl As String = "https://littleskin.cn"
     End Class
 
     Public Class SchematicFileInfo
@@ -72,7 +73,7 @@ Public Module WikiAndCommunityCore
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12
         End Try
         Dim Client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(15)}
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("PCLLK/1.3.0 (https://github.com/Luo-Jacob/PCL-Linking)")
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd("PCLLK/1.4.0 (https://github.com/Luo-Jacob/PCL-Linking)")
         Return Client
     End Function
 
@@ -103,13 +104,16 @@ Public Module WikiAndCommunityCore
     End Function
 
     ''' <summary>
-    ''' 搜索 LittleSkin 公开皮肤库（https://littleskin.cn/skinlib/list）。
+    ''' 搜索 Blessing Skin / Yggdrasil 兼容皮肤库（默认 LittleSkin）。
     ''' </summary>
-    Public Function SearchLittleSkinLibrary(Keyword As String, Optional Page As Integer = 1) As List(Of OnlineSkinItem)
+    Public Function SearchBlessingSkinLibrary(BaseUrl As String, Keyword As String, Optional Page As Integer = 1) As List(Of OnlineSkinItem)
         Dim Results As New List(Of OnlineSkinItem)
+        Dim CleanBase = If(BaseUrl, "https://littleskin.cn").Trim().TrimEnd("/"c)
+        If String.IsNullOrWhiteSpace(CleanBase) Then CleanBase = "https://littleskin.cn"
+        If Not CleanBase.StartsWith("http", StringComparison.OrdinalIgnoreCase) Then CleanBase = "https://" & CleanBase
         Dim CleanKeyword = If(Keyword, "").Trim()
         Dim SafePage = Math.Max(1, Page)
-        Dim ListUrl = $"https://littleskin.cn/skinlib/list?filter=skin&keyword={Uri.EscapeDataString(CleanKeyword)}&sort=likes&page={SafePage}"
+        Dim ListUrl = $"{CleanBase}/skinlib/list?filter=skin&keyword={Uri.EscapeDataString(CleanKeyword)}&sort=likes&page={SafePage}"
         Using Req As New HttpRequestMessage(HttpMethod.Get, ListUrl)
             Req.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*")
             Req.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest")
@@ -133,7 +137,8 @@ Public Module WikiAndCommunityCore
                         .ModelType = Model,
                         .Likes = Likes,
                         .UploaderName = Uploader,
-                        .PageUrl = $"https://littleskin.cn/skinlib/show/{Tid}"
+                        .BaseUrl = CleanBase,
+                        .PageUrl = $"{CleanBase}/skinlib/show/{Tid}"
                     })
                 Next
             End Using
@@ -142,14 +147,22 @@ Public Module WikiAndCommunityCore
     End Function
 
     ''' <summary>
-    ''' 获取 LittleSkin 皮肤库指定 TID 的贴图 Hash 与直链。
+    ''' 搜索 LittleSkin 公开皮肤库（https://littleskin.cn/skinlib/list）。
+    ''' </summary>
+    Public Function SearchLittleSkinLibrary(Keyword As String, Optional Page As Integer = 1) As List(Of OnlineSkinItem)
+        Return SearchBlessingSkinLibrary("https://littleskin.cn", Keyword, Page)
+    End Function
+
+    ''' <summary>
+    ''' 获取 Blessing Skin 皮肤库指定 TID 的贴图 Hash 与直链。
     ''' </summary>
     Public Function ResolveLittleSkinTextureUrl(Item As OnlineSkinItem) As String
         If Item Is Nothing OrElse Item.Tid <= 0 Then Return ""
         If Not String.IsNullOrWhiteSpace(Item.TextureUrl) Then Return Item.TextureUrl
+        Dim CleanBase = If(String.IsNullOrWhiteSpace(Item.BaseUrl), "https://littleskin.cn", Item.BaseUrl.Trim().TrimEnd("/"c))
         Dim Endpoints = {
-            $"https://littleskin.cn/skinlib/info/{Item.Tid}",
-            $"https://littleskin.cn/texture/{Item.Tid}"
+            $"{CleanBase}/skinlib/info/{Item.Tid}",
+            $"{CleanBase}/texture/{Item.Tid}"
         }
         For Each InfoUrl In Endpoints
             Try
@@ -163,7 +176,7 @@ Public Module WikiAndCommunityCore
                         Dim Hash = If(Root("hash")?.ToString(), Root("data")?("hash")?.ToString())
                         If Not String.IsNullOrWhiteSpace(Hash) Then
                             Item.TextureHash = Hash.Trim()
-                            Item.TextureUrl = $"https://littleskin.cn/textures/{Item.TextureHash}"
+                            Item.TextureUrl = $"{CleanBase}/textures/{Item.TextureHash}"
                             Return Item.TextureUrl
                         End If
                     End Using
@@ -172,8 +185,50 @@ Public Module WikiAndCommunityCore
                 ' 尝试下一个端点或回退直链
             End Try
         Next
-        Item.TextureUrl = $"https://littleskin.cn/raw/{Item.Tid}"
+        Item.TextureUrl = $"{CleanBase}/raw/{Item.Tid}"
         Return Item.TextureUrl
+    End Function
+
+    ''' <summary>
+    ''' 从 GitHub 开源仓库的 Releases 与根目录扫描可下载的 .litematic/.schem/.schematic/.nbt 文件。
+    ''' </summary>
+    Public Function FetchGitHubSchematicFiles(RepoFullName As String) As List(Of (Name As String, DownloadUrl As String, SizeBytes As Long))
+        Dim Files As New List(Of (Name As String, DownloadUrl As String, SizeBytes As Long))
+        If String.IsNullOrWhiteSpace(RepoFullName) Then Return Files
+        Dim Exts = {".litematic", ".schem", ".schematic", ".nbt"}
+        Try
+            Dim RelArr = TryCast(FetchGitHubJson($"https://api.github.com/repos/{RepoFullName}/releases?per_page=5"), JArray)
+            If RelArr IsNot Nothing Then
+                For Each Rel As JObject In RelArr
+                    Dim Assets = TryCast(Rel("assets"), JArray)
+                    If Assets Is Nothing Then Continue For
+                    For Each Ast As JObject In Assets
+                        Dim AName = If(Ast("name")?.ToString(), "")
+                        Dim AUrl = If(Ast("browser_download_url")?.ToString(), "")
+                        If Not String.IsNullOrWhiteSpace(AUrl) AndAlso Exts.Any(Function(ex) AName.EndsWith(ex, StringComparison.OrdinalIgnoreCase)) Then
+                            Files.Add((AName, AUrl, If(Ast("size")?.ToObject(Of Long)(), 0L)))
+                        End If
+                    Next
+                Next
+            End If
+        Catch
+        End Try
+        If Not Files.Any() Then
+            Try
+                Dim Contents = TryCast(FetchGitHubJson($"https://api.github.com/repos/{RepoFullName}/contents"), JArray)
+                If Contents IsNot Nothing Then
+                    For Each Entry As JObject In Contents
+                        Dim CName = If(Entry("name")?.ToString(), "")
+                        Dim CUrl = If(Entry("download_url")?.ToString(), "")
+                        If Not String.IsNullOrWhiteSpace(CUrl) AndAlso Exts.Any(Function(ex) CName.EndsWith(ex, StringComparison.OrdinalIgnoreCase)) Then
+                            Files.Add((CName, CUrl, If(Entry("size")?.ToObject(Of Long)(), 0L)))
+                        End If
+                    Next
+                End If
+            Catch
+            End Try
+        End If
+        Return Files.DistinctBy(Function(f) f.DownloadUrl).ToList()
     End Function
 
     ''' <summary>

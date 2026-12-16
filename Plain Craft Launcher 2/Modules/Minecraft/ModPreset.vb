@@ -9,7 +9,8 @@ Imports System.Text
 ''' </summary>
 Public Module ModPreset
 
-    Public Const ShareCodePrefix As String = "LML-PRESET-V1:"
+    Public Const ShareCodePrefix As String = "PCLLK-PRESET-V1:"
+    Public Const LegacyShareCodePrefix As String = "LML-PRESET-V1:"
 
     Public ReadOnly Property PresetConfigPath As String
         Get
@@ -150,6 +151,13 @@ Public Module ModPreset
             Dim JsonStr As String = Trimmed
             If Trimmed.StartsWith(ShareCodePrefix, StringComparison.OrdinalIgnoreCase) Then
                 Dim B64 = Trimmed.Substring(ShareCodePrefix.Length).Trim()
+                Dim Compressed = Convert.FromBase64String(B64)
+                Using MsIn As New MemoryStream(Compressed), Gz As New GZipStream(MsIn, CompressionMode.Decompress), MsOut As New MemoryStream()
+                    Gz.CopyTo(MsOut)
+                    JsonStr = Encoding.UTF8.GetString(MsOut.ToArray())
+                End Using
+            ElseIf Trimmed.StartsWith(LegacyShareCodePrefix, StringComparison.OrdinalIgnoreCase) Then
+                Dim B64 = Trimmed.Substring(LegacyShareCodePrefix.Length).Trim()
                 Dim Compressed = Convert.FromBase64String(B64)
                 Using MsIn As New MemoryStream(Compressed), Gz As New GZipStream(MsIn, CompressionMode.Decompress), MsOut As New MemoryStream()
                     Gz.CopyTo(MsOut)

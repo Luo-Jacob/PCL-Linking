@@ -58,13 +58,27 @@ Public Class MyRadioButton
             '保证只有一个单选框选中
 
             If Parent Is Nothing Then Return
+            Dim GroupRoot As Object = Parent
+            Dim ParentFe = TryCast(Parent, FrameworkElement)
+            If TypeOf Parent Is Grid AndAlso ParentFe IsNot Nothing AndAlso TypeOf ParentFe.Parent Is StackPanel Then
+                GroupRoot = ParentFe.Parent
+            End If
             Dim RadioboxList As New List(Of MyRadioButton)
             Dim CheckedCount As Integer = 0
-            '收集控件列表与选中个数
-            For Each Control In CType(Parent, Object).Children
+            '收集控件列表与选中个数（兼容直接子项及一层 Grid 徽标包裹容器）
+            For Each Control In CType(GroupRoot, Object).Children
                 If TypeOf Control Is MyRadioButton Then
-                    RadioboxList.Add(Control)
-                    If Control.Checked Then CheckedCount += 1
+                    Dim Rb = DirectCast(Control, MyRadioButton)
+                    RadioboxList.Add(Rb)
+                    If Rb.Checked Then CheckedCount += 1
+                ElseIf TypeOf Control Is Panel Then
+                    For Each SubControl In DirectCast(Control, Panel).Children
+                        If TypeOf SubControl Is MyRadioButton Then
+                            Dim Rb = DirectCast(SubControl, MyRadioButton)
+                            RadioboxList.Add(Rb)
+                            If Rb.Checked Then CheckedCount += 1
+                        End If
+                    Next
                 End If
             Next
             '判断选中情况

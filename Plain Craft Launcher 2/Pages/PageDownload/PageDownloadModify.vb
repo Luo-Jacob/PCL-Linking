@@ -735,8 +735,8 @@ Public Class PageDownloadModify
         Dim Warnings As New List(Of String)
         If (SelectedForge IsNot Nothing OrElse SelectedNeoForge IsNot Nothing OrElse SelectedFabric IsNot Nothing OrElse SelectedQuilt IsNot Nothing OrElse SelectedCleanroom IsNot Nothing) AndAlso
            Not PathUtils.IsSame(TargetInstance.PathIndie, TargetInstance.PathVersion) Then
-            Warnings.Add("该版本尚未开启版本隔离，可能与别的 MC 版本共用同一个 Mod 和存档文件夹。" & vbCrLf &
-                         "修改版本后，已有的 Mod、存档等需要手动迁移到新的游戏目录。")
+            Warnings.Add("该实例尚未开启实例隔离，可能与别的 MC 实例共用同一个 Mod 和存档文件夹。" & vbCrLf &
+                         "修改实例后，已有的 Mod、存档等需要手动迁移到新的游戏目录。")
         End If
         Dim IsMinecraftVersionChanged = InitialTarget.MinecraftVersion <> Target.MinecraftVersion
         If Not IsVanillaVersionReliable AndAlso Not IsMinecraftVersionChanged Then
@@ -775,7 +775,7 @@ Public Class PageDownloadModify
                 LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\")
                 FrmMain.PageBack()
             Catch ex As Exception
-                Logger.Error(ex, "重命名版本失败", LogBehavior.Alert)
+                Logger.Error(ex, "重命名实例失败", LogBehavior.Alert)
             End Try
         Else
             '实际修改

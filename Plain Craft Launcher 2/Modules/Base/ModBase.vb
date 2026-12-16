@@ -6,12 +6,12 @@ Public Module ModBase
 #Region "声明"
 
     '下列版本信息由更新器自动修改
-    Public Const VersionBaseName As String = "v 1.3.0" '显示用版本名
+    Public Const VersionBaseName As String = "v 1.4.0" '显示用版本名
     Public Const CommitHash As String = "" 'Commit Hash，由 GitHub Workflow 自动替换
 #If RELEASE Then
-    Public Const VersionCode As Integer = 415 '正式版
+    Public Const VersionCode As Integer = 417 '正式版
 #Else
-    Public Const VersionCode As Integer = 416 '快照版
+    Public Const VersionCode As Integer = 418 '快照版
 #End If
 
     '版本信息
@@ -1079,6 +1079,20 @@ Public Module ModBase
     ''' 将程序中的资源释放到文件。
     ''' </summary>
     Public Sub ExtractResources(FilePath As String, ResourceName As String)
+        Dim CompressedName = "PCL.Compressed." & ResourceName & ".deflate"
+        Using CompressedStream = GetType(ModBase).Assembly.GetManifestResourceStream(CompressedName)
+            If CompressedStream IsNot Nothing Then
+                Dim Bytes As Byte()
+                Using Ds As New System.IO.Compression.DeflateStream(CompressedStream, System.IO.Compression.CompressionMode.Decompress), Ms As New MemoryStream()
+                    Ds.CopyTo(Ms)
+                    Bytes = Ms.ToArray()
+                End Using
+                If FileUtils.Exists(FilePath) AndAlso CryptographyUtils.ComputeFileHash(FilePath) = CryptographyUtils.ComputeHash(Bytes) Then Return
+                Logger.Info($"将资源写入到文件：{ResourceName} → {FilePath}")
+                FileUtils.Write(FilePath, Bytes)
+                Return
+            End If
+        End Using
         Dim Resource = My.Resources.ResourceManager.GetObject(ResourceName)
         If TypeOf Resource Is Byte() Then
             Dim Bytes = DirectCast(Resource, Byte())

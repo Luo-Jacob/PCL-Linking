@@ -41,7 +41,7 @@
                         <TextBlock x:Name="LabSoftwareName" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="PCL Linking修改版" />
 
                         <TextBlock Grid.Row="1" VerticalAlignment="Center" Opacity="0.75" Text="当前版本" Margin="0,0,18,0" />
-                        <TextBlock x:Name="LabVersion" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Text="v 1.3.0" />
+                        <TextBlock x:Name="LabVersion" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Text="v 1.4.0" />
 
                         <TextBlock Grid.Row="2" VerticalAlignment="Top" Margin="0,4,18,0" Opacity="0.75" Text="开源衍生" />
                         <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4,0,6" TextWrapping="Wrap" LineHeight="20"
@@ -62,8 +62,11 @@
                     <Border Height="1" Background="#22000000" Margin="0,2,0,12" />
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
                         <local:MyButton x:Name="BtnCheckUpdate" Text="检查新版本 (GitHub)" Height="28" Padding="12,0" ColorType="Highlight" Margin="0,0,12,6" />
+                        <local:MyButton x:Name="BtnRollbackUpdate" Text="回退到上一版本" Height="28" Padding="12,0" ColorType="Red" Margin="0,0,12,6" Visibility="Collapsed" />
                         <local:MyCheckBox x:Name="ChkAutoUpdate" Text="自动下载 GitHub 最新版并覆盖重启（默认开启）" VerticalAlignment="Center" Margin="0,0,12,6" />
                         <local:MyCheckBox x:Name="ChkAutoCheckUpdate" local:SettingService.Key="SystemCheckUpdateOnStartup" Text="启动时自动检查 GitHub Releases 更新" VerticalAlignment="Center" Margin="0,0,12,6" />
+                        <local:MyCheckBox x:Name="ChkKeepUpdateBackup" local:SettingService.Key="SystemKeepUpdateBackup" Text="保留旧版本备份以便回退 (.exe.old，默认关闭)" VerticalAlignment="Center" Margin="0,0,12,6"
+                                          ToolTip="默认关闭（自动更新后清理旧版本且不保留 .exe.old）；开启后将在程序同目录保存上一版本 .exe.old，方便随时回退。" />
                     </WrapPanel>
                     <TextBlock x:Name="LabUpdateStatus" FontSize="12" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap"
                                Text="仓库：Luo-Jacob/PCL-Linking（默认在检测到 GitHub Releases 新版后自动核验 SHA-256 下载并覆盖重启）。" />
@@ -143,7 +146,7 @@
             </local:MyCard>
 
             <TextBlock x:Name="LabFooterVersion" HorizontalAlignment="Center" Margin="0,-5,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.3.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

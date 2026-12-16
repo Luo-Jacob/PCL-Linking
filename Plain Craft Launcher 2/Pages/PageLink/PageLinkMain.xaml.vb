@@ -347,6 +347,61 @@ Public Class PageLinkMain
     End Sub
 
     '加入
+    Public Shared Function CurrentJoinedOrHostedRoomDesc() As String
+        If FrmLinkMain Is Nothing Then Return "未连接联机房间"
+        Select Case LinkState
+            Case LinkStates.Loading
+                Return "正在连接或创建联机房间…"
+            Case LinkStates.Finished
+                Dim Code As String = LastCode
+                If String.IsNullOrWhiteSpace(Code) Then
+                    Try
+                        Code = FrmLinkMain.GetInviteCode()
+                    Catch
+                        Code = ""
+                    End Try
+                End If
+                Return If(String.IsNullOrWhiteSpace(Code), "正在联机房间中", $"正在联机中（邀请码：{Code}）")
+            Case Else
+                Return "当前未加入任何联机房间"
+        End Select
+    End Function
+
+    Private PendingClipCode As String = ""
+    Private PendingClipVerify As String = ""
+    Private DismissedClipCode As String = ""
+
+    Public Sub RefreshClipboardInviteHint() Handles Me.Loaded
+        If PanClipboardInviteHint Is Nothing Then Return
+        Try
+            If Clipboard.ContainsText() Then
+                Dim ClipText = Clipboard.GetText()
+                Dim Code As String = "", Verify As String = ""
+                If PageFriends.TryExtractInviteFromText(ClipText, Code, Verify) AndAlso
+                   Not String.Equals(Code, DismissedClipCode, StringComparison.OrdinalIgnoreCase) Then
+                    PendingClipCode = Code
+                    PendingClipVerify = If(Verify, "")
+                    LabClipboardInvite.Text = LocalizationCore.TranslateText($"检测到剪贴板房间邀请码：{Code}{If(String.IsNullOrEmpty(PendingClipVerify), "", "（含验证码）")}")
+                    PanClipboardInviteHint.Visibility = Visibility.Visible
+                    Return
+                End If
+            End If
+        Catch
+        End Try
+        PanClipboardInviteHint.Visibility = Visibility.Collapsed
+    End Sub
+
+    Private Sub BtnJoinClipCode_Click() Handles BtnJoinClipCode.Click
+        If String.IsNullOrEmpty(PendingClipCode) Then Return
+        PanClipboardInviteHint.Visibility = Visibility.Collapsed
+        Join(PendingClipCode, If(String.IsNullOrEmpty(PendingClipVerify), Nothing, PendingClipVerify))
+    End Sub
+
+    Private Sub BtnDismissClipCode_Click() Handles BtnDismissClipCode.Click
+        DismissedClipCode = PendingClipCode
+        PanClipboardInviteHint.Visibility = Visibility.Collapsed
+    End Sub
+
     Private Shared LastCode As String = Nothing
     ''' <summary>
     ''' 输入邀请码，切换到联机页并立即加入房间。

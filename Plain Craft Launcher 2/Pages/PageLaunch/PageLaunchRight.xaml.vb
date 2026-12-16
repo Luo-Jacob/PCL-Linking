@@ -1,15 +1,652 @@
+Imports System.IO
+Imports System.Windows
+Imports System.Windows.Controls
+Imports System.Windows.Media
+Imports System.Windows.Media.Imaging
 Imports System.Windows.Threading
 
 Public Class PageLaunchRight
     Implements IRefreshable, IDispatcherUnhandledException
 
+    Private LatestScreenshotPath As String = Nothing
+    Private LastTipRaw As String = ""
+    Private CachedServerProbeMap As New Dictionary(Of String, SlpProbeEngine.ServerProbeResult)(StringComparer.OrdinalIgnoreCase)
+    Private IsProbingServers As Boolean = False
+
     Private Sub Init() Handles Me.Loaded
         PanBack.ScrollToHome()
         PanLog.Visibility = ModeDebug.ToVisibility
-        '快照版提示
-        PanHint.Visibility =
-            (BuildType <> BuildTypes.Release AndAlso VersionBranchMain = "Official" AndAlso
-             CurrentRank < DonationRank.Rank23 AndAlso Not Settings.Get(Of Boolean)("HintSnapshot")).ToVisibility
+        RefreshDashboardVisibility()
+    End Sub
+
+#Region "默认仪表盘与服务器展示"
+
+    Public Sub RefreshDashboardVisibility()
+        If PanDashboard Is Nothing Then Return
+        Dim Mode = Settings.Get(Of Integer)("UiCustomType")
+        If Mode = 0 OrElse Mode = 5 Then
+            PanDashboard.Visibility = Visibility.Visible
+            PanCustom.Visibility = Visibility.Collapsed
+            If Mode = 5 Then
+                '仅展示服务器探测面板且默认展开
+                CardDashInstance.Visibility = Visibility.Collapsed
+                CardDashRecent.Visibility = Visibility.Collapsed
+                CardDashSocial.Visibility = Visibility.Collapsed
+                CardDashHealth.Visibility = Visibility.Collapsed
+                CardDashTips.Visibility = Visibility.Collapsed
+                CardDashRecentDownloads.Visibility = Visibility.Collapsed
+                CardDashServers.Visibility = Visibility.Visible
+                CardDashServers.IsSwapped = False
+                CardDashServers.TriggerForceResize()
+                RefreshDashboard(ForceProbeServers:=True)
+            Else
+                '默认仪表盘：仅卡片 1 展开，其余全部默认折叠并按需懒加载
+                CardDashInstance.Visibility = Visibility.Visible
+                CardDashRecent.Visibility = Visibility.Visible
+                CardDashSocial.Visibility = Visibility.Visible
+                CardDashServers.Visibility = Visibility.Visible
+                CardDashHealth.Visibility = Visibility.Visible
+                CardDashTips.Visibility = Visibility.Visible
+                CardDashRecentDownloads.Visibility = Visibility.Visible
+                RefreshDashboard(ForceProbeServers:=False)
+            End If
+        ElseIf Mode = 4 Then
+            PanDashboard.Visibility = Visibility.Collapsed
+            PanCustom.Visibility = Visibility.Collapsed
+        Else
+            PanDashboard.Visibility = Visibility.Collapsed
+            PanCustom.Visibility = Visibility.Visible
+        End If
+    End Sub
+
+    Public Sub RefreshDashboard(Optional ForceProbeServers As Boolean = False)
+        If PanDashboard Is Nothing OrElse PanDashboard.Visibility <> Visibility.Visible Then Return
+        Dim Mode = Settings.Get(Of Integer)("UiCustomType")
+        If Mode = 0 Then
+            RefreshInstanceOverviewCard()
+            If Not CardDashRecent.IsSwapped Then RefreshRecentInstancesCard()
+            If Not CardDashSocial.IsSwapped Then RefreshSocialCard()
+            If Not CardDashServers.IsSwapped Then RefreshServersCard(ForceProbeServers)
+            If Not CardDashHealth.IsSwapped Then RefreshHealthCard()
+            If Not CardDashTips.IsSwapped Then RefreshTipsCard()
+            If Not CardDashRecentDownloads.IsSwapped Then RefreshRecentDownloadsCard()
+        ElseIf Mode = 5 Then
+            RefreshServersCard(ForceProbeServers OrElse Not CachedServerProbeMap.Any())
+        End If
+    End Sub
+
+    Private Shared Function SafeLoadBitmapOnLoad(FilePath As String, DecodeWidth As Integer) As BitmapImage
+        If String.IsNullOrWhiteSpace(FilePath) OrElse Not File.Exists(FilePath) Then Return Nothing
+        Using Fs As New FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)
+            Dim Bmp As New BitmapImage()
+            Bmp.BeginInit()
+            Bmp.CacheOption = BitmapCacheOption.OnLoad
+            If DecodeWidth > 0 Then Bmp.DecodePixelWidth = DecodeWidth
+            Bmp.StreamSource = Fs
+            Bmp.EndInit()
+            Bmp.Freeze()
+            Return Bmp
+        End Using
+    End Function
+
+    Private Sub RefreshInstanceOverviewCard()
+        Dim Inst = McInstanceSelected
+        If Inst Is Nothing Then
+            LabDashInstTitle.Text = LocalizationCore.TranslateText("暂未选择游戏实例")
+            LabDashInstMeta.Text = LocalizationCore.TranslateText("点击左下角「实例选择」切换已有版本，或前往「下载」安装新版本。")
+            LabDashInstTags.Visibility = Visibility.Collapsed
+            BorderDashScreenshot.Visibility = Visibility.Collapsed
+            LatestScreenshotPath = Nothing
+            Return
+        End If
+        If Not Inst.IsLoaded Then Inst.Load()
+
+        Dim LoaderParts As New List(Of String)
+        If Inst.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then LoaderParts.Add("Forge")
+        If Inst.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then LoaderParts.Add("NeoForge")
+        If Inst.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then LoaderParts.Add("Fabric")
+        If Inst.Version.ModLoaders.HasFlagF(ModLoaders.Quilt) Then LoaderParts.Add("Quilt")
+        If Inst.Version.HasOptiFine Then LoaderParts.Add("OptiFine")
+        Dim IsEn = LocalizationCore.IsEnglishActive()
+        Dim LoaderDesc = If(LoaderParts.Any(), String.Join("+", LoaderParts), If(IsEn, "Vanilla", "原版"))
+
+        Dim ModsCnt = If(Directory.Exists(Path.Combine(Inst.PathIndie, "mods")), Directory.GetFiles(Path.Combine(Inst.PathIndie, "mods"), "*.jar").Length, 0)
+        Dim RpCnt = If(Directory.Exists(Path.Combine(Inst.PathIndie, "resourcepacks")), Directory.GetFiles(Path.Combine(Inst.PathIndie, "resourcepacks")).Length, 0)
+        Dim ShCnt = If(Directory.Exists(Path.Combine(Inst.PathIndie, "shaderpacks")), Directory.GetFiles(Path.Combine(Inst.PathIndie, "shaderpacks")).Length, 0)
+        Dim RamGb = PageInstanceSetup.GetRam(Inst)
+        Dim PlayRec = ModPlaytime.GetRecord(Inst)
+        Dim PlayStr = If(PlayRec IsNot Nothing AndAlso PlayRec.SessionCount > 0,
+            If(IsEn,
+                $"{ModPlaytime.FormatDuration(PlayRec.TotalSeconds)} ({PlayRec.SessionCount} runs, last: {ModPlaytime.FormatLastPlayed(PlayRec.LastPlayedUtc)})",
+                $"{ModPlaytime.FormatDuration(PlayRec.TotalSeconds)}（{PlayRec.SessionCount} 次，最近：{ModPlaytime.FormatLastPlayed(PlayRec.LastPlayedUtc)}）"),
+            If(IsEn, "Not played yet", "尚未游玩"))
+
+        Dim IsPinned = Settings.Get(Of Boolean)("VersionPinned", Instance:=Inst)
+        Dim TagsRaw = If(Settings.Get(Of String)("VersionCustomTags", Instance:=Inst), "").Trim()
+        BtnDashTogglePin.Text = LocalizationCore.TranslateText(If(IsPinned, "已置顶 ★", "置顶收藏"))
+        LabDashInstTitle.Text = If(IsPinned, "★ " & Inst.Name, Inst.Name)
+        LabDashInstMeta.Text = If(IsEn,
+            $"MC {Inst.Version.VanillaName}  ·  {LoaderDesc}  ·  RAM {RamGb:0.#} GB  ·  Mods {ModsCnt} / Packs {RpCnt} / Shaders {ShCnt}{vbCrLf}Playtime: {PlayStr}",
+            $"MC {Inst.Version.VanillaName}  ·  {LoaderDesc}  ·  内存 {RamGb:0.#} GB  ·  Mod {ModsCnt} / 材质 {RpCnt} / 光影 {ShCnt}{vbCrLf}游玩统计：{PlayStr}")
+        If Not String.IsNullOrWhiteSpace(TagsRaw) Then
+            LabDashInstTags.Text = If(IsEn, $"Tags: {TagsRaw}", $"标签：{TagsRaw}")
+            LabDashInstTags.Visibility = Visibility.Visible
+        Else
+            LabDashInstTags.Visibility = Visibility.Collapsed
+        End If
+
+        '最近截图缩略图
+        LatestScreenshotPath = Nothing
+        Dim ShotsDir = Path.Combine(Inst.PathIndie, "screenshots")
+        If Directory.Exists(ShotsDir) Then
+            Try
+                Dim LatestShot = New DirectoryInfo(ShotsDir).GetFiles("*.png").
+                    OrderByDescending(Function(f) f.LastWriteTime).FirstOrDefault()
+                If LatestShot IsNot Nothing Then
+                    Dim Bmp = SafeLoadBitmapOnLoad(LatestShot.FullName, 260)
+                    If Bmp IsNot Nothing Then
+                        LatestScreenshotPath = LatestShot.FullName
+                        ImgDashLatestScreenshot.Source = Bmp
+                        LabDashShotName.Text = LatestShot.Name
+                        LabDashShotMeta.Text = $"{LatestShot.LastWriteTime:yyyy-MM-dd HH:mm}  ·  {Math.Max(1, CInt(Math.Ceiling(LatestShot.Length / 1024.0)))} KB"
+                        BorderDashScreenshot.Visibility = Visibility.Visible
+                    Else
+                        BorderDashScreenshot.Visibility = Visibility.Collapsed
+                    End If
+                Else
+                    BorderDashScreenshot.Visibility = Visibility.Collapsed
+                End If
+            Catch
+                BorderDashScreenshot.Visibility = Visibility.Collapsed
+            End Try
+        Else
+            BorderDashScreenshot.Visibility = Visibility.Collapsed
+        End If
+        CardDashInstance.TriggerForceResize()
+    End Sub
+
+    Private Sub CardDashRecent_Swap(sender As Object, e As RouteEventArgs) Handles CardDashRecent.Swap
+        If Not CardDashRecent.IsSwapped Then RefreshRecentInstancesCard()
+    End Sub
+    Private Sub CardDashSocial_Swap(sender As Object, e As RouteEventArgs) Handles CardDashSocial.Swap
+        If Not CardDashSocial.IsSwapped Then RefreshSocialCard()
+    End Sub
+    Private Sub CardDashServers_Swap(sender As Object, e As RouteEventArgs) Handles CardDashServers.Swap
+        If Not CardDashServers.IsSwapped Then RefreshServersCard(Not CachedServerProbeMap.Any())
+    End Sub
+    Private Sub CardDashHealth_Swap(sender As Object, e As RouteEventArgs) Handles CardDashHealth.Swap
+        If Not CardDashHealth.IsSwapped Then RefreshHealthCard()
+    End Sub
+    Private Sub CardDashTips_Swap(sender As Object, e As RouteEventArgs) Handles CardDashTips.Swap
+        If Not CardDashTips.IsSwapped Then RefreshTipsCard()
+    End Sub
+    Private Sub CardDashRecentDownloads_Swap(sender As Object, e As RouteEventArgs) Handles CardDashRecentDownloads.Swap
+        If Not CardDashRecentDownloads.IsSwapped Then RefreshRecentDownloadsCard()
+    End Sub
+
+    Private Sub RefreshRecentInstancesCard()
+        PanDashRecent.Children.Clear()
+        Dim AllInst = McInstanceList.Values.SelectMany(Function(l) l).Distinct().ToList()
+        If Not AllInst.Any() Then
+            Dim EmptyInstTb As New TextBlock With {.Text = LocalizationCore.TranslateText("暂无已安装的 Minecraft 实例。")}
+            EmptyInstTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+            PanDashRecent.Children.Add(EmptyInstTb)
+            CardDashRecent.TriggerForceResize()
+            Return
+        End If
+        Dim Sorted = AllInst.OrderByDescending(Function(i) Settings.Get(Of Boolean)("VersionPinned", Instance:=i)).
+            ThenByDescending(Function(i) If(ModPlaytime.GetRecord(i)?.LastPlayedUtc, DateTime.MinValue)).
+            ThenBy(Function(i) i.Name).Take(5).ToList()
+        For Each Inst In Sorted
+            Dim LocalInst = Inst
+            Dim Rec = ModPlaytime.GetRecord(LocalInst)
+            Dim IsPinned = Settings.Get(Of Boolean)("VersionPinned", Instance:=LocalInst)
+            Dim Tags = If(Settings.Get(Of String)("VersionCustomTags", Instance:=LocalInst), "").Trim()
+            Dim PlayDesc = If(Rec IsNot Nothing AndAlso Rec.TotalSeconds > 0, $" · {ModPlaytime.FormatDuration(Rec.TotalSeconds)} · {ModPlaytime.FormatLastPlayed(Rec.LastPlayedUtc)}", "")
+            Dim TagDesc = If(Tags <> "", $" · [{Tags}]", "")
+            Dim Row As New MyListItem With {
+                .Title = If(IsPinned, "★ ", "") & LocalInst.Name,
+                .Info = $"MC {LocalInst.Version.VanillaName}{PlayDesc}{TagDesc}",
+                .Height = 42,
+                .Type = MyListItem.CheckType.Clickable,
+                .Logo = LocalInst.Logo
+            }
+            AddHandler Row.Click,
+            Sub()
+                McInstanceSelected = LocalInst
+                FrmLaunchLeft.RefreshButtonsUI()
+                FrmLaunchLeft.RefreshPage(False, False)
+                RefreshInstanceOverviewCard()
+                Hint($"已切换当前实例为：{LocalInst.Name}", HintType.Green)
+            End Sub
+            Dim BtnPlay As New MyIconButton With {.ToolTip = "直接启动此实例", .Logo = Logo.IconButtonOpen}
+            AddHandler BtnPlay.Click, Sub() McLaunchStart(New McLaunchOptions With {.Instance = LocalInst})
+            Row.Buttons = {BtnPlay}
+            PanDashRecent.Children.Add(Row)
+        Next
+        CardDashRecent.TriggerForceResize()
+    End Sub
+
+    Private Sub RefreshSocialCard()
+        Dim D = ModFriends.GetData()
+        Dim Unread = ModFriends.TotalUnread()
+        Dim RoomCode = LocalizationCore.TranslateText(PageLinkMain.CurrentJoinedOrHostedRoomDesc())
+        LabDashSocialStatus.Text = If(LocalizationCore.IsEnglishActive(),
+            $"Friends: {D.Friends.Count}  ·  Groups: {D.Groups.Count}  ·  Unread: {Unread}{vbCrLf}Multiplayer: {RoomCode}",
+            $"好友：{D.Friends.Count} 位  ·  群聊：{D.Groups.Count} 个  ·  未读消息：{Unread} 条{vbCrLf}联机状态：{RoomCode}")
+        CardDashSocial.TriggerForceResize()
+    End Sub
+
+    Private Sub RefreshServersCard(ForceProbe As Boolean)
+        PanDashServers.Children.Clear()
+        Dim IsEn = LocalizationCore.IsEnglishActive()
+        Dim Servers = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+        If Not Servers.Any() Then
+            Dim EmptySrvTb As New TextBlock With {
+                .Text = LocalizationCore.TranslateText("暂未配置任何服务器。点击上方「前往设置管理服务器」，即可添加服务器 IP 并在此查看在线人数、延迟与版本。"),
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(2, 4, 2, 4)
+            }
+            EmptySrvTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+            PanDashServers.Children.Add(EmptySrvTb)
+            CardDashServers.TriggerForceResize()
+            Return
+        End If
+        For Each S In Servers
+            Dim LocalS = S
+            Dim ProbeRes As SlpProbeEngine.ServerProbeResult = Nothing
+            CachedServerProbeMap.TryGetValue(LocalS.Address, ProbeRes)
+            Dim DispName = If(String.IsNullOrWhiteSpace(LocalS.Name), LocalS.Address, $"{LocalS.Name}  [{LocalS.Address}]")
+            Dim InfoStr As String
+            Dim LogoIcon = "pack://application:,,,/images/Blocks/CommandBlock.png"
+            If ProbeRes Is Nothing Then
+                InfoStr = If(IsProbingServers,
+                    If(IsEn, "Probing latency, version and player count...", "正在探测延迟、版本与在线人数…"),
+                    If(IsEn, "Click 'Refresh Servers' above to fetch live status", "点击上方「刷新服务器探测」获取实时状态"))
+            ElseIf ProbeRes.Online Then
+                Dim PlayersPart = If(IsEn, $"{ProbeRes.OnlinePlayers}/{ProbeRes.MaxPlayers} players", $"{ProbeRes.OnlinePlayers}/{ProbeRes.MaxPlayers} 人在线")
+                Dim MotdPart = If(String.IsNullOrWhiteSpace(ProbeRes.Motd), "", $"  |  {ProbeRes.Motd}")
+                InfoStr = If(IsEn,
+                    $"Online  ·  {ProbeRes.LatencyMs} ms  ·  {ProbeRes.VersionName}  ·  {PlayersPart}{MotdPart}",
+                    $"在线  ·  {ProbeRes.LatencyMs} ms  ·  {ProbeRes.VersionName}  ·  {PlayersPart}{MotdPart}")
+                LogoIcon = "pack://application:,,,/images/Blocks/Grass.png"
+            Else
+                InfoStr = If(IsEn, $"Offline / Timeout: {ProbeRes.ErrorMessage}", $"离线 / 超时：{ProbeRes.ErrorMessage}")
+                LogoIcon = "pack://application:,,,/images/Blocks/RedstoneBlock.png"
+            End If
+            Dim Row As New MyListItem With {
+                .Title = DispName,
+                .Info = InfoStr,
+                .Height = 46,
+                .Type = MyListItem.CheckType.Clickable,
+                .Logo = LogoIcon
+            }
+            Dim BtnCopy As New MyIconButton With {.ToolTip = "复制服务器地址", .Logo = "M224 128h512a64 64 0 0 1 64 64v512h-64V192H224V128z m-64 128h512a64 64 0 0 1 64 64v576a64 64 0 0 1-64 64H160a64 64 0 0 1-64-64V320a64 64 0 0 1 64-64z"}
+            AddHandler BtnCopy.Click,
+            Sub()
+                ClipboardSet(LocalS.Address)
+                Hint($"已复制服务器地址：{LocalS.Address}", HintType.Green)
+            End Sub
+            Dim JoinServerAction =
+            Sub()
+                If McInstanceSelected Is Nothing Then
+                    Hint("请先选择一个游戏实例再直连启动！", HintType.Red)
+                    Return
+                End If
+                McLaunchStart(New McLaunchOptions With {.ServerIp = LocalS.Address})
+            End Sub
+            Dim BtnJoinLaunch As New MyIconButton With {.ToolTip = "直连该服务器启动游戏", .Logo = Logo.IconButtonOpen}
+            AddHandler BtnJoinLaunch.Click, JoinServerAction
+            Row.Buttons = {BtnCopy, BtnJoinLaunch}
+            AddHandler Row.Click, JoinServerAction
+            PanDashServers.Children.Add(Row)
+        Next
+        CardDashServers.TriggerForceResize()
+        If ForceProbe AndAlso Not IsProbingServers Then ProbeServersAsync()
+    End Sub
+
+    Private Sub ProbeServersAsync() Handles BtnDashProbeServers.Click
+        Dim Servers = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+        If Not Servers.Any() Then
+            Hint("请先在「设置 → 个性化 → 主页」添加至少一个服务器。", HintType.Blue)
+            Return
+        End If
+        If IsProbingServers Then Return
+        IsProbingServers = True
+        BtnDashProbeServers.IsEnabled = False
+        RefreshServersCard(False)
+        RunInNewThread(
+        Sub()
+            Try
+                Dim LocalMap As New Dictionary(Of String, SlpProbeEngine.ServerProbeResult)(StringComparer.OrdinalIgnoreCase)
+                System.Threading.Tasks.Parallel.ForEach(Servers, New System.Threading.Tasks.ParallelOptions With {.MaxDegreeOfParallelism = 4},
+                Sub(S)
+                    Dim Res = McServerPingCore.ProbeServer(S.Address, 3500)
+                    SyncLock LocalMap
+                        LocalMap(S.Address) = Res
+                    End SyncLock
+                End Sub)
+                CachedServerProbeMap = LocalMap
+            Finally
+                IsProbingServers = False
+                RunInUi(
+                Sub()
+                    BtnDashProbeServers.IsEnabled = True
+                    RefreshServersCard(False)
+                End Sub)
+            End Try
+        End Sub, "Dashboard Probe Servers")
+    End Sub
+
+    Private Sub RefreshHealthCard()
+        PanDashHealth.Children.Clear()
+        Dim IsEn = LocalizationCore.IsEnglishActive()
+        Dim Issues As New List(Of String)
+        Dim JavaCnt = If(Configs.JavaList.Get()?.Count, 0)
+        If JavaCnt = 0 Then
+            Issues.Add(If(IsEn,
+                "• No usable Java runtime detected. Open 'More → Java Manager' to install or import Java.",
+                "• 未检测到可用 Java 运行时，请前往「更多 → Java 管理」安装或导入。"))
+        Else
+            Issues.Add(If(IsEn,
+                $"• Java environment ready ({JavaCnt} Java runtimes detected).",
+                $"• Java 环境就绪（已识别 {JavaCnt} 个 Java 安装）。"))
+        End If
+        Dim Inst = McInstanceSelected
+        If Inst IsNot Nothing Then
+            Dim CrashDir = Path.Combine(Inst.PathIndie, "crash-reports")
+            If Directory.Exists(CrashDir) Then
+                Dim LatestCrash = New DirectoryInfo(CrashDir).GetFiles("crash-*.txt").
+                    OrderByDescending(Function(f) f.LastWriteTime).FirstOrDefault()
+                If LatestCrash IsNot Nothing AndAlso (DateTime.Now - LatestCrash.LastWriteTime).TotalDays < 7 Then
+                    Issues.Add(If(IsEn,
+                        $"• Recent crash report found: {LatestCrash.Name} ({LatestCrash.LastWriteTime:MM-dd HH:mm}). Click 'Crash Analysis' below to diagnose.",
+                        $"• 发现近期崩溃报告：{LatestCrash.Name}（{LatestCrash.LastWriteTime:MM-dd HH:mm}），可点击下方打开崩溃分析排查。"))
+                End If
+            End If
+        End If
+        For Each Line In Issues
+            Dim IssueTb As New TextBlock With {
+                .Text = Line,
+                .TextWrapping = TextWrapping.Wrap,
+                .FontSize = 12.5,
+                .Margin = New Thickness(0, 0, 0, 4)
+            }
+            IssueTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush1")
+            PanDashHealth.Children.Add(IssueTb)
+        Next
+        CardDashHealth.TriggerForceResize()
+    End Sub
+
+    Private Sub RefreshTipsCard()
+        If String.IsNullOrEmpty(LastTipRaw) Then
+            BtnDashNextTip_Click()
+        Else
+            LabDashTip.Text = LocalizationCore.TranslateText(LastTipRaw)
+        End If
+        CardDashTips.TriggerForceResize()
+    End Sub
+
+    Private Sub RefreshRecentDownloadsCard()
+        PanDashRecentDownloads.Children.Clear()
+        Dim Hist = DownloadHistoryCore.LoadHistory().Take(4).ToList()
+        If Not Hist.Any() Then
+            Dim EmptyDlTb As New TextBlock With {
+                .Text = LocalizationCore.TranslateText("暂无最近下载记录。"),
+                .FontSize = 12
+            }
+            EmptyDlTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush2")
+            PanDashRecentDownloads.Children.Add(EmptyDlTb)
+        Else
+            For Each H In Hist
+                Dim LocalH = H
+                Dim Row As New MyListItem With {
+                    .Title = LocalH.Title,
+                    .Info = $"{LocalH.TimeText} · {LocalH.FileName}",
+                    .Height = 38,
+                    .Type = MyListItem.CheckType.Clickable,
+                    .Logo = "pack://application:,,,/images/Blocks/CommandBlock.png"
+                }
+                AddHandler Row.Click,
+                Sub()
+                    If Not String.IsNullOrEmpty(LocalH.TargetPath) AndAlso File.Exists(LocalH.TargetPath) Then
+                        OpenExplorer("/select,""" & LocalH.TargetPath & """")
+                    Else
+                        FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadManage)
+                    End If
+                End Sub
+                PanDashRecentDownloads.Children.Add(Row)
+            Next
+        End If
+        CardDashRecentDownloads.TriggerForceResize()
+    End Sub
+
+    Private Sub BtnDashNextTip_Click() Handles BtnDashNextTip.Click
+        LastTipRaw = ArgumentReplace("{hint}", Function(s) s)
+        LabDashTip.Text = LocalizationCore.TranslateText(LastTipRaw)
+        CardDashTips.TriggerForceResize()
+    End Sub
+
+    Private Sub BtnDashOpenDir_Click() Handles BtnDashOpenDir.Click
+        Dim Dir = If(McInstanceSelected IsNot Nothing, McInstanceSelected.PathIndie, McFolderSelected)
+        Directory.CreateDirectory(Dir)
+        OpenExplorer("""" & Dir & """")
+    End Sub
+
+    Private Sub BtnDashOpenMods_Click() Handles BtnDashOpenMods.Click
+        Dim Dir = Path.Combine(If(McInstanceSelected IsNot Nothing, McInstanceSelected.PathIndie, McFolderSelected), "mods")
+        Directory.CreateDirectory(Dir)
+        OpenExplorer("""" & Dir & """")
+    End Sub
+
+    Private Sub BtnDashOpenSaves_Click() Handles BtnDashOpenSaves.Click
+        Dim Dir = Path.Combine(If(McInstanceSelected IsNot Nothing, McInstanceSelected.PathIndie, McFolderSelected), "saves")
+        Directory.CreateDirectory(Dir)
+        OpenExplorer("""" & Dir & """")
+    End Sub
+
+    Private Sub BtnDashInstanceSetup_Click() Handles BtnDashInstanceSetup.Click
+        If McInstanceSelected Is Nothing Then
+            Hint("请先选择一个游戏实例！", HintType.Red)
+            Return
+        End If
+        PageInstanceLeft.Instance = McInstanceSelected
+        FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceOverall)
+    End Sub
+
+    Private Sub BtnDashSnapshot_Click() Handles BtnDashSnapshot.Click
+        Dim Inst = McInstanceSelected
+        If Inst Is Nothing Then
+            Hint("请先选择一个游戏实例！", HintType.Red)
+            Return
+        End If
+        Dim SnapName = MyMsgBoxInput("创建实例快速备份快照", "将备份当前实例的 mods、config 与 options.txt：", $"[手动快照] {DateTime.Now:MM-dd HH:mm}", New System.Collections.ObjectModel.Collection(Of Validate) From {New ValidateNullOrWhiteSpace})
+        If String.IsNullOrWhiteSpace(SnapName) Then Return
+        RunInNewThread(
+        Sub()
+            Try
+                Dim Snap = ModSnapshot.CreateSnapshotCore(Inst, SnapName.Trim(), "仪表盘快捷备份", {"mods", "config", "options"})
+                RunInUi(Sub() Hint($"快照创建完成：{Snap.Name}（{Snap.FileCount} 个文件）！", HintType.Green))
+            Catch ex As Exception
+                RunInUi(Sub() Hint($"创建快照失败：{ex.Message}", HintType.Red))
+            End Try
+        End Sub, "Dashboard Snapshot")
+    End Sub
+
+    Private Sub BtnDashBatchUpdate_Click() Handles BtnDashBatchUpdate.Click, BtnDashScanUpdates.Click
+        ResourceBatchUpdaterCore.PromptAndRunBatchUpdate(McInstanceSelected, Sub() RefreshInstanceOverviewCard())
+    End Sub
+
+    Private Sub BtnDashTogglePin_Click() Handles BtnDashTogglePin.Click
+        If McInstanceSelected Is Nothing Then Return
+        Dim Cur = Settings.Get(Of Boolean)("VersionPinned", Instance:=McInstanceSelected)
+        Settings.Set("VersionPinned", Not Cur, Instance:=McInstanceSelected)
+        RefreshInstanceOverviewCard()
+        If Not CardDashRecent.IsSwapped Then RefreshRecentInstancesCard()
+        Hint(If(Not Cur, $"已置顶收藏「{McInstanceSelected.Name}」", $"已取消置顶「{McInstanceSelected.Name}」"), HintType.Green)
+    End Sub
+
+    Private Sub BtnDashEditTags_Click() Handles BtnDashEditTags.Click
+        If McInstanceSelected Is Nothing Then Return
+        Dim Cur = If(Settings.Get(Of String)("VersionCustomTags", Instance:=McInstanceSelected), "")
+        Dim Updated = MyMsgBoxInput("设置实例自定义标签", "多个标签请用逗号或空格分隔（如：生电, 多人联机, 长期养老）：", Cur)
+        If Updated Is Nothing Then Return
+        Settings.Set("VersionCustomTags", Updated.Trim(), Instance:=McInstanceSelected)
+        RefreshInstanceOverviewCard()
+        If Not CardDashRecent.IsSwapped Then RefreshRecentInstancesCard()
+        Hint("实例标签已保存！", HintType.Green)
+    End Sub
+
+    Private Sub BtnDashCopyShot_Click() Handles BtnDashCopyShot.Click
+        CopyScreenshotToClipboard(LatestScreenshotPath)
+    End Sub
+
+    Private Sub BtnDashShareShot_Click() Handles BtnDashShareShot.Click
+        ShareScreenshotToFriend(LatestScreenshotPath)
+    End Sub
+
+    Private Sub BtnDashScreenshots_Click() Handles BtnDashScreenshots.Click
+        Dim Inst = McInstanceSelected
+        Dim ShotsDir = Path.Combine(If(Inst IsNot Nothing, Inst.PathIndie, McFolderSelected), "screenshots")
+        If Not Directory.Exists(ShotsDir) Then
+            Hint("当前实例尚未产生任何游戏内截图（screenshots 目录为空）。", HintType.Blue)
+            Return
+        End If
+        Dim AllShots = New DirectoryInfo(ShotsDir).GetFiles("*.png").OrderByDescending(Function(f) f.LastWriteTime).Take(12).ToList()
+        If Not AllShots.Any() Then
+            Hint("当前实例尚未产生任何游戏内截图。", HintType.Blue)
+            Return
+        End If
+        Dim Container As New StackPanel()
+        Dim ScrollHost As New ScrollViewer With {.MaxHeight = 360, .VerticalScrollBarVisibility = ScrollBarVisibility.Auto}
+        Dim GridWrap As New WrapPanel()
+        For Each F In AllShots
+            Dim LocalPath = F.FullName
+            Dim CardBorder As New Border With {
+                .Width = 220,
+                .Margin = New Thickness(0, 0, 10, 10),
+                .Padding = New Thickness(8),
+                .CornerRadius = New CornerRadius(6),
+                .BorderThickness = New Thickness(1)
+            }
+            CardBorder.SetResourceReference(Border.BackgroundProperty, "ColorBrushHalfWhite")
+            CardBorder.SetResourceReference(Border.BorderBrushProperty, "ColorBrush6")
+            Dim Inner As New StackPanel()
+            Dim ImgBox As New Image With {.Height = 115, .Stretch = Stretch.UniformToFill, .Source = SafeLoadBitmapOnLoad(LocalPath, 320)}
+            Inner.Children.Add(ImgBox)
+            Inner.Children.Add(New TextBlock With {.Text = F.Name, .FontSize = 11.5, .TextTrimming = TextTrimming.CharacterEllipsis, .Margin = New Thickness(0, 5, 0, 5)})
+            Dim BtnBar As New WrapPanel()
+            Dim BCopy As New MyButton With {.Text = "复制", .Height = 24, .Padding = New Thickness(8, 0, 8, 0), .Margin = New Thickness(0, 0, 6, 0)}
+            AddHandler BCopy.Click, Sub() CopyScreenshotToClipboard(LocalPath)
+            Dim BShare As New MyButton With {.Text = "发好友", .Height = 24, .Padding = New Thickness(8, 0, 8, 0), .ColorType = MyButton.ColorState.Highlight}
+            AddHandler BShare.Click, Sub() ShareScreenshotToFriend(LocalPath)
+            BtnBar.Children.Add(BCopy)
+            BtnBar.Children.Add(BShare)
+            Inner.Children.Add(BtnBar)
+            CardBorder.Child = Inner
+            GridWrap.Children.Add(CardBorder)
+        Next
+        ScrollHost.Content = GridWrap
+        Container.Children.Add(ScrollHost)
+        Dim Dlg As New Window With {
+            .Title = $"游戏截图相册（最近 {AllShots.Count} 张）",
+            .Width = 530,
+            .SizeToContent = SizeToContent.Height,
+            .WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            .Owner = FrmMain,
+            .ResizeMode = ResizeMode.NoResize
+        }
+        Dlg.SetResourceReference(Window.BackgroundProperty, "ColorBrushSurface")
+        Dim CloseRow As New StackPanel With {.Margin = New Thickness(16)}
+        CloseRow.Children.Add(Container)
+        Dim BtnCloseDlg As New MyButton With {.Text = "关闭", .Height = 30, .Padding = New Thickness(16, 0, 16, 0), .HorizontalAlignment = HorizontalAlignment.Right, .Margin = New Thickness(0, 10, 0, 0)}
+        AddHandler BtnCloseDlg.Click, Sub() Dlg.Close()
+        CloseRow.Children.Add(BtnCloseDlg)
+        Dlg.Content = CloseRow
+        Dlg.ShowDialog()
+    End Sub
+
+    Private Shared Sub CopyScreenshotToClipboard(ShotPath As String)
+        If String.IsNullOrWhiteSpace(ShotPath) OrElse Not File.Exists(ShotPath) Then Return
+        Try
+            Dim Bmp = SafeLoadBitmapOnLoad(ShotPath, 0)
+            If Bmp IsNot Nothing Then
+                Clipboard.SetImage(Bmp)
+                Hint($"已复制截图「{Path.GetFileName(ShotPath)}」到剪贴板！", HintType.Green)
+            End If
+        Catch ex As Exception
+            Hint($"复制截图失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    Private Shared Sub ShareScreenshotToFriend(ShotPath As String)
+        If String.IsNullOrWhiteSpace(ShotPath) OrElse Not File.Exists(ShotPath) Then Return
+        Dim FData = ModFriends.GetData()
+        Dim Targets As New List(Of (IsGroup As Boolean, Id As String, Label As String))
+        For Each F In FData.Friends
+            Targets.Add((False, F.Id, $"[好友] {F.DisplayName}"))
+        Next
+        For Each G In FData.Groups
+            Targets.Add((True, G.Id, $"[群聊] {G.DisplayName} ({G.Id})"))
+        Next
+        If Not Targets.Any() Then
+            Hint("暂无已添加的好友或群聊，请先前往「好友」页面添加。", HintType.Blue)
+            Return
+        End If
+        Dim Radios = Targets.Select(Function(t) CType(New MyRadioBox With {.Text = t.Label}, IMyRadio)).ToArray()
+        If Radios.Any() Then CType(Radios(0), MyRadioBox).Checked = True
+        Dim Sel = MyMsgBoxSelect(Radios, $"选择要将截图「{Path.GetFileName(ShotPath)}」加密发送给哪位好友或群聊：", "加密发送截图", "取消")
+        If Not Sel.HasValue Then Return
+        Dim Picked = Targets(Sel.Value)
+        Dim FileBytes = File.ReadAllBytes(ShotPath)
+        Dim SafeName = Path.GetFileName(ShotPath)
+        Hint($"正在加密发送截图「{SafeName}」…", HintType.Blue)
+        RunInNewThread(
+        Sub()
+            Dim FileUrl As String = "", FileKey As String = "", FileSha As String = ""
+            Dim Err = ModFriends.UploadEncryptedBlob(FileBytes, FileUrl, FileKey, FileSha)
+            If Err Is Nothing Then
+                Dim Msg As New ModFriends.FriendMessage With {
+                    .Kind = "file",
+                    .Text = $"发送了游戏截图：{SafeName}",
+                    .FileName = SafeName,
+                    .FileSize = FileBytes.LongLength,
+                    .FileUrl = FileUrl,
+                    .FileKey = FileKey,
+                    .FileSha256 = FileSha
+                }
+                Err = ModFriends.SendRichMessage(Picked.Id, Picked.IsGroup, Msg)
+            End If
+            RunInUi(
+            Sub()
+                If Err Is Nothing Then
+                    Hint($"已向 {Picked.Label} 发送游戏截图！", HintType.Green)
+                Else
+                    Hint($"发送截图失败：{Err}", HintType.Red)
+                End If
+            End Sub)
+        End Sub, "Share Screenshot Friend")
+    End Sub
+
+    Private Sub BtnDashGoLink_Click() Handles BtnDashGoLink.Click
+        FrmMain.PageChange(FormMain.PageType.Link)
+    End Sub
+    Private Sub BtnDashGoFriends_Click() Handles BtnDashGoFriends.Click
+        FrmMain.PageChange(FormMain.PageType.Friends)
+    End Sub
+    Private Sub BtnDashManageServers_Click() Handles BtnDashManageServers.Click
+        FrmMain.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupUI)
+    End Sub
+    Private Sub BtnDashCheckJava_Click() Handles BtnDashCheckJava.Click
+        FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsJava)
+    End Sub
+    Private Sub BtnDashCheckCrash_Click() Handles BtnDashCheckCrash.Click
+        FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsToolbox)
+    End Sub
+
+#End Region
+
+    Private Sub InitUnusedPlaceholder()
     End Sub
 
 #Region "主页"

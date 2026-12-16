@@ -68,7 +68,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard Title="已装整合包增量更新与差异对比" Margin="0,0,0,15">
+            <local:MyCard x:Name="CardPackUpdate" Title="已装整合包增量更新与差异对比" Margin="0,0,0,15" IsSwapped="True" CanSwap="True">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
                                Text="自动识别通过社区资源安装的 Modrinth / CurseForge 整合包，一键对比新版增删 Mod 差异并在保留存档、光影与玩家自装 Mod 的前提下增量升级。" />
@@ -92,7 +92,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard Title="跨实例本地 Mod 库与硬链接去重池 (CAS)" Margin="0,0,0,15" IsSwapped="True" CanSwap="True">
+            <local:MyCard x:Name="CardCasPool" Title="跨实例本地 Mod 库与硬链接去重池 (CAS)" Margin="0,0,0,15" IsSwapped="True" CanSwap="True">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyCheckBox x:Name="CheckEnableCasPool" Height="24" Margin="0,0,0,8"
                                       Text="启用跨实例 Mod 硬链接去重池（默认关闭，仅同磁盘 NTFS 生效，多整合包大幅省空间）" />
@@ -147,7 +147,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardHistory" Title="下载历史记录与失败重试" Margin="0,0,0,0">
+            <local:MyCard x:Name="CardHistory" Title="下载历史记录与失败重试" Margin="0,0,0,0" IsSwapped="True" CanSwap="True">
                 <StackPanel Margin="25,40,25,18">
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
