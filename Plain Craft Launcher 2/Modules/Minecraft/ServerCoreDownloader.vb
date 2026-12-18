@@ -64,7 +64,7 @@ Public Module ServerCoreDownloader
                 Return Obj("versions").Select(Function(t) t.ToString()).Reverse().ToList()
             Case ServerCoreType.FabricServer
                 Dim Arr = JArray.Parse(RequestJsonText("https://meta.fabricmc.net/v2/versions/game"))
-                Return Arr.Where(Function(t) t("stable")?.ToObject(Of Boolean)() = True).Select(Function(t) t("version").ToString()).ToList()
+                Return Arr.Where(Function(t) If(t("stable")?.ToObject(Of Boolean)(), False)).Select(Function(t) t("version").ToString()).ToList()
             Case ServerCoreType.NeoForgeServer
                 If DlClientListLoader.State <> LoadState.Finished Then DlClientListLoader.WaitForExit()
                 Dim AllRel = CType(DlClientListLoader.Output.Value("versions"), JArray).
@@ -145,9 +145,9 @@ Public Module ServerCoreDownloader
             Case ServerCoreType.FabricServer
                 Dim LoaderArr = JArray.Parse(RequestJsonText("https://meta.fabricmc.net/v2/versions/loader"))
                 Dim InstArr = JArray.Parse(RequestJsonText("https://meta.fabricmc.net/v2/versions/installer"))
-                Dim LoaderVer = LoaderArr.FirstOrDefault(Function(x) x("stable")?.ToObject(Of Boolean)() = True)?("version")?.ToString()
+                Dim LoaderVer = LoaderArr.FirstOrDefault(Function(x) If(x("stable")?.ToObject(Of Boolean)(), False))?("version")?.ToString()
                 If String.IsNullOrEmpty(LoaderVer) Then LoaderVer = LoaderArr(0)("version").ToString()
-                Dim InstVer = InstArr.FirstOrDefault(Function(x) x("stable")?.ToObject(Of Boolean)() = True)?("version")?.ToString()
+                Dim InstVer = InstArr.FirstOrDefault(Function(x) If(x("stable")?.ToObject(Of Boolean)(), False))?("version")?.ToString()
                 If String.IsNullOrEmpty(InstVer) Then InstVer = InstArr(0)("version").ToString()
                 Return New ServerBuildInfo With {
                     .CoreType = CoreType, .McVersion = McVersion,

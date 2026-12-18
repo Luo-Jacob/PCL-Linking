@@ -558,7 +558,7 @@ Public Class ResourceVersion
                 Dim DirectVersion As String = Nothing
                 Try
                     Dim DlResp = CType(NetRequestByClientRetry("https://api.polymart.org/v1/getDownloadURL?resource_id=" & Uri.EscapeDataString(NumId), SimulateBrowserHeaders:=True).DeserializeJson(), JObject)("response")
-                    If DlResp?("success")?.ToObject(Of Boolean)() = True Then
+                    If If(DlResp?("success")?.ToObject(Of Boolean)(), False) Then
                         DirectUrl = DlResp("result")?("url")?.ToString()
                         DirectVersion = DlResp("result")?("version")?.ToString()
                     End If
@@ -581,7 +581,7 @@ Public Class ResourceVersion
                     Dim TitleStr = If(U("title")?.ToString(), "").Trim()
                     Dim TimeSec As Long = If(U("time") IsNot Nothing AndAlso U("time").Type <> JTokenType.Null, U("time").ToObject(Of Long), 0)
                     Dim UpdUrl = If(U("url")?.ToString(), TargetProject.Website)
-                    Dim RelType = If(U("snapshot")?.ToObject(Of Boolean)() = True, ReleaseTypes.Alpha, If(U("beta")?.ToObject(Of Boolean)() = True, ReleaseTypes.Beta, ReleaseTypes.Release))
+                    Dim RelType = If(If(U("snapshot")?.ToObject(Of Boolean)(), False), ReleaseTypes.Alpha, If(If(U("beta")?.ToObject(Of Boolean)(), False), ReleaseTypes.Beta, ReleaseTypes.Release))
                     Dim Item As New ResourceVersion With {
                         .ResourceType = ResourceTypes.Plugin,
                         .Id = $"polymart:{NumId}@{UpdId}",

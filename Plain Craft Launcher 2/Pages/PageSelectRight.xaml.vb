@@ -264,7 +264,8 @@ Public Class PageSelectRight
                     Return
             End Select
             '从 UI 中移除
-            If Instance.DisplayType = McInstanceCardType.Hidden OrElse Not Instance.IsStar Then
+            Dim IsPinned = Settings.Get(Of Boolean)("VersionPinned", Instance)
+            If Instance.DisplayType = McInstanceCardType.Hidden OrElse (Not Instance.IsStar AndAlso Not IsPinned) Then
                 '仅出现在当前卡片
                 Dim Parent As StackPanel = Item.Parent
                 If Parent.Children.Count > 2 Then '当前的项目与一个占位符

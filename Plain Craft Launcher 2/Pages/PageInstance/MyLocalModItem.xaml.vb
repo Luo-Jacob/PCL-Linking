@@ -51,10 +51,10 @@ Public Class MyLocalModItem
             Dim IsDark = IsThemeDark()
             For Each TagText In Tags
                 Dim BorderTag As New Border With {
-                    .Background = If(IsDark, CType(New MyColor("#1CFFFFFF"), Brush), New MyColor("#0E000000")), .Padding = New Thickness(3, 1, 3, 1), .CornerRadius = New CornerRadius(3),
+                    .Background = New SolidColorBrush(If(IsDark, Color.FromArgb(&H1C, &HFF, &HFF, &HFF), Color.FromArgb(&HE, 0, 0, 0))), .Padding = New Thickness(3, 1, 3, 1), .CornerRadius = New CornerRadius(3),
                     .Margin = New Thickness(0, 0, 3, 0), .SnapsToDevicePixels = True, .UseLayoutRounding = False}
                 Dim LabTag As New TextBlock With {
-                    .Text = LocalizationCore.TranslateText(TagText), .Foreground = If(IsDark, CType(New MyColor("#B8B8B8"), Brush), New MyColor("#767676")), .FontSize = 11}
+                    .Text = LocalizationCore.TranslateText(TagText), .Foreground = New SolidColorBrush(If(IsDark, Color.FromRgb(&HB8, &HB8, &HB8), Color.FromRgb(&H76, &H76, &H76))), .FontSize = 11}
                 BorderTag.Child = LabTag
                 PanTags.Children.Add(BorderTag)
             Next

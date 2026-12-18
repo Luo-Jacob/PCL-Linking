@@ -35,7 +35,8 @@ Public Class PageSetupAbout
             Return
         End If
         If MyMsgBox($"确定回退到上一版本备份吗？{vbCrLf}将恢复：{Path.GetFileName(BackupExe)} → {Path.GetFileName(CurrentExe)} 并立即重启。", "回退版本确认", "确认回退并重启", "取消", IsWarn:=True) <> 1 Then Return
-        Dim TempOld = Path.Combine(PathTemp, "Cache", $"PCLLK_Rollback_{GetUuid()}.exe")
+        Dim CurrentDir = Path.GetDirectoryName(CurrentExe)
+        Dim TempOld = Path.Combine(CurrentDir, $".PCLLK_Rollback_{GetUuid()}.tmp")
         Try
             DirectoryUtils.Create(Path.GetDirectoryName(TempOld))
             File.Move(CurrentExe, TempOld)
@@ -262,7 +263,8 @@ Public Class PageSetupAbout
                 End Using
 
                 Dim KeepBackup = Settings.Get(Of Boolean)("SystemKeepUpdateBackup")
-                Dim BackupExe = If(KeepBackup, CurrentExe & ".old", Path.Combine(PathTemp, "Cache", $"PCLLK_Old_{GetUuid()}.exe"))
+                Dim CurrentDir = Path.GetDirectoryName(CurrentExe)
+                Dim BackupExe = If(KeepBackup, CurrentExe & ".old", Path.Combine(CurrentDir, $".PCLLK_Old_{GetUuid()}.tmp"))
                 If File.Exists(BackupExe) Then
                     Try
                         File.Delete(BackupExe)

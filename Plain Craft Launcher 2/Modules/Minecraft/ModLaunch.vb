@@ -2189,7 +2189,12 @@ IgnoreCustomSkin:
         StartInfo.CreateNoWindow = True
 
         If WrapperRaw <> "" Then
-            Dim ResolvedWrapper = ArgumentReplace(WrapperRaw, ReplaceTime:=False)
+            Const TokDollarJava = "__PCLLK_WRAPPER_DOLLAR_JAVA__"
+            Const TokBraceJava = "__PCLLK_WRAPPER_BRACE_JAVA__"
+            Dim ProtectedWrapper = WrapperRaw.Replace("${java}", TokDollarJava).Replace("{java}", TokBraceJava)
+            Dim ResolvedWrapper = ArgumentReplace(ProtectedWrapper, ReplaceTime:=False) _
+                .Replace(TokDollarJava, "${java}") _
+                .Replace(TokBraceJava, "{java}")
             Dim WrapperExe As String = ""
             Dim WrapperArgs As String = ""
             If ResolvedWrapper.StartsWith("""", StringComparison.Ordinal) Then

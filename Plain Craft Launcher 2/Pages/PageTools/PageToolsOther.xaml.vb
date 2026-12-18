@@ -224,6 +224,7 @@ Public Class PageToolsOther
         Dim OldParent = TryCast(Body.Parent, Panel)
         If OldParent IsNot Nothing Then OldParent.Children.Remove(Body)
         HostPanel.Children.Add(Body)
+        LocalizationService.TranslateElement(Body)
     End Sub
 
     Private Sub EnsureSectionMounted(SectionKey As String)

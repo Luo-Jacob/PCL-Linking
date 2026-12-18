@@ -1701,6 +1701,7 @@ Public Class PageLinkMain
                 End Try
             End If
             ProcessCore = NewProcess
+            Peers = Nothing
         End SyncLock
         NewProcess.BeginOutputReadLine()
         NewProcess.BeginErrorReadLine()

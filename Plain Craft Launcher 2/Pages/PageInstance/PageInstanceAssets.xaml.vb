@@ -270,7 +270,15 @@ Public Class PageInstanceAssets
         RpEntries = RpEntries.OrderByDescending(Function(r) r.IsActiveInGame).ThenBy(Function(r) If(r.IsActiveInGame, r.PriorityOrder, Integer.MaxValue)).ThenBy(Function(r) r.IsDiskDisabled).ThenBy(Function(r) r.BaseName, StringComparer.OrdinalIgnoreCase).ToList()
 
         ActiveShader = ReadKvConfigValue(IrisCfgPath, "shaderPack")
-        If String.IsNullOrEmpty(ActiveShader) Then ActiveShader = ReadKvConfigValue(IrisCfgPath2, "shaderPack")
+        If Not String.IsNullOrEmpty(ActiveShader) AndAlso String.Equals(ReadKvConfigValue(IrisCfgPath, "enableShaders"), "false", StringComparison.OrdinalIgnoreCase) Then
+            ActiveShader = ""
+        End If
+        If String.IsNullOrEmpty(ActiveShader) Then
+            ActiveShader = ReadKvConfigValue(IrisCfgPath2, "shaderPack")
+            If Not String.IsNullOrEmpty(ActiveShader) AndAlso String.Equals(ReadKvConfigValue(IrisCfgPath2, "enableShaders"), "false", StringComparison.OrdinalIgnoreCase) Then
+                ActiveShader = ""
+            End If
+        End If
         If String.IsNullOrEmpty(ActiveShader) Then ActiveShader = ReadKvConfigValue(OfShadersPath, "shaderPack")
         If ActiveShader.Equals("(off)", StringComparison.OrdinalIgnoreCase) OrElse ActiveShader.Equals("OFF", StringComparison.OrdinalIgnoreCase) Then ActiveShader = ""
 

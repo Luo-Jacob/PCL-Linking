@@ -136,9 +136,12 @@ Public Module ModModpack
         Else
             Logger.Info($"整合包中没有覆写文件夹：{OverridesFolder}")
         End If
-        '设置 ini
-        Dim OverridesIni As String = $"{OverridesFolder}PCL\Setup.ini"
-        Dim VersionIni As String = $"{VersionFolder}PCL\Setup.ini"
+        '设置 ini（PCL Linking 专用目录）
+        Dim OverridesIni As String = $"{OverridesFolder}PCL Linking\Setup.ini"
+        If Not FileUtils.Exists(OverridesIni) AndAlso FileUtils.Exists($"{OverridesFolder}PCL\Setup.ini") Then
+            OverridesIni = $"{OverridesFolder}PCL\Setup.ini"
+        End If
+        Dim VersionIni As String = $"{VersionFolder}PCL Linking\Setup.ini"
         If FileUtils.Exists(OverridesIni) Then
             WriteIni(OverridesIni, "VersionArgumentIndie", 1) '开启版本隔离
             WriteIni(OverridesIni, "VersionArgumentIndieV2", True)

@@ -10,6 +10,7 @@ Public Class ExtensionResourceItem
     Public Property ProjectUrl As String = ""
     Public Property Category As String = "通用资源"
     Public Property VersionText As String = ""
+    Public Property SuggestedFileName As String = ""
     Public Property SourceName As String = ""
 End Class
 

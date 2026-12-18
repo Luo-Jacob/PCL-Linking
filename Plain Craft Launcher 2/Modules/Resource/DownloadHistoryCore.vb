@@ -153,9 +153,11 @@ Public Module DownloadHistoryCore
                 .Status = If(IsSuccess, "success", "failed"),
                 .ErrorMessage = If(ErrorMessage, "")
             }
-            Dim Existing = LoadHistory()
-            Existing.Insert(0, Entry)
-            SaveHistoryCore(Existing)
+            SyncLock HistoryLock
+                Dim Existing = LoadHistory()
+                Existing.Insert(0, Entry)
+                SaveHistoryCore(Existing)
+            End SyncLock
         Catch ex As Exception
             Logger.Warn(ex, "写入下载历史条目失败")
         End Try
@@ -163,9 +165,11 @@ Public Module DownloadHistoryCore
 
     Public Sub RemoveEntry(EntryId As String)
         If String.IsNullOrWhiteSpace(EntryId) Then Return
-        Dim ListItems = LoadHistory()
-        ListItems.RemoveAll(Function(e) e.Id = EntryId)
-        SaveHistoryCore(ListItems)
+        SyncLock HistoryLock
+            Dim ListItems = LoadHistory()
+            ListItems.RemoveAll(Function(e) e.Id = EntryId)
+            SaveHistoryCore(ListItems)
+        End SyncLock
     End Sub
 
     Public Sub ClearHistory()

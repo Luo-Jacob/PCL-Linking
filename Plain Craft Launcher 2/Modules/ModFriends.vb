@@ -145,6 +145,7 @@ Public Module ModFriends
     Private ReadOnly PollWakeSignal As New AutoResetEvent(False)
     Private ReadOnly PendingCatchupTopics As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     Private LastImmediatePollTicks As Long = 0
+    Private LastCursorSaveUtc As DateTime = DateTime.MinValue
     Private ReadOnly Property DataPath As String
         Get
             Return GetPortableDataPath("friends.json")
@@ -1393,7 +1394,7 @@ Public Module ModFriends
             If Not AllTopics.Any() Then Return True
 
             Dim NowSec As Long = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-            Dim CatchupHandled As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            Dim CatchupSet As New HashSet(Of String)(CatchupTopics, StringComparer.OrdinalIgnoreCase)
             Dim RawPayloads As New List(Of (Topics As List(Of String), BaseSince As Long, ServerUtc As Long, IsCatchup As Boolean, Raw As String))
             Dim AnyHttpSuccess As Boolean = False
 
@@ -1413,29 +1414,37 @@ Public Module ModFriends
                         SyncLock DataLock
                             For Each Tp In Chunk
                                 PendingCatchupTopics.Remove(Tp)
-                                CatchupHandled.Add(Tp)
                             Next
                         End SyncLock
                     Catch ex As Exception
                         Logger.Warn(ex, "新加/离线好友与群聊历史补拉失败")
+                        '补拉失败时保留到 PendingCatchupTopics，下次继续走 since=all，避免被 RegularTopics 覆盖游标丢消息
+                        SyncLock DataLock
+                            For Each Tp In Chunk
+                                PendingCatchupTopics.Add(Tp)
+                            Next
+                        End SyncLock
                     End Try
                 Next
             End If
 
-            Dim RegularTopics = AllTopics.Where(Function(tp) Not CatchupHandled.Contains(tp)).ToList()
+            Dim RegularTopics = AllTopics.Where(Function(tp) Not CatchupSet.Contains(tp)).ToList()
             If RegularTopics.Any() Then
                 For i As Integer = 0 To RegularTopics.Count - 1 Step MaxTopicsPerChunk
                     Dim Chunk = RegularTopics.Skip(i).Take(MaxTopicsPerChunk).ToList()
                     Dim ChunkMinSince As Long = Long.MaxValue
+                    Dim AnyMissingSince As Boolean = False
                     SyncLock DataLock
                         For Each Tp In Chunk
                             Dim TpSince As Long = 0
-                            If D.TopicSince.TryGetValue(Tp, TpSince) AndAlso TpSince > 0 AndAlso TpSince < ChunkMinSince Then
+                            If Not D.TopicSince.TryGetValue(Tp, TpSince) OrElse TpSince <= 0 Then
+                                AnyMissingSince = True
+                            ElseIf TpSince < ChunkMinSince Then
                                 ChunkMinSince = TpSince
                             End If
                         Next
                     End SyncLock
-                    Dim QuerySinceArg As String = If(ChunkMinSince = Long.MaxValue, "all", Math.Max(0L, ChunkMinSince - 30L).ToString())
+                    Dim QuerySinceArg As String = If(AnyMissingSince OrElse ChunkMinSince = Long.MaxValue, "all", Math.Max(0L, ChunkMinSince - 30L).ToString())
                     Dim Url = Relay() & "/" & String.Join(",", Chunk) &
                               "/json?poll=1&since=" & QuerySinceArg &
                               "&_=" & DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
@@ -1454,15 +1463,16 @@ Public Module ModFriends
             Dim NewMessages As New List(Of FriendMessage)
             Dim NewSyncMessages As New List(Of FriendMessage)
             Dim PongTargets As New HashSet(Of String)
-            Dim Changed As Boolean = False
+            Dim UiChanged As Boolean = False
+            Dim CursorChanged As Boolean = False
 
             For Each Entry In RawPayloads
                 Dim TopicLatest As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
                 If Not String.IsNullOrWhiteSpace(Entry.Raw) Then
-                    If ProcessPollRawLines(D, Entry.Raw, TopicMap, MyIdSnap, TopicLatest, NewMessages, NewSyncMessages, PongTargets) Then Changed = True
+                    If ProcessPollRawLines(D, Entry.Raw, TopicMap, MyIdSnap, TopicLatest, NewMessages, NewSyncMessages, PongTargets) Then UiChanged = True
                 End If
                 '以服务端 Date 时钟推进该批成功主题的游标（保留 15s 重叠），避免空闲主题长期卡住导致反复重拉 12h 历史与 429 限流；
-                '切勿用全局 SinceSnap 污染未成功拉取或新建的主题
+                '切勿用全局 SinceSnap 污染未成功拉取或新建的主题；游标仅后台节流落盘，不触发界面重绘
                 Dim ClockBase As Long = If(Entry.ServerUtc > 0, Entry.ServerUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 Dim SafeServerCursor As Long = Math.Max(0L, ClockBase - 15L)
                 SyncLock DataLock
@@ -1474,17 +1484,24 @@ Public Module ModFriends
                         Dim Candidate As Long = Math.Max(PrevTp, Math.Max(MaxEv, SafeServerCursor))
                         If Candidate > PrevTp Then
                             D.TopicSince(Tp) = Candidate
-                            Changed = True
+                            CursorChanged = True
                         End If
                         If MaxEv > D.Since Then
                             D.Since = MaxEv
-                            Changed = True
+                            CursorChanged = True
                         End If
                     Next
                 End SyncLock
             Next
 
-            If Changed Then SaveData()
+            Dim NowUtc = DateTime.UtcNow
+            If NewMessages.Any() OrElse UiChanged Then
+                SaveData()
+                LastCursorSaveUtc = NowUtc
+            ElseIf CursorChanged AndAlso (NowUtc - LastCursorSaveUtc).TotalSeconds >= 60 Then
+                SaveData()
+                LastCursorSaveUtc = NowUtc
+            End If
 
             For Each PingSender In PongTargets
                 Dim CapId = PingSender
@@ -1503,7 +1520,7 @@ Public Module ModFriends
             For Each Msg In NewMessages
                 RaiseEvent FriendMessageReceived(Msg)
             Next
-            If NewMessages.Any() OrElse Changed Then RaiseEvent MessagesChanged()
+            If NewMessages.Any() OrElse UiChanged Then RaiseEvent MessagesChanged()
             Return AnyHttpSuccess
         End SyncLock
     End Function

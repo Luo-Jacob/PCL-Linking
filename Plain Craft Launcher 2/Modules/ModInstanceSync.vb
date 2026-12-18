@@ -660,15 +660,38 @@ Public Module ModInstanceSync
         Directory.CreateDirectory(SavesDir)
         Dim DestWorldDir = Path.Combine(SavesDir, CleanWorld)
 
+        Dim TempOldDir As String = Nothing
         If Directory.Exists(DestWorldDir) Then
             Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(TargetInst.PathVersion), "PCL Linking", "SaveRelayBackups", CleanWorld)
             Dim SnapDir As String = Nothing
             If BackupFolderRolling(DestWorldDir, BackupRoot, 5, SnapDir) Then
                 OutBackupNote = $"已自动备份原本地存档至 {Path.GetFileName(SnapDir)}"
             End If
+            TempOldDir = Path.Combine(SavesDir, $".pcllk_relay_old_{Guid.NewGuid():N}")
+            Directory.Move(DestWorldDir, TempOldDir)
         End If
 
-        EasyTierSideChannelCore.ExtractWorldSaveZipSafely(ZipFilePath, DestWorldDir, DeleteZipAfter:=True)
+        Try
+            EasyTierSideChannelCore.ExtractWorldSaveZipSafely(ZipFilePath, DestWorldDir, DeleteZipAfter:=False)
+            Try
+                If File.Exists(ZipFilePath) Then File.Delete(ZipFilePath)
+            Catch
+            End Try
+            If Not String.IsNullOrEmpty(TempOldDir) AndAlso Directory.Exists(TempOldDir) Then
+                Try
+                    Directory.Delete(TempOldDir, True)
+                Catch
+                End Try
+            End If
+        Catch
+            If Not String.IsNullOrEmpty(TempOldDir) AndAlso Directory.Exists(TempOldDir) AndAlso Not Directory.Exists(DestWorldDir) Then
+                Try
+                    Directory.Move(TempOldDir, DestWorldDir)
+                Catch
+                End Try
+            End If
+            Throw
+        End Try
         OutFinalWorldDir = DestWorldDir
         AppEventBus.Publish("save_relay.imported", "ModInstanceSync",
             New Newtonsoft.Json.Linq.JObject From {{"instance", TargetInst.Name}, {"world", CleanWorld}})

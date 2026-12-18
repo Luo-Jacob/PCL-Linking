@@ -49,8 +49,8 @@ Public Class MyResourceItem
             PanTags.Visibility = If(Tags.Any(), Visibility.Visible, Visibility.Collapsed)
             Dim IsDark = IsThemeDark()
             For Each TagText In Tags
-                Dim BgBrush As Brush = If(IsDark, CType(New MyColor("#1EFFFFFF"), Brush), New MyColor("#11000000"))
-                Dim FgBrush As Brush = If(IsDark, CType(New MyColor("#B8B8B8"), Brush), New MyColor("#767676"))
+                Dim BgBrush As Brush = New SolidColorBrush(If(IsDark, Color.FromArgb(&H1E, &HFF, &HFF, &HFF), Color.FromArgb(&H11, 0, 0, 0)))
+                Dim FgBrush As Brush = New SolidColorBrush(If(IsDark, Color.FromRgb(&HB8, &HB8, &HB8), Color.FromRgb(&H76, &H76, &H76)))
                 If TagText = "已安装" OrElse TagText = "Installed" Then
                     BgBrush = New SolidColorBrush(Color.FromArgb(If(IsDark, &H38, &H26), &H16, &HA3, &H4A))
                     FgBrush = New SolidColorBrush(If(IsDark, Color.FromRgb(&H4A, &HDE, &H80), Color.FromRgb(&H15, &H80, &H3D)))

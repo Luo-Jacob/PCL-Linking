@@ -103,7 +103,7 @@ Public Module ResourceBatchUpdaterCore
                         Dim VerObj = TryCast(Prop.Value, JObject)
                         If VerObj Is Nothing Then Continue For
                         Dim FilesArr = TryCast(VerObj("files"), JArray)
-                        Dim FirstFile = If(FilesArr?.OfType(Of JObject)().FirstOrDefault(Function(x) x("primary")?.ToObject(Of Boolean)() = True),
+                        Dim FirstFile = If(FilesArr?.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
                                            FilesArr?.OfType(Of JObject)().FirstOrDefault())
                         If FirstFile Is Nothing Then Continue For
                         Dim NewSha1 = If(FirstFile("hashes")?("sha1")?.ToString(), "").ToLowerInvariant()
@@ -132,7 +132,7 @@ Public Module ResourceBatchUpdaterCore
 
                     For Each Item In RawMatches
                         Dim FilesArr = CType(Item.VerObj("files"), JArray)
-                        Dim FirstFile = If(FilesArr.OfType(Of JObject)().FirstOrDefault(Function(x) x("primary")?.ToObject(Of Boolean)() = True),
+                        Dim FirstFile = If(FilesArr.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
                                            FilesArr.OfType(Of JObject)().FirstOrDefault())
                         Dim DlUrl = If(FirstFile("url")?.ToString(), "")
                         Dim NewFileName = Path.GetFileName(If(FirstFile("filename")?.ToString(), Path.GetFileName(Item.LocalPath)))
@@ -210,7 +210,7 @@ Public Module ResourceBatchUpdaterCore
                         Return
                     End If
                     Dim Checks As New List(Of MyCheckBox)
-                    For Each U In Updates.Take(25)
+                    For Each U In Updates
                         Checks.Add(New MyCheckBox With {
                             .Text = $"[{U.Category}] {U.ProjectName}：{U.CurrentFileName} → {U.NewVersionName}",
                             .Checked = True,
@@ -225,7 +225,7 @@ Public Module ResourceBatchUpdaterCore
                     }
                     HeaderTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush1")
                     Panel.Children.Add(HeaderTb)
-                    Dim ScrollHost As New ScrollViewer With {.MaxHeight = 280, .VerticalScrollBarVisibility = ScrollBarVisibility.Auto}
+                    Dim ScrollHost As New ScrollViewer With {.MaxHeight = 360, .VerticalScrollBarVisibility = ScrollBarVisibility.Auto}
                     Dim InnerList As New StackPanel()
                     For Each Cb In Checks
                         InnerList.Children.Add(Cb)

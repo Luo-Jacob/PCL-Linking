@@ -182,7 +182,8 @@ Public Module EasyTierSideChannelCore
     Public Sub ExtractWorldSaveZipSafely(ZipPath As String, DestSaveDir As String, Optional DeleteZipAfter As Boolean = False)
         Const MAX_ENTRIES As Integer = 100000
         Const MAX_TOTAL_BYTES As Long = 4L * 1024 * 1024 * 1024
-        Dim StagingDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(DestSaveDir)), ".pcl_staging_" & Guid.NewGuid().ToString("N").Substring(0, 8))
+        Dim DestFull = Path.GetFullPath(DestSaveDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        Dim StagingDir = Path.Combine(Path.GetDirectoryName(DestFull), ".pcl_staging_" & Guid.NewGuid().ToString("N").Substring(0, 8))
         Directory.CreateDirectory(StagingDir)
         Try
             ExtractZipToStagingSafely(ZipPath, StagingDir, MAX_ENTRIES, MAX_TOTAL_BYTES)
@@ -200,14 +201,14 @@ Public Module EasyTierSideChannelCore
                 End If
             End If
 
-            If Directory.Exists(DestSaveDir) Then Throw New IOException($"目标存档目录已存在：{DestSaveDir}")
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(DestSaveDir)))
+            If Directory.Exists(DestFull) Then Throw New IOException($"目标存档目录已存在：{DestFull}")
+            Directory.CreateDirectory(Path.GetDirectoryName(DestFull))
             Dim SrcVol = Path.GetPathRoot(Path.GetFullPath(SourceRoot))
-            Dim DstVol = Path.GetPathRoot(Path.GetFullPath(DestSaveDir))
+            Dim DstVol = Path.GetPathRoot(DestFull)
             If String.Equals(SrcVol, DstVol, StringComparison.OrdinalIgnoreCase) Then
-                Directory.Move(SourceRoot, DestSaveDir)
+                Directory.Move(SourceRoot, DestFull)
             Else
-                ZipSafetyCore.CopyDirectorySafe(SourceRoot, DestSaveDir)
+                ZipSafetyCore.CopyDirectorySafe(SourceRoot, DestFull)
             End If
         Finally
             If DeleteZipAfter Then
@@ -910,7 +911,7 @@ Public Module EasyTierSideChannelCore
     Public Function PullConfigPackToDirectory(LocalPort As Integer, Secret As String, DestConfigDir As String, BackupRootDir As String,
                                               Optional OnProgress As Action(Of Long, Long) = Nothing,
                                               Optional TransferTimeoutMs As Integer = 120000) As (ExtractedFiles As Integer, BackupZipPath As String)
-        Dim DestFull = Path.GetFullPath(DestConfigDir)
+        Dim DestFull = Path.GetFullPath(DestConfigDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
         Dim ParentDir = Path.GetDirectoryName(DestFull)
         Directory.CreateDirectory(ParentDir)
 

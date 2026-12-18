@@ -853,6 +853,7 @@ Public Class PageLaunchRight
         If FrmMain.PageCurrent.Page = FormMain.PageType.Launch Then
             PanBack.ScrollToHome()
             Refresh()
+            RefreshDashboard(ForceProbeServers:=True)
         Else
             FrmMain.PageChange(FormMain.PageType.Launch)
         End If

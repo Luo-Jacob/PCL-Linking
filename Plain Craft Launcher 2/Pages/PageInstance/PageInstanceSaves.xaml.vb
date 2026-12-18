@@ -643,7 +643,7 @@ Public Class PageInstanceSaves
     Private Sub BtnImportWorld_Click() Handles BtnImportWorld.Click
         Dim Instance = If(PageInstanceLeft.Instance, McInstanceSelected)
         If Instance Is Nothing Then Return
-        Dim ZipPath = Dialogs.SelectFile("ZIP 存档压缩包 (*.zip)|*.zip", "选择要导入的 Minecraft 世界压缩包")?.FirstOrDefault()
+        Dim ZipPath = Dialogs.SelectFile("选择要导入的 Minecraft 世界压缩包", False, filter:="ZIP 存档压缩包 (*.zip)|*.zip")?.FirstOrDefault()
         If String.IsNullOrEmpty(ZipPath) OrElse Not File.Exists(ZipPath) Then Return
 
         Dim SavesRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(Instance.PathIndie), "saves")

@@ -107,6 +107,7 @@ Public Class PageDownloadLeft
         Refresh(FrmMain.PageCurrentSub)
     End Sub
     Public Sub Refresh(SubType As FormMain.PageSubType)
+        ResourceSearchCache.Clear()
         ResourceProject.Cache.Clear()
         ResourceVersion.ProjectFilesCache.Clear()
         Select Case SubType

@@ -450,7 +450,7 @@ PreFin:
     End Sub
 
     Private Sub BtnAddJavaAgent_Click() Handles BtnAddJavaAgent.Click
-        Dim SelectedJar = Dialogs.SelectFile("Java Agent 文件 (*.jar)|*.jar", "选择要注入的 Java Agent (.jar)")?.FirstOrDefault()
+        Dim SelectedJar = Dialogs.SelectFile("选择要注入的 Java Agent (.jar)", False, filter:="Java Agent 文件 (*.jar)|*.jar")?.FirstOrDefault()
         If String.IsNullOrWhiteSpace(SelectedJar) Then Return
         Dim Existing = If(TextAdvanceJavaAgents.Text, "").Trim()
         TextAdvanceJavaAgents.Text = If(Existing = "", SelectedJar, Existing & Environment.NewLine & SelectedJar)

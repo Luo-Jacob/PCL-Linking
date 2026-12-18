@@ -93,7 +93,7 @@ Public Module ExtensionManager
                 .Title = If(String.IsNullOrWhiteSpace(Title), "扩展下载任务", Title),
                 .DownloadUrl = If(Url, "").Trim(),
                 .Category = "扩展触发",
-                .VersionText = If(SuggestedFileName, "").Trim()
+                .SuggestedFileName = If(SuggestedFileName, "").Trim()
             }
             RunInUi(Sub() PageToolsExtensions.TriggerExtensionDownloadItem(Item))
         End Sub
@@ -539,6 +539,7 @@ Public Module ExtensionManager
             If Found IsNot Nothing Then
                 TargetDir = Found.FolderPath
                 InstToUnload = Found.Instance
+                Found.Instance = Nothing
             End If
         End SyncLock
         If String.IsNullOrWhiteSpace(TargetDir) OrElse Not Directory.Exists(TargetDir) Then Return False
@@ -584,6 +585,7 @@ Public Module ExtensionManager
                     If Rec.Id.Equals(RawId, StringComparison.OrdinalIgnoreCase) OrElse Rec.Id.Equals(CleanId, StringComparison.OrdinalIgnoreCase) Then
                         If Rec.Instance IsNot Nothing Then
                             Try : Rec.Instance.OnUnload() : Catch : End Try
+                            Rec.Instance = Nothing
                         End If
                         If Not String.IsNullOrWhiteSpace(Rec.FolderPath) Then OldFolders.Add(Rec.FolderPath)
                     End If

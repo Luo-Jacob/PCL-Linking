@@ -755,7 +755,7 @@ Public Class PageToolsSkin3D
                 Dim AshJson = Newtonsoft.Json.Linq.JObject.Parse(AshResp)
                 Dim SkinUrl = AshJson("textures")?("skin")?("url")?.ToString()
                 If String.IsNullOrWhiteSpace(SkinUrl) Then Throw
-                Dim IsSlim = AshJson("textures")?("slim")?.ToObject(Of Boolean)() = True
+                Dim IsSlim = If(AshJson("textures")?("slim")?.ToObject(Of Boolean)(), False)
                 Dim SkinBytes = DownloadTextureBytesChecked(Client, SkinUrl, Required:=True)
                 Dim CapeBytes As Byte() = Nothing
                 Dim CapeUrl = AshJson("textures")?("cape")?("url")?.ToString()

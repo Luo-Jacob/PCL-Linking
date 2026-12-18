@@ -234,8 +234,8 @@ Public Class PageToolsExtensions
                 Hint("扩展下载链接无效或非安全公网 HTTPS 地址！", HintType.Red)
                 Return
             End If
-            Dim FileName = If(Not String.IsNullOrWhiteSpace(Item.VersionText) AndAlso Item.VersionText.Contains("."),
-                              Item.VersionText.Trim(),
+            Dim FileName = If(Not String.IsNullOrWhiteSpace(Item.SuggestedFileName),
+                              Item.SuggestedFileName.Trim(),
                               Uri.UnescapeDataString(Path.GetFileName(DlUri.LocalPath)))
             For Each Ch In Path.GetInvalidFileNameChars()
                 FileName = FileName.Replace(Ch, "_"c)

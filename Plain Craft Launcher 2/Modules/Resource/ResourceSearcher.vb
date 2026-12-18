@@ -345,8 +345,17 @@ Public Class ResourceSearcher
                 Storage.HangarTotal = Cached.HangarTotal
                 Storage.SpigotPage = Cached.SpigotPage
                 Storage.SpigotHasMore = Cached.SpigotHasMore
+                Storage.BukkitDevOffset = Cached.BukkitDevOffset
+                Storage.BukkitDevTotal = Cached.BukkitDevTotal
                 Storage.PolymartStart = Cached.PolymartStart
                 Storage.PolymartHasMore = Cached.PolymartHasMore
+                Storage.PmcHasMore = Cached.PmcHasMore
+                Storage.GitHubPage = Cached.GitHubPage
+                Storage.GitHubHasMore = Cached.GitHubHasMore
+                Storage.SmithedHasMore = Cached.SmithedHasMore
+                Storage.FtbHasMore = Cached.FtbHasMore
+                Storage.AtLauncherHasMore = Cached.AtLauncherHasMore
+                Storage.TechnicHasMore = Cached.TechnicHasMore
                 Storage.ErrorMessage = Cached.ErrorMessage
                 Logger.Info($"[ResourceSearchCache] 命中缓存（{Storage.Results.Count} 项），跳过重复网络请求")
                 Return
@@ -779,7 +788,7 @@ NextPage:
                         Dim TargetDrop As Integer = If(Not String.IsNullOrEmpty(Request.GameVersion) AndAlso McVersion.IsStandardFormat(Request.GameVersion), McVersion.VersionToDrop(Request.GameVersion), -1)
                         Dim Added = 0
                         For Each Entry As JObject In ResultArr
-                            Dim IsFree = (Entry("canDownload")?.ToObject(Of Boolean)() = True) OrElse (Entry("price")?.ToString() = "0.00")
+                            Dim IsFree = If(Entry("canDownload")?.ToObject(Of Boolean)(), False) OrElse (Entry("price")?.ToString() = "0.00")
                             If Not IsFree Then Continue For
                             Dim Proj = New ResourceProject(Entry, ResourcePlatforms.Polymart)
                             If TargetDrop > 0 AndAlso Proj.Drops.Any() AndAlso Not Proj.Drops.Contains(TargetDrop) Then Continue For
@@ -787,7 +796,7 @@ NextPage:
                             Added += 1
                         Next
                         Storage.PolymartStart = If(RespObj?("next_start")?.ToObject(Of Integer)(), Storage.PolymartStart + ResultArr.Count)
-                        Storage.PolymartHasMore = (RespObj?("more")?.ToObject(Of Boolean)() = True) AndAlso ResultArr.Count > 0
+                        Storage.PolymartHasMore = If(RespObj?("more")?.ToObject(Of Boolean)(), False) AndAlso ResultArr.Count > 0
                         Logger.Info($"从 Polymart 搜索到 {Added} 个免费插件")
                     Catch ex As Exception
                         Storage.PolymartHasMore = False
@@ -1093,7 +1102,7 @@ NextPage:
         If Task.IsCanceled Then Throw New OperationCanceledException '#8246
         Storage.Results.AddRange(
             Scores.OrderByDescending(Function(s) s.Value).Select(Function(r) r.Key))
-        If Storage.Results.Any() Then
+        If Storage.Results.Any() AndAlso Storage.ErrorMessage Is Nothing Then
             Dim Snapshot As New SearchResult With {
                 .Results = New List(Of ResourceProject)(Storage.Results),
                 .CurseForgeOffset = Storage.CurseForgeOffset,
@@ -1104,9 +1113,18 @@ NextPage:
                 .HangarTotal = Storage.HangarTotal,
                 .SpigotPage = Storage.SpigotPage,
                 .SpigotHasMore = Storage.SpigotHasMore,
+                .BukkitDevOffset = Storage.BukkitDevOffset,
+                .BukkitDevTotal = Storage.BukkitDevTotal,
                 .PolymartStart = Storage.PolymartStart,
                 .PolymartHasMore = Storage.PolymartHasMore,
-                .ErrorMessage = Storage.ErrorMessage
+                .PmcHasMore = Storage.PmcHasMore,
+                .GitHubPage = Storage.GitHubPage,
+                .GitHubHasMore = Storage.GitHubHasMore,
+                .SmithedHasMore = Storage.SmithedHasMore,
+                .FtbHasMore = Storage.FtbHasMore,
+                .AtLauncherHasMore = Storage.AtLauncherHasMore,
+                .TechnicHasMore = Storage.TechnicHasMore,
+                .ErrorMessage = Nothing
             }
             ResourceSearchCache.Put(LruKey, Snapshot)
         End If

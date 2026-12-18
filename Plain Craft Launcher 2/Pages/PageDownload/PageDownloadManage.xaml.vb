@@ -619,8 +619,6 @@ Public Class PageDownloadManage
 
     Public Shared Sub InstallThirdPartyModpack(Pack As ThirdPartyModpackCore.ThirdPartyPackSummary)
         If Pack Is Nothing Then Return
-        '整合包下载前先测速并择优下载
-        DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
         Dim DefaultName = Pack.Name.Trim()
         For Each Ch In IO.Path.GetInvalidFileNameChars()
             DefaultName = DefaultName.Replace(Ch, "_"c)
@@ -639,7 +637,8 @@ Public Class PageDownloadManage
             Dim ZipDest = IO.Path.Combine(PathTemp, "Cache", $"technic_{GetUuid()}.zip")
             IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(ZipDest))
             Dim DlLoader As New LoaderCombo(Of String)($"下载 Technic 整合包 {Pack.Name}", New List(Of LoaderBase) From {
-                New LoaderDownload("下载整合包压缩包", New List(Of NetFile) From {New NetFile({Pack.DownloadUrl}, ZipDest)}) With {.ProgressWeight = 90},
+                New LoaderTask(Of String, String)("测试下载源速度", Sub() DownloadHistoryCore.EnsureFastestSourceBeforeDownload()) With {.ProgressWeight = 5},
+                New LoaderDownload("下载整合包压缩包", New List(Of NetFile) From {New NetFile({Pack.DownloadUrl}, ZipDest)}) With {.ProgressWeight = 85},
                 New LoaderTask(Of String, String)("启动整合包安装", Sub() RunInUi(Sub() ModpackInstall(ZipDest, InstanceName))) With {.ProgressWeight = 10}
             })
             DlLoader.Start()
@@ -654,6 +653,8 @@ Public Class PageDownloadManage
         RunInNewThread(
         Sub()
             Try
+                '后台执行测速择优，避免阻塞 UI 线程
+                DownloadHistoryCore.EnsureFastestSourceBeforeDownload()
                 Dim Manifest As ThirdPartyModpackCore.ThirdPartyPackVersionManifest
                 If Pack.Platform = ThirdPartyModpackCore.ThirdPartyPackPlatform.FTB Then
                     Manifest = ThirdPartyModpackCore.FetchFtbVersionManifest(Pack.Id, Pack.LatestVersionId, Pack.Name)

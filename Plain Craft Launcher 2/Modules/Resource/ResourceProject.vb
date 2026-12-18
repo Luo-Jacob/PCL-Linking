@@ -412,7 +412,7 @@ Public Class ResourceProject
                 Tags = New List(Of String) From {"Polymart"}
                 Dim PriceVal As Double = 0
                 Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
-                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                If PriceVal <= 0 OrElse If(Data("canDownload")?.ToObject(Of Boolean)(), False) Then
                     Tags.Add("免费")
                 Else
                     Tags.Add("付费插件")
@@ -625,7 +625,7 @@ Public Class ResourceProject
                 Tags = New List(Of String) From {"Polymart"}
                 Dim PriceVal As Double = 0
                 Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
-                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                If PriceVal <= 0 OrElse If(Data("canDownload")?.ToObject(Of Boolean)(), False) Then
                     Tags.Add("免费")
                 Else
                     Tags.Add("付费插件")
@@ -793,7 +793,7 @@ Public Class ResourceProject
                 Tags = New List(Of String) From {"Polymart"}
                 Dim PriceVal As Double = 0
                 Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
-                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                If PriceVal <= 0 OrElse If(Data("canDownload")?.ToObject(Of Boolean)(), False) Then
                     Tags.Add("免费")
                 Else
                     Tags.Add("付费插件")
@@ -888,8 +888,8 @@ Public Class ResourceProject
                         Where(Function(d) d <> 209).Distinct().OrderByDescending(Function(d) d).ToList(),
                     New List(Of Integer))
                 Tags = New List(Of String) From {"Spigot"}
-                If Data("premium")?.ToObject(Of Boolean)() = True Then Tags.Add("付费插件")
-                If Data("external")?.ToObject(Of Boolean)() = True Then Tags.Add("外链")
+                If If(Data("premium")?.ToObject(Of Boolean)(), False) Then Tags.Add("付费插件")
+                If If(Data("external")?.ToObject(Of Boolean)(), False) Then Tags.Add("外链")
                 Dim CatId As Integer = If(Data("category")?("id") IsNot Nothing, Data("category")("id").ToObject(Of Integer), 0)
                 Select Case CatId
                     Case 5, 10 : Tags.Add("传送")
@@ -1000,7 +1000,7 @@ Public Class ResourceProject
                 Tags = New List(Of String) From {"Polymart"}
                 Dim PriceVal As Double = 0
                 Double.TryParse(If(Data("price")?.ToString(), "0"), Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, PriceVal)
-                If PriceVal <= 0 OrElse Data("canDownload")?.ToObject(Of Boolean)() = True Then
+                If PriceVal <= 0 OrElse If(Data("canDownload")?.ToObject(Of Boolean)(), False) Then
                     Tags.Add("免费")
                 Else
                     Tags.Add("付费插件")

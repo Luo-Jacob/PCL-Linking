@@ -24,7 +24,6 @@ Public Class PageDownloadResourceDetail
     Private ResourceFileLoader As New LoaderTask(Of Integer, List(Of ResourceVersion))(
         "Resource File",
         Sub(Task)
-            LoadPageArguments()
             Dim Result = ResourceVersion.FromProjectId(Project.Id, Project.Platform)
             If Task.IsCanceled Then Return
             Task.Output = Result
@@ -461,7 +460,7 @@ GroupDone:
     Private IsFirstInit As Boolean = True
     Public Sub Init() Handles Me.PageEnter
         AniControlEnabled += 1
-        Project = FrmMain.PageCurrent.Additional(0)
+        LoadPageArguments()
         PanBack.ScrollToHome()
 
         '重启加载器

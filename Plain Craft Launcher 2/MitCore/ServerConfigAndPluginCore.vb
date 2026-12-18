@@ -143,7 +143,7 @@ Public Module ServerConfigAndPluginCore
                     If DepObj Is Nothing Then Continue For
                     Dim DepId = If(DepObj("id")?.ToString(), "").Trim()
                     If DepId = "" Then Continue For
-                    If DepObj("optional")?.ToObject(Of Boolean)() = True Then
+                    If If(DepObj("optional")?.ToObject(Of Boolean)(), False) Then
                         Info.SoftDepends.Add(DepId)
                     Else
                         Info.Depends.Add(DepId)
