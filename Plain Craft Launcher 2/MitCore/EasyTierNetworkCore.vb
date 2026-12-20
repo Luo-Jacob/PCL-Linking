@@ -83,56 +83,72 @@ Public Module EasyTierNetworkCore
     Public Function ParseCommunityNodesJson(RawJson As String) As List(Of String)
         Dim Result As New List(Of String)
         If String.IsNullOrWhiteSpace(RawJson) Then Return Result
-        Dim Data = JObject.Parse(RawJson)("data")
-        If Data Is Nothing OrElse Data("items") Is Nothing Then Return Result
-        For Each Item As JToken In CType(Data("items"), JArray)
-            Try
-                If Item("is_active") IsNot Nothing AndAlso Not Item("is_active").Value(Of Boolean)() Then Continue For
-                If Item("allow_relay") IsNot Nothing AndAlso Not Item("allow_relay").Value(Of Boolean)() Then Continue For
-                Dim Address As String = If(Item("address") Is Nothing, "", Item("address").ToString())
-                Dim Norm = NormalizePeerUri(Address)
-                If Norm IsNot Nothing AndAlso Not Result.Contains(Norm) Then Result.Add(Norm)
-            Catch
-            End Try
-        Next
+        Try
+            Dim Root = JObject.Parse(RawJson)
+            Dim Data = Root("data")
+            If Data Is Nothing OrElse Data("items") Is Nothing Then Return Result
+            Dim ItemsArr = TryCast(Data("items"), JArray)
+            If ItemsArr Is Nothing Then Return Result
+            For Each Item As JToken In ItemsArr
+                Try
+                    If Item("is_active") IsNot Nothing AndAlso Not Item("is_active").Value(Of Boolean)() Then Continue For
+                    If Item("allow_relay") IsNot Nothing AndAlso Not Item("allow_relay").Value(Of Boolean)() Then Continue For
+                    Dim Address As String = If(Item("address") Is Nothing, "", Item("address").ToString())
+                    Dim Norm = NormalizePeerUri(Address)
+                    If Norm IsNot Nothing AndAlso Not Result.Contains(Norm) Then Result.Add(Norm)
+                Catch
+                End Try
+            Next
+        Catch
+        End Try
         Return Result
     End Function
 
     Public Function ProbeTcpPeersConcurrent(Candidates As IEnumerable(Of String), Optional TimeoutMs As Integer = 1500) As List(Of (Peer As String, LatencyMs As Integer, Reachable As Boolean))
         Dim Results As New ConcurrentBag(Of (Peer As String, LatencyMs As Integer, Reachable As Boolean))
-        Dim Workers As New List(Of Thread)
-        For Each PeerAddr In Candidates
-            Dim LocalPeer = PeerAddr
-            Dim T As New Thread(
-            Sub()
-                Dim Sw As Stopwatch = Stopwatch.StartNew()
-                Dim Ok As Boolean = False
-                Dim Elapsed As Integer = TimeoutMs
-                Try
-                    Dim Parsed As Uri = Nothing
-                    If Uri.TryCreate(LocalPeer, UriKind.Absolute, Parsed) AndAlso Not String.IsNullOrEmpty(Parsed.Host) AndAlso Parsed.Port > 0 Then
-                        Using Client As New TcpClient()
-                            Dim ConnTask = Client.ConnectAsync(Parsed.Host, Parsed.Port)
-                            ConnTask.ContinueWith(Sub(faultedTask)
-                                                      Dim _ex = faultedTask.Exception
-                                                  End Sub, Tasks.TaskContinuationOptions.OnlyOnFaulted)
-                            If ConnTask.Wait(TimeoutMs) AndAlso Client.Connected Then
-                                Ok = True
-                                Elapsed = Math.Max(1, CInt(Sw.ElapsedMilliseconds))
-                            End If
-                        End Using
-                    End If
-                Catch
-                    Ok = False
-                End Try
-                Results.Add((LocalPeer, If(Ok, Elapsed, TimeoutMs), Ok))
-            End Sub) With {.IsBackground = True, .Name = $"PeerPing {LocalPeer}"}
-            T.Start()
-            Workers.Add(T)
-        Next
-        For Each T In Workers
-            T.Join()
-        Next
+        Dim ListCandidates = If(Candidates, Array.Empty(Of String)()).Where(Function(c) Not String.IsNullOrWhiteSpace(c)).Distinct().ToList()
+        If ListCandidates.Count = 0 Then Return New List(Of (Peer As String, LatencyMs As Integer, Reachable As Boolean))
+        Using Sem As New SemaphoreSlim(12, 12)
+            Dim ProbeTasks As New List(Of System.Threading.Tasks.Task)
+            For Each PeerAddr In ListCandidates
+                Dim LocalPeer = PeerAddr
+                ProbeTasks.Add(System.Threading.Tasks.Task.Run(
+                    Async Function()
+                        Await Sem.WaitAsync().ConfigureAwait(False)
+                        Try
+                            Dim Sw As Stopwatch = Stopwatch.StartNew()
+                            Dim Ok As Boolean = False
+                            Dim Elapsed As Integer = TimeoutMs
+                            Try
+                                Dim Parsed As Uri = Nothing
+                                If Uri.TryCreate(LocalPeer, UriKind.Absolute, Parsed) AndAlso Not String.IsNullOrEmpty(Parsed.Host) AndAlso Parsed.Port > 0 Then
+                                    Using Client As New TcpClient()
+                                        Dim ConnTask = Client.ConnectAsync(Parsed.Host, Parsed.Port)
+                                        Dim Done = Await System.Threading.Tasks.Task.WhenAny(ConnTask, System.Threading.Tasks.Task.Delay(TimeoutMs)).ConfigureAwait(False)
+                                        If Done Is ConnTask AndAlso Not ConnTask.IsFaulted AndAlso Client.Connected Then
+                                            Ok = True
+                                            Elapsed = Math.Max(1, CInt(Sw.ElapsedMilliseconds))
+                                        Else
+                                            ConnTask.ContinueWith(Sub(ft)
+                                                                      Dim _e = ft.Exception
+                                                                  End Sub, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted)
+                                        End If
+                                    End Using
+                                End If
+                            Catch
+                                Ok = False
+                            End Try
+                            Results.Add((LocalPeer, If(Ok, Elapsed, TimeoutMs), Ok))
+                        Finally
+                            Sem.Release()
+                        End Try
+                    End Function))
+            Next
+            Try
+                System.Threading.Tasks.Task.WaitAll(ProbeTasks.ToArray(), Math.Max(TimeoutMs * 3, 5000))
+            Catch
+            End Try
+        End Using
         Return Results.OrderByDescending(Function(r) r.Reachable).ThenBy(Function(r) r.LatencyMs).ToList()
     End Function
 
@@ -236,10 +252,6 @@ Public Module EasyTierNetworkCore
                     Try
                         Dim RemoteEp As IPEndPoint = Nothing
                         Dim Bytes = Udp.Receive(RemoteEp)
-                        If RemoteEp IsNot Nothing Then
-                            Dim SrcIp = If(RemoteEp.Address.IsIPv4MappedToIPv6, RemoteEp.Address.MapToIPv4(), RemoteEp.Address)
-                            If Not IPAddress.IsLoopback(SrcIp) AndAlso Not LocalIps.Contains(SrcIp) Then Continue While
-                        End If
                         Dim PayloadText = Encoding.UTF8.GetString(Bytes)
                         If PayloadText.Contains("LML 联机") OrElse PayloadText.Contains("LML Pro 联机") OrElse PayloadText.Contains("PCL Linking 联机") Then Continue While
                         Dim M = Regex.Match(PayloadText, "\[MOTD\](.*?)\[/MOTD\].*?\[AD\](\d+)\[/AD\]")

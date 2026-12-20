@@ -1555,9 +1555,11 @@
             Return
         End If
         Dim SizeLabel = FormatByteSizeText(FileSize)
-        Dim HostNote = If(FileUrl.IndexOf("pixeldrain.com", StringComparison.OrdinalIgnoreCase) >= 0,
-                          "Pixeldrain 长期托管",
-                          "配置中继")
+        Dim ParsedFileUri As Uri = Nothing
+        Dim IsPixeldrain = Uri.TryCreate(FileUrl, UriKind.Absolute, ParsedFileUri) AndAlso
+                           (String.Equals(ParsedFileUri.Host, "pixeldrain.com", StringComparison.OrdinalIgnoreCase) OrElse
+                            ParsedFileUri.Host.EndsWith(".pixeldrain.com", StringComparison.OrdinalIgnoreCase))
+        Dim HostNote = If(IsPixeldrain, "Pixeldrain 长期托管", "配置中继 / 托管源")
         If MyMsgBox($"已识别离线加密文件：{vbCrLf}文件名：{FileName}{vbCrLf}大小：{SizeLabel}{vbCrLf}存储源：{HostNote}{vbCrLf}{vbCrLf}下载后将自动校验 SHA-256 完整性摘要。是否选择保存位置？",
                     "确认解密下载", "选择保存位置", "取消") <> 1 Then Return
         PromptAndDownloadEncryptedFile(FileName, FileUrl, FileKey, FileSha, BtnPickupFile, "取件码")

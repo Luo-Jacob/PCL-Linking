@@ -25,8 +25,8 @@ Public Class PageLoginLegacy
             If Settings.Get(Of String)("LoginLegacyName") = "" Then
                 ComboName.ItemsSource = Nothing
             Else
-                ComboName.ItemsSource = Settings.Get(Of String)("LoginLegacyName").ToString.Split("¨")
-                ComboName.Text = Settings.Get(Of String)("LoginLegacyName").ToString.BeforeFirst("¨").Trim
+                ComboName.ItemsSource = If(Settings.Get(Of String)("LoginLegacyName"), "").Split("¨"c)
+                ComboName.Text = If(Settings.Get(Of String)("LoginLegacyName"), "").BeforeFirst("¨").Trim
             End If
         End If
         IsReloaded = True

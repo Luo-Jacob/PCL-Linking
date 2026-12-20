@@ -81,13 +81,9 @@ Public Module ModPlaytime
             End If
             Dim ListCopy = _CachedRecords.Values.OrderByDescending(Function(r) r.TotalSeconds).ToList()
             Dim Json = JsonConvert.SerializeObject(ListCopy, Formatting.Indented)
-            Dim TmpPath = DataPath & ".tmp"
+            Dim TmpPath = DataPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
             File.WriteAllText(TmpPath, Json, New Text.UTF8Encoding(False))
-            If File.Exists(DataPath) Then
-                File.Replace(TmpPath, DataPath, Nothing, True)
-            Else
-                File.Move(TmpPath, DataPath)
-            End If
+            SafeReplaceFile(TmpPath, DataPath)
         Catch ex As Exception
             Logger.Warn(ex, "保存实例游玩时长记录失败")
         End Try

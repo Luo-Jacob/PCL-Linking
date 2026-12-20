@@ -562,9 +562,19 @@ Public Module ModNbt
                 Res.BytesAfter = Fs.Length
             End Using
             If File.Exists(FilePath) Then
-                File.Replace(TempPath, FilePath, Nothing, True)
+                Try
+                    File.Replace(TempPath, FilePath, Nothing, True)
+                Catch
+                    File.Copy(TempPath, FilePath, True)
+                    Try : File.Delete(TempPath) : Catch : End Try
+                End Try
             Else
-                File.Move(TempPath, FilePath)
+                Try
+                    File.Move(TempPath, FilePath)
+                Catch
+                    File.Copy(TempPath, FilePath, True)
+                    Try : File.Delete(TempPath) : Catch : End Try
+                End Try
             End If
         End Using
         Return Res

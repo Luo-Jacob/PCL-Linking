@@ -167,23 +167,49 @@ Public Module ResourceBatchUpdaterCore
             Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/1.3 (BatchUpdater)")
             For Each C In Candidates
                 If C Is Nothing OrElse String.IsNullOrWhiteSpace(C.DownloadUrl) OrElse String.IsNullOrWhiteSpace(C.LocalFilePath) Then Continue For
+                Dim Dir = Path.GetDirectoryName(C.LocalFilePath)
+                Dim NewDest = Path.Combine(Dir, Path.GetFileName(C.NewFileName))
+                Dim TempPath = NewDest & ".tmp_" & Guid.NewGuid().ToString("N").Substring(0, 8)
+                Dim BakPath = C.LocalFilePath & ".bak"
+                Dim DestBak = NewDest & ".bak"
+                Dim MovedOldToBak As Boolean = False
+                Dim MovedDestToBak As Boolean = False
                 Try
-                    Dim Dir = Path.GetDirectoryName(C.LocalFilePath)
                     Directory.CreateDirectory(Dir)
-                    Dim NewDest = Path.Combine(Dir, Path.GetFileName(C.NewFileName))
-                    Dim TempPath = NewDest & ".tmp_" & Guid.NewGuid().ToString("N").Substring(0, 8)
                     Dim Bytes = Client.GetByteArrayAsync(DlSourceModGet(C.DownloadUrl)).GetAwaiter().GetResult()
                     If Bytes Is Nothing OrElse Bytes.Length < 128 Then Throw New InvalidDataException("下载的文件为空或损坏")
+                    If Not String.IsNullOrWhiteSpace(C.ExpectedSha1) Then
+                        Dim ActualSha1 As String
+                        Using Sha = SHA1.Create()
+                            ActualSha1 = BitConverter.ToString(Sha.ComputeHash(Bytes)).Replace("-", "").ToLowerInvariant()
+                        End Using
+                        If Not String.Equals(ActualSha1, C.ExpectedSha1.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                            Throw New InvalidDataException("下载文件 SHA-1 校验不匹配，已拒绝覆盖原文件")
+                        End If
+                    End If
                     File.WriteAllBytes(TempPath, Bytes)
                     If File.Exists(C.LocalFilePath) Then
-                        Dim BakPath = C.LocalFilePath & ".bak"
                         If File.Exists(BakPath) Then File.Delete(BakPath)
                         File.Move(C.LocalFilePath, BakPath)
+                        MovedOldToBak = True
                     End If
-                    If File.Exists(NewDest) Then File.Delete(NewDest)
+                    If File.Exists(NewDest) Then
+                        If File.Exists(DestBak) Then File.Delete(DestBak)
+                        File.Move(NewDest, DestBak)
+                        MovedDestToBak = True
+                    End If
                     File.Move(TempPath, NewDest)
                     Updated += 1
                 Catch ex As Exception
+                    If MovedDestToBak AndAlso Not File.Exists(NewDest) AndAlso File.Exists(DestBak) Then
+                        Try : File.Move(DestBak, NewDest) : Catch : End Try
+                    End If
+                    If MovedOldToBak AndAlso Not File.Exists(C.LocalFilePath) AndAlso File.Exists(BakPath) Then
+                        Try : File.Move(BakPath, C.LocalFilePath) : Catch : End Try
+                    End If
+                    If File.Exists(TempPath) Then
+                        Try : File.Delete(TempPath) : Catch : End Try
+                    End If
                     Logger.Warn(ex, $"更新 {C.CurrentFileName} 失败")
                     Failed.Add(C.ProjectName)
                 End Try

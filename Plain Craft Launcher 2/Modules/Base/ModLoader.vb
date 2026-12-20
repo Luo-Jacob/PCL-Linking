@@ -504,6 +504,11 @@ Public Module ModLoader
             InitParent(Nothing)
             Me.Name = Name
         End Sub
+        Public Sub DetachChild(Loader As LoaderBase)
+            If Loader Is Nothing Then Return
+            RemoveHandler Loader.OnStateChangedThread, AddressOf SubTaskStateChanged
+        End Sub
+
         Public Overrides Sub InitParent(Parent As LoaderBase)
             Me.Parent = Parent
             For Each Loader In Loaders

@@ -114,7 +114,7 @@ Public Module ModWatcher
             SyncLock WatcherListLock
                 Dim NewWatcherList As New List(Of Watcher)
                 For Each Watch In McWatcherList
-                    If Watch.State = MinecraftState.Crashed OrElse Watch.State = MinecraftState.Ended OrElse Watch.State = MinecraftState.Canceled Then Continue For
+                    If (Watch.State = MinecraftState.Crashed AndAlso Not Watch.IsProcessAlive()) OrElse Watch.State = MinecraftState.Ended OrElse Watch.State = MinecraftState.Canceled Then Continue For
                     NewWatcherList.Add(Watch)
                 Next
                 NewWatcherList.Add(Me)
@@ -148,6 +148,14 @@ Public Module ModWatcher
                         State = MinecraftState.Canceled
                     End If
                     If State = MinecraftState.Crashed Then WatcherStateChanged()
+                    Try
+                        If GameProcess IsNot Nothing AndAlso GameProcess.HasExited Then
+                            GameProcess.Dispose()
+                            GameProcess = Nothing
+                        End If
+                    Catch
+                        GameProcess = Nothing
+                    End Try
                     WatcherLog("Minecraft 日志监控已退出")
                 Catch ex As Exception
                     Logger.Error(ex, "Minecraft 日志监控主循环出错")
@@ -193,21 +201,32 @@ Public Module ModWatcher
                 WaitingLog.Add(e.Data)
             End SyncLock
         End Sub
+        Private Function IsProcessAlive() As Boolean
+            Dim P = GameProcess
+            If P Is Nothing Then Return False
+            Try
+                Return Not P.HasExited
+            Catch
+                Return False
+            End Try
+        End Function
+
         Private Sub TimerLog()
             Try
                 '输出文本
                 Dim Copyed As New List(Of String)
                 SyncLock WaitingLogLock
-                    If Not WaitingLog.Any() Then Return
-                    Copyed = WaitingLog
-                    WaitingLog = New List(Of String)(1000)
+                    If WaitingLog.Any() Then
+                        Copyed = WaitingLog
+                        WaitingLog = New List(Of String)(1000)
+                    End If
                 End SyncLock
                 For Each Str As String In Copyed
                     GameLog(Str)
                 Next
-                If State = MinecraftState.Loading Then ProgressUpdate()
-                '游戏退出检查
-                If GameProcess.HasExited Then
+                If Copyed.Any() AndAlso State = MinecraftState.Loading Then ProgressUpdate()
+                '游戏退出检查（即使无新日志也必须执行，避免 EOF 后永久卡在运行中）
+                If GameProcess IsNot Nothing AndAlso GameProcess.HasExited Then
                     WatcherLog("Minecraft 已退出，返回值：" & GameProcess.ExitCode)
                     'If Process.ExitCode = 1 Then
                     '    '返回值为 1，考虑是任务管理器结束
@@ -382,17 +401,10 @@ Public Module ModWatcher
                     '部分版本会搞个 GLFW message window，高版本还有个 Hidden Utility Window，都要反选
                     If String.IsNullOrWhiteSpace(WindowText) OrElse WindowText = "SDL_app" OrElse WindowText = "PopupMessageWindow" OrElse
                        WindowText.StartsWithF("GLFW") OrElse WindowText.EndsWithF("Hidden Utility Window") Then Return
-                    '获取窗口关联的进程
+                    '获取窗口关联的进程，必须精确匹配当前游戏进程 PID
                     Dim ProcessId As Integer
                     GetWindowThreadProcessId(hwnd, ProcessId)
-                    Try
-                        Using TargetProc = Process.GetProcessById(ProcessId)
-                            If TargetProc.StartTime < GameProcess.StartTime Then Return '需要是此后启动的进程
-                        End Using
-                    Catch ex As Exception
-                        Logger.Warn(ex, "枚举 Minecraft 窗口进程失败")
-                        Return
-                    End Try
+                    If ProcessId <> PID AndAlso (GameProcess Is Nothing OrElse ProcessId <> GameProcess.Id) Then Return
                     '返回
                     Result = New KeyValuePair(Of IntPtr, String)(hwnd, WindowText)
                 End Sub, 0)

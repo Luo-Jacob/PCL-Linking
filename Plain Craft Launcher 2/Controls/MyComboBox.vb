@@ -6,7 +6,23 @@ Public Class MyComboBox
     '基础
     Public Uuid As Integer = GetUuid()
     Private TextBox As MyTextBox
-    Public Property HintText As String = ""
+    Public Shared ReadOnly HintTextProperty As DependencyProperty = DependencyProperty.Register(
+        "HintText", GetType(String), GetType(MyComboBox),
+        New PropertyMetadata("", AddressOf OnHintTextChanged))
+    Public Property HintText As String
+        Get
+            Return CStr(GetValue(HintTextProperty))
+        End Get
+        Set(value As String)
+            SetValue(HintTextProperty, If(value, ""))
+        End Set
+    End Property
+    Private Shared Sub OnHintTextChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+        Dim Cmb = TryCast(d, MyComboBox)
+        If Cmb IsNot Nothing AndAlso Cmb.TextBox IsNot Nothing Then
+            Cmb.TextBox.HintText = If(CStr(e.NewValue), "")
+        End If
+    End Sub
     Public Overrides Sub OnApplyTemplate()
         MyBase.OnApplyTemplate()
         If Not IsEditable Then Return
@@ -20,7 +36,7 @@ Public Class MyComboBox
             Else
                 RaiseEvent TextChanged(Me, Nothing)
             End If
-            If HintText.Length > 0 Then TextBox.HintText = HintText
+            If Not String.IsNullOrEmpty(HintText) Then TextBox.HintText = HintText
         Catch ex As Exception
             Logger.Error(ex, $"初始化可编辑文本框失败（{If(Name, "")}）")
         End Try

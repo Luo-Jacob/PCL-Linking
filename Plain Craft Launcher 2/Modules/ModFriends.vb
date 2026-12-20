@@ -139,6 +139,9 @@ Public Module ModFriends
     Private Const MaxSeenEntries As Integer = 6000
     Private Data As FriendData = Nothing
     Private ReadOnly DataLock As New Object
+    Private ReadOnly SaveFileLock As New Object
+    Private SaveSeqCounter As Long = 0
+    Private LastWrittenSaveSeq As Long = 0
     Private ReadOnly SeenSet As New HashSet(Of String)(StringComparer.Ordinal)
     Private ReadOnly PollLock As New Object
     Private ReadOnly PollExecLock As New Object
@@ -242,6 +245,8 @@ Public Module ModFriends
     End Function
 
     Public Sub SaveData()
+        Dim SerializedJson As String = Nothing
+        Dim MySeq As Long = 0
         SyncLock DataLock
             Try
                 If Data Is Nothing Then Return
@@ -252,16 +257,31 @@ Public Module ModFriends
                         If Not String.IsNullOrEmpty(S) Then SeenSet.Add(S)
                     Next
                 End If
-                If Data.Messages.Count > 1200 Then Data.Messages = Data.Messages.Skip(Data.Messages.Count - 1200).ToList()
-                If Data.GroupMessages.Count > 1500 Then Data.GroupMessages = Data.GroupMessages.Skip(Data.GroupMessages.Count - 1500).ToList()
-                IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(DataPath))
-                Dim TmpPath = DataPath & ".tmp"
-                IO.File.WriteAllText(TmpPath, Newtonsoft.Json.JsonConvert.SerializeObject(Data, Newtonsoft.Json.Formatting.Indented), New System.Text.UTF8Encoding(False))
-                If IO.File.Exists(DataPath) Then
-                    IO.File.Replace(TmpPath, DataPath, Nothing, True)
-                Else
-                    IO.File.Move(TmpPath, DataPath)
+                If Data.Messages.Count > 1200 Then
+                    Logger.Info($"好友私聊记录达到上限，已裁剪最旧 {Data.Messages.Count - 1200} 条（保留最新 1200 条）")
+                    Data.Messages = Data.Messages.Skip(Data.Messages.Count - 1200).ToList()
                 End If
+                If Data.GroupMessages.Count > 1500 Then
+                    Logger.Info($"群聊记录达到上限，已裁剪最旧 {Data.GroupMessages.Count - 1500} 条（保留最新 1500 条）")
+                    Data.GroupMessages = Data.GroupMessages.Skip(Data.GroupMessages.Count - 1500).ToList()
+                End If
+                SaveSeqCounter += 1
+                MySeq = SaveSeqCounter
+                SerializedJson = Newtonsoft.Json.JsonConvert.SerializeObject(Data, Newtonsoft.Json.Formatting.Indented)
+            Catch ex As Exception
+                Logger.Warn(ex, "序列化好友数据失败")
+                Return
+            End Try
+        End SyncLock
+        If SerializedJson Is Nothing Then Return
+        SyncLock SaveFileLock
+            If MySeq <= Interlocked.Read(LastWrittenSaveSeq) Then Return
+            Try
+                IO.Directory.CreateDirectory(IO.Path.GetDirectoryName(DataPath))
+                Dim TmpPath = DataPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
+                IO.File.WriteAllText(TmpPath, SerializedJson, New System.Text.UTF8Encoding(False))
+                SafeReplaceFile(TmpPath, DataPath)
+                Interlocked.Exchange(LastWrittenSaveSeq, MySeq)
             Catch ex As Exception
                 Logger.Warn(ex, "保存好友数据失败")
             End Try
@@ -1227,11 +1247,17 @@ Public Module ModFriends
             End If
             Dim Url = Relay() & "/" & ChanKeys.TopicName
             Dim BodyJson = Envelope.ToString(Newtonsoft.Json.Formatting.None)
+            Dim BodyBytes = Encoding.UTF8.GetByteCount(BodyJson)
+            If BodyBytes > 4096 Then
+                Return $"消息加密后体积（{BodyBytes} 字节）超过中继 4096 字节上限，请精简内容（中文约 850 字以内）后再发！"
+            End If
             For Attempt As Integer = 1 To 2
                 Try
                     NetRequestByClient(Url, HttpMethod.Post, Content:=BodyJson,
                                        ContentType:="text/plain; charset=utf-8", Timeout:=12000, MakeLog:=False)
                     Exit For
+                Catch exHttp As MeloongCore.HttpRequestCodeException When CInt(exHttp.StatusCode) >= 400 AndAlso CInt(exHttp.StatusCode) < 500
+                    Throw
                 Catch exPost As Exception When Attempt = 1 AndAlso (TypeOf exPost Is IOException OrElse TypeOf exPost Is Net.WebException OrElse TypeOf exPost Is TimeoutException OrElse TypeOf exPost Is HttpRequestException)
                     Thread.Sleep(600)
                 End Try
@@ -1303,10 +1329,14 @@ Public Module ModFriends
     Public Function SendResourceShareCard(IsGroup As Boolean, TargetId As String, PayloadJson As String, DisplaySummary As String) As String
         Dim SafeSummary = If(DisplaySummary, "资源分享").Trim()
         If SafeSummary.Length > 240 Then SafeSummary = SafeSummary.Substring(0, 240)
+        Dim SafePayload = If(PayloadJson, "")
+        If Encoding.UTF8.GetByteCount(SafePayload) > 2400 Then
+            Return "分享卡片内容过长，超过中继单条消息大小上限，请减少条目数量后重试！"
+        End If
         Dim Msg As New FriendMessage With {
             .Kind = "resource_share",
             .Text = SafeSummary,
-            .ModSyncData = If(PayloadJson, "")
+            .ModSyncData = SafePayload
         }
         Return TransmitMessageCore(TargetId, IsGroup, Msg, RecordLocally:=True)
     End Function
@@ -1471,10 +1501,10 @@ Public Module ModFriends
                 If Not String.IsNullOrWhiteSpace(Entry.Raw) Then
                     If ProcessPollRawLines(D, Entry.Raw, TopicMap, MyIdSnap, TopicLatest, NewMessages, NewSyncMessages, PongTargets) Then UiChanged = True
                 End If
-                '以服务端 Date 时钟推进该批成功主题的游标（保留 15s 重叠），避免空闲主题长期卡住导致反复重拉 12h 历史与 429 限流；
+                '以服务端 Date 时钟推进该批成功主题的游标（保留 30s 重叠，配合 SeenSet 去重防止边界漏消息）；
                 '切勿用全局 SinceSnap 污染未成功拉取或新建的主题；游标仅后台节流落盘，不触发界面重绘
                 Dim ClockBase As Long = If(Entry.ServerUtc > 0, Entry.ServerUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-                Dim SafeServerCursor As Long = Math.Max(0L, ClockBase - 15L)
+                Dim SafeServerCursor As Long = Math.Max(0L, ClockBase - 30L)
                 SyncLock DataLock
                     For Each Tp In Entry.Topics
                         Dim MaxEv As Long = 0

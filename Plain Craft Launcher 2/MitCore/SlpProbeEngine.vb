@@ -5,6 +5,7 @@
 Imports System.Diagnostics
 Imports System.IO
 Imports System.Net.Sockets
+Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Text.RegularExpressions
 Imports Newtonsoft.Json.Linq
@@ -42,7 +43,8 @@ Public Module SlpProbeEngine
             Dim EndBracket = TrimAddr.IndexOf("]"c)
             If EndBracket <= 1 Then Return False
             OutHost = TrimAddr.Substring(1, EndBracket - 1)
-            If EndBracket + 1 < TrimAddr.Length AndAlso TrimAddr(EndBracket + 1) = ":"c Then
+            If EndBracket + 1 < TrimAddr.Length Then
+                If TrimAddr(EndBracket + 1) <> ":"c Then Return False
                 Dim PortPart = TrimAddr.Substring(EndBracket + 2)
                 Dim ParsedPort As Integer
                 If Not Integer.TryParse(PortPart, ParsedPort) OrElse ParsedPort < 1 OrElse ParsedPort > 65535 Then Return False
@@ -145,6 +147,68 @@ Public Module SlpProbeEngine
         Return Regex.Replace(NoColor.Replace(vbCr, "").Replace(vbLf, "  "), "\s{3,}", "  ").Trim()
     End Function
 
+    <DllImport("dnsapi.dll", EntryPoint:="DnsQuery_W", CharSet:=CharSet.Unicode, ExactSpelling:=True)>
+    Private Function DnsQuery(pszName As String, wType As UShort, options As UInteger, pExtra As IntPtr, ByRef ppQueryResults As IntPtr, pReserved As IntPtr) As Integer
+    End Function
+
+    <DllImport("dnsapi.dll")>
+    Private Sub DnsRecordListFree(pRecordList As IntPtr, freeType As Integer)
+    End Sub
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure DnsSrvRecord
+        Public pNext As IntPtr
+        Public pName As IntPtr
+        Public wType As UShort
+        Public wDataLength As UShort
+        Public flags As UInteger
+        Public dwTtl As UInteger
+        Public dwReserved As UInteger
+        Public pNameTarget As IntPtr
+        Public wPriority As UShort
+        Public wWeight As UShort
+        Public wPort As UShort
+        Public Pad As UShort
+    End Structure
+
+    Private Function TryResolveMinecraftSrv(Host As String, ByRef OutHost As String, ByRef OutPort As Integer) As Boolean
+        OutHost = Nothing
+        OutPort = 0
+        If String.IsNullOrWhiteSpace(Host) OrElse Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) Then Return False
+        Dim IpDummy As Net.IPAddress = Nothing
+        If Net.IPAddress.TryParse(Host, IpDummy) Then Return False
+        Const DNS_TYPE_SRV As UShort = 33
+        Const DNS_QUERY_STANDARD As UInteger = 0
+        Dim PtrResults As IntPtr = IntPtr.Zero
+        Try
+            Dim Status = DnsQuery("_minecraft._tcp." & Host.Trim(), DNS_TYPE_SRV, DNS_QUERY_STANDARD, IntPtr.Zero, PtrResults, IntPtr.Zero)
+            If Status <> 0 OrElse PtrResults = IntPtr.Zero Then Return False
+            Dim Cur = PtrResults
+            Dim BestPriority As Integer = Integer.MaxValue
+            While Cur <> IntPtr.Zero
+                Dim Rec = Marshal.PtrToStructure(Of DnsSrvRecord)(Cur)
+                If Rec.wType = DNS_TYPE_SRV AndAlso Rec.pNameTarget <> IntPtr.Zero AndAlso Rec.wPort > 0 Then
+                    If Rec.wPriority < BestPriority Then
+                        Dim Target = Marshal.PtrToStringUni(Rec.pNameTarget)
+                        If Not String.IsNullOrWhiteSpace(Target) Then
+                            BestPriority = Rec.wPriority
+                            OutHost = Target.TrimEnd("."c)
+                            OutPort = Rec.wPort
+                        End If
+                    End If
+                End If
+                Cur = Rec.pNext
+            End While
+            Return Not String.IsNullOrEmpty(OutHost) AndAlso OutPort > 0
+        Catch
+            Return False
+        Finally
+            If PtrResults <> IntPtr.Zero Then
+                Try : DnsRecordListFree(PtrResults, 1) : Catch : End Try
+            End If
+        End Try
+    End Function
+
     Public Function ProbeMinecraftServer(RawAddr As String, Optional TimeoutMs As Integer = 4500) As ServerProbeResult
         Dim Res As New ServerProbeResult With {.Address = If(RawAddr, "").Trim()}
         Dim Host As String = ""
@@ -155,6 +219,16 @@ Public Module SlpProbeEngine
         End If
         Res.Host = Host
         Res.Port = Port
+        If Port = 25565 AndAlso Not Res.Address.Contains(":") Then
+            Dim SrvHost As String = Nothing
+            Dim SrvPort As Integer = 0
+            If TryResolveMinecraftSrv(Host, SrvHost, SrvPort) Then
+                Host = SrvHost
+                Port = SrvPort
+                Res.Host = Host
+                Res.Port = Port
+            End If
+        End If
 
         Try
             Using Client As New TcpClient()

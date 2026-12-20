@@ -25,7 +25,7 @@ Public Module LauncherMigrationCore
     Private ReadOnly Utf8NoBom As New UTF8Encoding(False)
 
     Private ReadOnly SensitiveKeyFragments As String() = {
-        "token", "refresh", "access", "pass", "secret", "auth", "cachems", "loginms", "apikey", "verify", "stickysecret"
+        "token", "refresh", "access", "pass", "secret", "apikey", "cachems", "loginms", "stickysecret"
     }
 
     Private ReadOnly PortableIniFileNames As String() = {
@@ -118,7 +118,11 @@ Public Module LauncherMigrationCore
                 Dim FullFile = Path.Combine(LauncherDataDir, RelPath)
                 If Not File.Exists(FullFile) Then Continue For
                 Dim EntryName = "config/" & RelPath.Replace("\"c, "/"c)
-                WriteZipTextEntry(Zip, EntryName, File.ReadAllText(FullFile, Encoding.UTF8))
+                Dim RawContent = File.ReadAllText(FullFile, Encoding.UTF8)
+                If Not IncludeSensitive AndAlso RelPath.EndsWith("Friends.json", StringComparison.OrdinalIgnoreCase) Then
+                    RawContent = RedactFriendsJson(RawContent, Summary.RedactedKeysCount)
+                End If
+                WriteZipTextEntry(Zip, EntryName, RawContent)
                 Summary.ExportedJsonFiles.Add(RelPath)
             Next
 
@@ -223,6 +227,40 @@ Public Module LauncherMigrationCore
         Dim OutLines = Order.Select(Function(k) $"{k}:{MergedMap(k)}").ToArray()
         File.WriteAllLines(DestIniPath, OutLines, Utf8NoBom)
     End Sub
+
+    Private Function RedactFriendsJson(RawJson As String, ByRef RedactedCount As Integer) As String
+        If String.IsNullOrWhiteSpace(RawJson) Then Return RawJson
+        Try
+            Dim Obj = JObject.Parse(RawJson)
+            For Each TopKey In {"MyPassword", "PixeldrainApiKeyEnc", "WebDavConfigEnc", "S3ConfigEnc"}
+                If Obj(TopKey) IsNot Nothing AndAlso Not String.IsNullOrEmpty(Obj(TopKey).ToString()) Then
+                    Obj(TopKey) = ""
+                    RedactedCount += 1
+                End If
+            Next
+            Dim FriendsArr = TryCast(Obj("Friends"), JArray)
+            If FriendsArr IsNot Nothing Then
+                For Each Item In FriendsArr.OfType(Of JObject)()
+                    If Item("Password") IsNot Nothing AndAlso Not String.IsNullOrEmpty(Item("Password").ToString()) Then
+                        Item("Password") = ""
+                        RedactedCount += 1
+                    End If
+                Next
+            End If
+            Dim GroupsArr = TryCast(Obj("Groups"), JArray)
+            If GroupsArr IsNot Nothing Then
+                For Each Item In GroupsArr.OfType(Of JObject)()
+                    If Item("Password") IsNot Nothing AndAlso Not String.IsNullOrEmpty(Item("Password").ToString()) Then
+                        Item("Password") = ""
+                        RedactedCount += 1
+                    End If
+                Next
+            End If
+            Return Obj.ToString(Newtonsoft.Json.Formatting.Indented)
+        Catch
+            Return RawJson
+        End Try
+    End Function
 
     Private Sub WriteZipTextEntry(Zip As ZipArchive, EntryName As String, Content As String)
         Dim Entry = Zip.CreateEntry(EntryName, CompressionLevel.Optimal)

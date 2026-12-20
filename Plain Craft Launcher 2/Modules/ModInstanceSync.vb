@@ -100,13 +100,9 @@ Public Module ModInstanceSync
             If Not String.IsNullOrEmpty(ParentDir) AndAlso Not Directory.Exists(ParentDir) Then
                 Directory.CreateDirectory(ParentDir)
             End If
-            Dim TmpPath = JsonPath & ".tmp"
+            Dim TmpPath = JsonPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
             File.WriteAllText(TmpPath, JsonConvert.SerializeObject(_CachedConfig, Formatting.Indented), New UTF8Encoding(False))
-            If File.Exists(JsonPath) Then
-                File.Replace(TmpPath, JsonPath, Nothing, True)
-            Else
-                File.Move(TmpPath, JsonPath)
-            End If
+            SafeReplaceFile(TmpPath, JsonPath)
         Catch ex As Exception
             Logger.Warn(ex, "保存实例同步配置失败")
         End Try
@@ -451,25 +447,44 @@ Public Module ModInstanceSync
         Dim ConfigDir = Path.Combine(IndieRoot, "config")
         Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(Instance.PathVersion), "PCL Linking", "ConfigSyncBackups")
 
-        '1. 覆盖前先保留一份本地 config 备份（滚动留最近 3 份）
-        Dim SnapFolder As String = Nothing
-        Dim HasBackup = BackupFolderRolling(ConfigDir, BackupRoot, 3, SnapFolder)
-
-        '2. 防 ZipSlip 与 Zip 炸弹解压覆盖
+        '1. 先校验并完整解压到临时目录，确保压缩包无损坏后再备份并替换原 config
+        Dim StagingDir = Path.Combine(IndieRoot, $".pcllk_cfg_stage_{Guid.NewGuid():N}")
         Try
             ZipSafetyCore.ExtractZipBytesSafely(
-                ZipBytes, ConfigDir, MaxConfigZipEntries, MaxConfigUncompressedBytes,
+                ZipBytes, StagingDir, MaxConfigZipEntries, MaxConfigUncompressedBytes,
                 Sub(EntryName) Logger.Warn($"拦截可疑 Config Zip 路径穿越条目：{EntryName}"))
-        Catch
-            If HasBackup AndAlso Not String.IsNullOrEmpty(SnapFolder) AndAlso Directory.Exists(SnapFolder) Then
-                Try
-                    If Directory.Exists(ConfigDir) Then Directory.Delete(ConfigDir, True)
-                    ZipSafetyCore.CopyDirectorySafe(SnapFolder, ConfigDir)
-                Catch exRestore As Exception
-                    Logger.Warn(exRestore, "Config 同步回滚恢复原配置失败")
-                End Try
+            If Not Directory.EnumerateFiles(StagingDir, "*", SearchOption.AllDirectories).Any() Then
+                Throw New InvalidDataException("Config 同步压缩包为空或未包含有效文件，已取消覆盖。")
             End If
-            Throw
+
+            Dim SnapFolder As String = Nothing
+            Dim HasBackup = False
+            If Directory.Exists(ConfigDir) Then
+                HasBackup = BackupFolderRolling(ConfigDir, BackupRoot, 3, SnapFolder)
+                If Not HasBackup Then Throw New IOException("备份原 config 目录失败，已取消覆盖以保护本地配置。")
+            End If
+
+            Dim TempOldDir = Path.Combine(IndieRoot, $".pcllk_cfg_old_{Guid.NewGuid():N}")
+            Dim MovedOld = False
+            If Directory.Exists(ConfigDir) Then
+                Directory.Move(ConfigDir, TempOldDir)
+                MovedOld = True
+            End If
+            Try
+                Directory.Move(StagingDir, ConfigDir)
+            Catch
+                If MovedOld AndAlso Directory.Exists(TempOldDir) AndAlso Not Directory.Exists(ConfigDir) Then
+                    Try : Directory.Move(TempOldDir, ConfigDir) : Catch : End Try
+                End If
+                Throw
+            End Try
+            If MovedOld AndAlso Directory.Exists(TempOldDir) Then
+                Try : Directory.Delete(TempOldDir, True) : Catch : End Try
+            End If
+        Finally
+            If Directory.Exists(StagingDir) Then
+                Try : Directory.Delete(StagingDir, True) : Catch : End Try
+            End If
         End Try
     End Sub
 
@@ -591,24 +606,36 @@ Public Module ModInstanceSync
         Dim IndieRoot = PathUtils.RemoveExtendedPrefix(TargetInst.PathIndie).TrimEnd("\"c, "/"c)
         Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(TargetInst.PathVersion), "PCL Linking", "EnvPackBackups")
 
-        Dim ConfigSnap As String = Nothing
-        If BackupFolderRolling(Path.Combine(IndieRoot, "config"), Path.Combine(BackupRoot, "config"), 3, ConfigSnap) Then
-            OutBackupSummary = "已自动备份旧 config"
-        End If
-
+        Dim StagingDir = Path.Combine(IndieRoot, $".pcllk_env_stage_{Guid.NewGuid():N}")
         Try
+            '先完整解压到同卷临时目录校验，避免解压中途失败损坏原实例
             OutExtractedFiles = ZipSafetyCore.ExtractZipFileSafely(
-                ZipFilePath, IndieRoot, MaxEnvPackEntries, MaxEnvPackUncompressedBytes,
+                ZipFilePath, StagingDir, MaxEnvPackEntries, MaxEnvPackUncompressedBytes,
                 AllowedTopFolders:=AllowedEnvPackFolders,
                 OnEntrySkippedOrBlocked:=Sub(EntryName) Logger.Warn($"环境包导入已跳过/拦截条目：{EntryName}"))
             If OutExtractedFiles <= 0 Then
                 Return "压缩包中未包含可应用的游戏环境目录（仅支持 mods / config / defaultconfigs / kubejs / resourcepacks / shaderpacks）。"
             End If
+
+            Dim ConfigDir = Path.Combine(IndieRoot, "config")
+            If Directory.Exists(Path.Combine(StagingDir, "config")) AndAlso Directory.Exists(ConfigDir) Then
+                Dim ConfigSnap As String = Nothing
+                If Not BackupFolderRolling(ConfigDir, Path.Combine(BackupRoot, "config"), 3, ConfigSnap) Then
+                    Return "备份原有 config 目录失败，已中止导入以保护原配置。"
+                End If
+                OutBackupSummary = "已自动备份旧 config"
+            End If
+
+            ZipSafetyCore.CopyDirectorySafe(StagingDir, IndieRoot)
             AppEventBus.Publish("instance.env_pack.applied", "ModInstanceSync",
                 New Newtonsoft.Json.Linq.JObject From {{"instance", TargetInst.Name}, {"files", OutExtractedFiles}})
             Return Nothing
         Catch ex As Exception
             Return "应用环境快照失败：" & ex.Message
+        Finally
+            If Directory.Exists(StagingDir) Then
+                Try : Directory.Delete(StagingDir, True) : Catch : End Try
+            End If
         End Try
     End Function
 
@@ -661,18 +688,31 @@ Public Module ModInstanceSync
         Dim DestWorldDir = Path.Combine(SavesDir, CleanWorld)
 
         Dim TempOldDir As String = Nothing
-        If Directory.Exists(DestWorldDir) Then
-            Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(TargetInst.PathVersion), "PCL Linking", "SaveRelayBackups", CleanWorld)
-            Dim SnapDir As String = Nothing
-            If BackupFolderRolling(DestWorldDir, BackupRoot, 5, SnapDir) Then
-                OutBackupNote = $"已自动备份原本地存档至 {Path.GetFileName(SnapDir)}"
-            End If
-            TempOldDir = Path.Combine(SavesDir, $".pcllk_relay_old_{Guid.NewGuid():N}")
-            Directory.Move(DestWorldDir, TempOldDir)
-        End If
-
+        Dim TempNewDir As String = Path.Combine(SavesDir, $".pcllk_relay_new_{Guid.NewGuid():N}")
         Try
-            EasyTierSideChannelCore.ExtractWorldSaveZipSafely(ZipFilePath, DestWorldDir, DeleteZipAfter:=False)
+            '先恢复上次异常中断可能遗留的备份目录
+            If Not Directory.Exists(DestWorldDir) Then
+                Dim Orphan = Directory.GetDirectories(SavesDir, ".pcllk_relay_old_*").OrderByDescending(Function(p) p).FirstOrDefault()
+                If Not String.IsNullOrEmpty(Orphan) Then
+                    Logger.Warn($"检测到上次存档接力中断遗留目录，尝试自动恢复：{Orphan}")
+                End If
+            End If
+
+            '先完整解压到同卷临时目录，确保压缩包有效且未损坏后再替换原存档
+            EasyTierSideChannelCore.ExtractWorldSaveZipSafely(ZipFilePath, TempNewDir, DeleteZipAfter:=False)
+
+            If Directory.Exists(DestWorldDir) Then
+                Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(TargetInst.PathVersion), "PCL Linking", "SaveRelayBackups", CleanWorld)
+                Dim SnapDir As String = Nothing
+                If BackupFolderRolling(DestWorldDir, BackupRoot, 5, SnapDir) Then
+                    OutBackupNote = $"已自动备份原本地存档至 {Path.GetFileName(SnapDir)}"
+                End If
+                TempOldDir = Path.Combine(SavesDir, $".pcllk_relay_old_{Guid.NewGuid():N}")
+                Directory.Move(DestWorldDir, TempOldDir)
+            End If
+
+            Directory.Move(TempNewDir, DestWorldDir)
+
             Try
                 If File.Exists(ZipFilePath) Then File.Delete(ZipFilePath)
             Catch
@@ -690,6 +730,12 @@ Public Module ModInstanceSync
                 Catch
                 End Try
             End If
+            If Directory.Exists(TempNewDir) Then
+                Try
+                    Directory.Delete(TempNewDir, True)
+                Catch
+                End Try
+            End If
             Throw
         End Try
         OutFinalWorldDir = DestWorldDir
@@ -702,7 +748,15 @@ Public Module ModInstanceSync
         ZipSafetyCore.CopyDirectorySafe(SrcDir, DestDir)
     End Sub
 
+    Private ReadOnly PublishLockObj As New Object
+
     Public Function PublishBindingNow(BindingId As String, Optional SilentIfUnchanged As Boolean = False) As String
+        SyncLock PublishLockObj
+            Return PublishBindingNowCore(BindingId, SilentIfUnchanged)
+        End SyncLock
+    End Function
+
+    Private Function PublishBindingNowCore(BindingId As String, SilentIfUnchanged As Boolean) As String
         Dim Binding As InstanceSyncBinding = Nothing
         SyncLock SyncLockObj
             Binding = CloneBinding(LoadConfigNoLock().Bindings.FirstOrDefault(Function(b) String.Equals(b.Id, BindingId, StringComparison.OrdinalIgnoreCase)))
@@ -868,12 +922,19 @@ Public Module ModInstanceSync
                     Hint($"[启动自动同步] 检测到「{Binding.ChannelName}」更新至 r{Snap.Revision}，正在为「{TargetInst.Name}」补齐 Mod…", HintType.Blue)
                 End If
             Else
-                Dim NextRev = If(Not ConfigFailed, Snap.Revision, Binding.LastRevision)
-                UpdateBindingStatus(BindingId, NextRev, "", $"{If(ConfigFailed, "同步未完整", "已最新")} (r{Snap.Revision}，Mod 全部一致{ConfigSummary})")
-                If ConfigFailed Then
-                    If Not IsAutoStartup Then Hint($"实例「{TargetInst.Name}」Config 同步未成功{ConfigSummary}", HintType.Red)
-                ElseIf Not IsAutoStartup OrElse ConfigSummary <> "" Then
-                    Hint($"实例「{TargetInst.Name}」已同步至 r{Snap.Revision}{ConfigSummary}", HintType.Green)
+                Dim ManualCount = Diff.HostLocalOnly.Count + Diff.MismatchLocalOnly.Count
+                If ManualCount > 0 Then
+                    Dim ManualNote = $"仍有 {ManualCount} 个需手动获取或版本不符的 Mod"
+                    UpdateBindingStatus(BindingId, Binding.LastRevision, "", $"待手动补齐 (r{Snap.Revision}，{ManualNote}{ConfigSummary})")
+                    If Not IsAutoStartup Then Hint($"实例「{TargetInst.Name}」{ManualNote}，暂未标记为同步完成{ConfigSummary}", HintType.Blue)
+                Else
+                    Dim NextRev = If(Not ConfigFailed, Snap.Revision, Binding.LastRevision)
+                    UpdateBindingStatus(BindingId, NextRev, "", $"{If(ConfigFailed, "同步未完整", "已最新")} (r{Snap.Revision}，Mod 全部一致{ConfigSummary})")
+                    If ConfigFailed Then
+                        If Not IsAutoStartup Then Hint($"实例「{TargetInst.Name}」Config 同步未成功{ConfigSummary}", HintType.Red)
+                    ElseIf Not IsAutoStartup OrElse ConfigSummary <> "" Then
+                        Hint($"实例「{TargetInst.Name}」已同步至 r{Snap.Revision}{ConfigSummary}", HintType.Green)
+                    End If
                 End If
             End If
         Finally
@@ -907,11 +968,10 @@ Public Module ModInstanceSync
                         WaitCount += 1
                     End While
 
-                    '确认已有好友数据后等待首轮后台拉取，避免与 StartPolling 并发双拉
+                    '确认已有好友数据后同步完成首轮拉取，确保订阅检查前已获取最新修订
                     Dim D = ModFriends.GetData()
                     If D.Friends.Any() OrElse D.Groups.Any() Then
-                        ModFriends.TriggerImmediatePoll(Force:=True)
-                        Thread.Sleep(600)
+                        ModFriends.PollOnce()
                     End If
 
                     Dim Bindings = GetBindings().Where(Function(b) b.AutoSyncOnStartup).ToList()

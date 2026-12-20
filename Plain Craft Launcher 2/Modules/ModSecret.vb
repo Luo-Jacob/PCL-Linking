@@ -581,7 +581,7 @@ Friend Module ModSecret
     ''' </summary>
     Friend Sub ThemeCheckAll(EffectSetup As Boolean)
         Try
-            ThemeNow = 0
+            ThemeNow = -1
             ApplyThemePreset(0)
         Catch ex As Exception
             Logger.Error(ex, "初始化主题失败")

@@ -154,6 +154,9 @@ Public Module EasyTierSideChannelCore
                 If EntryCount > MaxEntries Then Throw New InvalidDataException($"压缩包内文件数量超过 {MaxEntries} 安全上限！")
                 Dim Rel = Entry.FullName.Replace("/"c, "\"c).TrimStart("\"c)
                 If String.IsNullOrEmpty(Rel) Then Continue For
+                If Rel.IndexOf(ChrW(0)) >= 0 OrElse Rel.Contains(":") Then
+                    Throw New InvalidDataException($"检测到不安全的路径条目（含非法字符或备用数据流）：{Entry.FullName}")
+                End If
                 Dim FullDest = Path.GetFullPath(Path.Combine(StagingRoot, Rel))
                 If Not FullDest.StartsWith(StagingRoot, StringComparison.OrdinalIgnoreCase) Then
                     Throw New InvalidDataException($"检测到不安全的路径穿越条目：{Entry.FullName}")
@@ -730,8 +733,13 @@ Public Module EasyTierSideChannelCore
                                         ExtractWorldSaveZipSafely(Decision.TempReceivePath, FinalPath, DeleteZipAfter:=True)
                                     ElseIf Not FinalPath.Equals(Decision.TempReceivePath, StringComparison.OrdinalIgnoreCase) Then
                                         Directory.CreateDirectory(Path.GetDirectoryName(FinalPath))
-                                        If File.Exists(FinalPath) Then File.Delete(FinalPath)
-                                        File.Move(Decision.TempReceivePath, FinalPath)
+                                        If String.Equals(Path.GetPathRoot(Path.GetFullPath(Decision.TempReceivePath)), Path.GetPathRoot(Path.GetFullPath(FinalPath)), StringComparison.OrdinalIgnoreCase) Then
+                                            If File.Exists(FinalPath) Then File.Delete(FinalPath)
+                                            File.Move(Decision.TempReceivePath, FinalPath)
+                                        Else
+                                            File.Copy(Decision.TempReceivePath, FinalPath, True)
+                                            Try : File.Delete(Decision.TempReceivePath) : Catch : End Try
+                                        End If
                                     End If
                                     SendEncryptedFrame(Ns, Keys.AuthKey, Keys.AesKey, SideMsgType.TransferResultAck, New JObject From {{"ok", True}}.ToString(Formatting.None))
                                     _Callbacks.OnPushCompleted?.Invoke(ReqOffer, True, FinalPath, "")
@@ -832,12 +840,19 @@ Public Module EasyTierSideChannelCore
 
     Private Function ConnectAndHandshake(Port As Integer, Secret As String, TimeoutMs As Integer) As (Client As TcpClient, Stream As NetworkStream, AuthKey As Byte(), AesKey As Byte())
         Dim Tcp As New TcpClient()
-        Dim AsyncRes = Tcp.BeginConnect(IPAddress.Loopback, Port, Nothing, Nothing)
-        If Not AsyncRes.AsyncWaitHandle.WaitOne(TimeoutMs) Then
+        Try
+            Dim AsyncRes = Tcp.BeginConnect(IPAddress.Loopback, Port, Nothing, Nothing)
+            Using Wh = AsyncRes.AsyncWaitHandle
+                If Not Wh.WaitOne(TimeoutMs) Then
+                    Tcp.Close()
+                    Throw New TimeoutException($"连接虚网辅助通道 (127.0.0.1:{Port}) 超时")
+                End If
+            End Using
+            Tcp.EndConnect(AsyncRes)
+        Catch
             Tcp.Close()
-            Throw New TimeoutException($"连接虚网辅助通道 (127.0.0.1:{Port}) 超时")
-        End If
-        Tcp.EndConnect(AsyncRes)
+            Throw
+        End Try
         Tcp.ReceiveTimeout = TimeoutMs
         Tcp.SendTimeout = TimeoutMs
         Tcp.NoDelay = True
@@ -929,8 +944,9 @@ Public Module EasyTierSideChannelCore
             Directory.CreateDirectory(StagingDir)
             Dim ExtractedCount = ExtractZipToStagingSafely(TmpZip, StagingDir, 50000, 128L * 1024 * 1024)
 
-            If Directory.Exists(DestFull) AndAlso Directory.EnumerateFiles(DestFull, "*", SearchOption.AllDirectories).Any() Then
-                If Not String.IsNullOrWhiteSpace(BackupRootDir) Then
+            Dim TempOldDir As String = Nothing
+            If Directory.Exists(DestFull) Then
+                If Directory.EnumerateFiles(DestFull, "*", SearchOption.AllDirectories).Any() AndAlso Not String.IsNullOrWhiteSpace(BackupRootDir) Then
                     Directory.CreateDirectory(BackupRootDir)
                     BackupZipPath = Path.Combine(BackupRootDir, $"ConfigBackup_{DateTime.Now:yyyyMMdd_HHmmss}.zip")
                     PackDirectoryToZip(DestFull, BackupZipPath, SkipSessionLock:=False)
@@ -942,12 +958,21 @@ Public Module EasyTierSideChannelCore
                     Catch
                     End Try
                 End If
-                Directory.Delete(DestFull, True)
-            ElseIf Directory.Exists(DestFull) Then
-                Directory.Delete(DestFull, True)
+                TempOldDir = Path.Combine(ParentDir, $".pcl_cfg_old_{Guid.NewGuid().ToString("N").Substring(0, 8)}")
+                Directory.Move(DestFull, TempOldDir)
             End If
 
-            Directory.Move(StagingDir, DestFull)
+            Try
+                Directory.Move(StagingDir, DestFull)
+            Catch
+                If Not String.IsNullOrEmpty(TempOldDir) AndAlso Directory.Exists(TempOldDir) AndAlso Not Directory.Exists(DestFull) Then
+                    Try : Directory.Move(TempOldDir, DestFull) : Catch : End Try
+                End If
+                Throw
+            End Try
+            If Not String.IsNullOrEmpty(TempOldDir) AndAlso Directory.Exists(TempOldDir) Then
+                Try : Directory.Delete(TempOldDir, True) : Catch : End Try
+            End If
             Return (ExtractedCount, BackupZipPath)
         Finally
             Try

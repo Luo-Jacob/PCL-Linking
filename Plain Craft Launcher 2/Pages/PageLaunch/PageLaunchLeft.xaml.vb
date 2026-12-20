@@ -438,7 +438,7 @@ Finish:
                 ElseIf Settings.Get(Of String)("LoginLegacyName") = "" Then
                     Return ("0", "")
                 Else
-                    Return ("0", If(Settings.Get(Of String)("LoginLegacyName").ToString.BeforeFirst("¨"), ""))
+                    Return ("0", If(If(Settings.Get(Of String)("LoginLegacyName"), "").BeforeFirst("¨"), ""))
                 End If
             Case Else
                 Return (Type.ToString, "")

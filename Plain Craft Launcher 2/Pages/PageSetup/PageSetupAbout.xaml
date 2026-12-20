@@ -41,7 +41,7 @@
                         <TextBlock x:Name="LabSoftwareName" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Text="PCL Linking修改版" />
 
                         <TextBlock Grid.Row="1" VerticalAlignment="Center" Opacity="0.75" Text="当前版本" Margin="0,0,18,0" />
-                        <TextBlock x:Name="LabVersion" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Text="v 1.4.0" />
+                        <TextBlock x:Name="LabVersion" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Text="v 1.4.1" />
 
                         <TextBlock Grid.Row="2" VerticalAlignment="Top" Margin="0,4,18,0" Opacity="0.75" Text="开源衍生" />
                         <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,4,0,6" TextWrapping="Wrap" LineHeight="20"
@@ -70,6 +70,19 @@
                     </WrapPanel>
                     <TextBlock x:Name="LabUpdateStatus" FontSize="12" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap"
                                Text="仓库：Luo-Jacob/PCL-Linking（默认在检测到 GitHub Releases 新版后自动核验 SHA-256 下载并覆盖重启）。" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard x:Name="CardStartupLock" Margin="0,0,0,15" Title="启动器密码锁" IsSwapped="True" CanSwap="True">
+                <StackPanel Margin="25,40,25,18">
+                    <TextBlock x:Name="LabStartupLockStatus" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Text="当前状态：未开启启动器密码锁" />
+                    <TextBlock Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,12"
+                               Text="开启后，每次打开 PCL Linking 必须输入正确密码才能进入主界面，密码正确前无法看到任何功能。若忘记密码，删除同目录下的 PCL Linking 文件夹即可解除（但 PCL Linking 的设置也会一并清除）。" />
+                    <WrapPanel>
+                        <local:MyButton x:Name="BtnSetStartupLock" Text="设置 / 修改启动密码" MinWidth="156" Height="30" Padding="14,0" ColorType="Highlight" Margin="0,0,12,4" />
+                        <local:MyButton x:Name="BtnDisableStartupLock" Text="关闭密码锁" MinWidth="112" Height="30" Padding="14,0" ColorType="Red" Margin="0,0,0,4" Visibility="Collapsed" />
+                    </WrapPanel>
                 </StackPanel>
             </local:MyCard>
 
@@ -146,7 +159,7 @@
             </local:MyCard>
 
             <TextBlock x:Name="LabFooterVersion" HorizontalAlignment="Center" Margin="0,-5,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.0 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.1 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

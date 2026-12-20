@@ -86,7 +86,7 @@ Public Module ModMinecraft
 #Region "读取自定义（Custom）文件夹，可能没有结果"
 
             '格式：TMZ 12>C://xxx/xx/|Test>D://xxx/xx/|名称>路径
-            For Each Folder As String In Settings.Get(Of String)("LaunchFolders").ToString.Split("|"c, True)
+            For Each Folder As String In If(Settings.Get(Of String)("LaunchFolders"), "").Split("|"c, True)
                 If Folder = "" Then Continue For
                 If Not Folder.Contains(">") OrElse Not Folder.EndsWithF("\") Then
                     Hint("无效的 Minecraft 文件夹：" & Folder, HintType.Red)

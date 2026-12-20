@@ -129,6 +129,7 @@ Public Module OptionsKeybindCore
 
         Dim RemainingToAppend As New Dictionary(Of String, String)(SelectedEntries, StringComparer.Ordinal)
         Dim OutputLines As New List(Of String)(ExistingLines.Count + SelectedEntries.Count)
+        Dim WrittenCount As Integer = 0
 
         For Each Line In ExistingLines
             Dim Key As String = Nothing
@@ -136,6 +137,7 @@ Public Module OptionsKeybindCore
             If TryParseOptionLine(Line, Key, Value) AndAlso RemainingToAppend.ContainsKey(Key) Then
                 OutputLines.Add(Key & ":" & RemainingToAppend(Key))
                 RemainingToAppend.Remove(Key)
+                WrittenCount += 1
             Else
                 OutputLines.Add(Line)
             End If
@@ -143,10 +145,11 @@ Public Module OptionsKeybindCore
 
         For Each Kv In RemainingToAppend
             OutputLines.Add(Kv.Key & ":" & Kv.Value)
+            WrittenCount += 1
         Next
 
         WriteLinesAtomically(TargetPath, OutputLines)
-        Return (SelectedEntries.Count, BackupPath)
+        Return (WrittenCount, BackupPath)
     End Function
 
     ''' <summary>
@@ -213,8 +216,9 @@ Public Module OptionsKeybindCore
                     If Not Entry.IsVanilla Then KeysToUnbind.Add(Entry.OptionKey)
                 Next
             Else
-                For I = 1 To Group.Entries.Count - 1
-                    KeysToUnbind.Add(Group.Entries(I).OptionKey)
+                Dim Ordered = Group.Entries.OrderBy(Function(E) E.OptionKey, StringComparer.OrdinalIgnoreCase).ToList()
+                For I = 1 To Ordered.Count - 1
+                    KeysToUnbind.Add(Ordered(I).OptionKey)
                 Next
             End If
         Next
@@ -243,10 +247,14 @@ Public Module OptionsKeybindCore
         Return (UnboundCount, BackupPath)
     End Function
 
+    Private ReadOnly ExcludedFromAllScope As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+        "version", "resourcePacks", "incompatibleResourcePacks", "lastServer", "lang"
+    }
+
     Private Function ShouldIncludeInScope(Key As String, Scope As String) As Boolean
         Select Case Scope
             Case "all"
-                Return True
+                Return Not ExcludedFromAllScope.Contains(Key)
             Case "keybinds_video_audio"
                 Dim Cat = ClassifyOptionKey(Key)
                 Return Cat = "keybinds" OrElse Cat = "video" OrElse Cat = "audio"
@@ -266,7 +274,10 @@ Public Module OptionsKeybindCore
 
     Private Function ParseOptionsDictionary(FilePath As String) As Dictionary(Of String, String)
         Dim Map As New Dictionary(Of String, String)(StringComparer.Ordinal)
-        For Each Line In File.ReadAllLines(FilePath, Utf8NoBom)
+        Dim Lines = File.ReadAllLines(FilePath, Utf8NoBom)
+        For idx As Integer = 0 To Lines.Length - 1
+            Dim Line = Lines(idx)
+            If idx = 0 AndAlso Line.StartsWith(ChrW(&HFEFF)) Then Line = Line.TrimStart(ChrW(&HFEFF))
             Dim Key As String = Nothing
             Dim Value As String = Nothing
             If TryParseOptionLine(Line, Key, Value) Then

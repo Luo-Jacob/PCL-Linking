@@ -159,15 +159,18 @@ Public Module ThirdPartyModpackCore
             $"https://api.modpacks.ch/public/modpack/search/{Limit}?term={Uri.EscapeDataString(Q)}")
         Dim SearchRaw = HttpGetJson(Url)
         Dim Ids = ParseFtbSearchJson(SearchRaw)
-        Dim Results As New List(Of ThirdPartyPackSummary)
-        For Each PackId In Ids.Take(Limit)
-            Try
-                Dim DetailRaw = HttpGetJson($"https://api.modpacks.ch/public/modpack/{PackId}")
-                Results.Add(ParseFtbPackDetailJson(DetailRaw))
-            Catch
-            End Try
-        Next
-        Return Results
+        Dim IdsToFetch = Ids.Take(Limit).ToList()
+        Dim Bag As New Concurrent.ConcurrentBag(Of ThirdPartyPackSummary)
+        Dim Opts As New Threading.Tasks.ParallelOptions With {.MaxDegreeOfParallelism = 4}
+        Threading.Tasks.Parallel.ForEach(IdsToFetch, Opts,
+            Sub(PackId)
+                Try
+                    Dim DetailRaw = HttpGetJson($"https://api.modpacks.ch/public/modpack/{PackId}")
+                    Bag.Add(ParseFtbPackDetailJson(DetailRaw))
+                Catch
+                End Try
+            End Sub)
+        Return Bag.ToList()
     End Function
 
     Public Function FetchFtbVersionManifest(PackId As String, VersionId As String, PackName As String) As ThirdPartyPackVersionManifest

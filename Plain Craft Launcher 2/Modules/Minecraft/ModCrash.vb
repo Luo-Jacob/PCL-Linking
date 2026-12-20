@@ -200,12 +200,17 @@ Extracted:
                         '获取文件的修改日期
                         Dim DatedFiles As New SortedList(Of Date, KeyValuePair(Of String, String()))()
                         For Each File In SelectedFiles
+                            Dim KeyTime As Date
                             Try
-                                DatedFiles.Add(FileUtils.GetInfo(File.Key).LastWriteTime, File)
+                                KeyTime = FileUtils.GetInfo(File.Key).LastWriteTime
                             Catch ex As Exception
                                 Logger.Warn(ex, "获取日志文件修改时间失败")
-                                DatedFiles.Add(New Date(1900, 1, 1), File)
+                                KeyTime = New Date(1900, 1, 1)
                             End Try
+                            While DatedFiles.ContainsKey(KeyTime)
+                                KeyTime = KeyTime.AddTicks(1)
+                            End While
+                            DatedFiles.Add(KeyTime, File)
                         Next
                         '输出最新的文件
                         Dim NewestFile As KeyValuePair(Of String, String()) = DatedFiles.Last.Value

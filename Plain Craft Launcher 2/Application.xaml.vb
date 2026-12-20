@@ -9,6 +9,7 @@ Public Class Application
     Private Sub Application_Startup(sender As Object, e As StartupEventArgs) Handles Me.Startup
         Try
             '核心初始化
+            RegisterGlobalExceptionHandlers()
             MeloongCore.Main.Init("PCL Linking")
             MeloongCore.Wpf.Main.Init()
             PendingCliLaunch = ParseLaunchCliArgs(e.Args)
@@ -79,6 +80,22 @@ RetryCacheCheck:
                 ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol Or SecurityProtocolType.Tls12
             End If
             ShouldValidateSslCertificateOnLogin(Settings.Get(Of Boolean)("ToolDownloadCert"))
+            '可选启动器密码锁：验证通过前不显示闪屏或主界面任何功能（不允许任何参数绕过）
+            If Settings.Get(Of Boolean)("SystemStartupLockEnabled") Then
+                Dim LockHash As String = If(Settings.Get(Of String)("SystemStartupLockHash"), "").Trim()
+                If String.IsNullOrEmpty(LockHash) Then
+                    MsgBox("检测到启动器密码锁已开启，但校验数据缺失或损坏！为保护启动器安全已阻止进入。" & vbCrLf & "如确认重置，请删除同级目录下的 PCL Linking 文件夹（设置也会一并清除）。", MsgBoxStyle.Critical, "PCL Linking 启动验证")
+                    FormMain.EndProgramForce(ProcessReturnValues.Cancel)
+                End If
+                Dim PromptRes = PageSetupAbout.ShowStartupPasswordPrompt(
+                    LocalizationCore.TranslateText("PCL Linking 启动验证"),
+                    LocalizationCore.TranslateText("请输入启动器密码以解锁（删除 PCL Linking 文件夹可重置，但设置也会一并清除）："),
+                    VerifyAgainstHash:=LockHash,
+                    RequireConfirm:=False)
+                If Not PromptRes.Ok Then
+                    FormMain.EndProgramForce(ProcessReturnValues.Cancel)
+                End If
+            End If
             '设置初始窗口
             If Settings.Get(Of Boolean)("UiLauncherLogo") Then
                 FrmStart = New SplashScreen("Images/splash.png") 'PCL Linking：启动闪屏改用菱形图标
@@ -158,6 +175,25 @@ RetryCacheCheck:
     End Sub
 
     '异常
+    Private Sub RegisterGlobalExceptionHandlers()
+        AddHandler AppDomain.CurrentDomain.UnhandledException,
+            Sub(s, args)
+                Try
+                    Dim ex = TryCast(args.ExceptionObject, Exception)
+                    If ex IsNot Nothing Then Logger.Error(ex, "捕获到未处理的后台域异常")
+                Catch
+                End Try
+            End Sub
+        AddHandler TaskScheduler.UnobservedTaskException,
+            Sub(s, args)
+                Try
+                    Logger.Warn(args.Exception, "捕获到未观察的任务异常")
+                    args.SetObserved()
+                Catch
+                End Try
+            End Sub
+    End Sub
+
     Private Sub Application_DispatcherUnhandledException(sender As Object, e As DispatcherUnhandledExceptionEventArgs) Handles Me.DispatcherUnhandledException
         On Error Resume Next
         '触发页面的 Dispatcher
@@ -207,7 +243,129 @@ RetryCacheCheck:
             Return LazyAssembly.Value
         End Function
     End Sub
+    Private Shared ReadOnly SolidBundle As New Lazy(Of Dictionary(Of String, Byte()))(AddressOf LoadSolidBundle, LazyThreadSafetyMode.ExecutionAndPublication)
+
+    Private Shared Function LoadSolidBundle() As Dictionary(Of String, Byte())
+        Dim Dict As New Dictionary(Of String, Byte())(StringComparer.Ordinal)
+        Using S = Assembly.GetExecutingAssembly().GetManifestResourceStream("PCL.Compressed.Solid.deflate")
+            If S Is Nothing Then Return Dict
+            Using Ds As New DeflateStream(S, CompressionMode.Decompress), Br As New BinaryReader(Ds, System.Text.Encoding.UTF8)
+                Dim Count = Br.ReadInt32()
+                For i As Integer = 0 To Count - 1
+                    Dim KeyLen = Br.ReadInt32()
+                    Dim Key = System.Text.Encoding.UTF8.GetString(Br.ReadBytes(KeyLen))
+                    Dim DataLen = Br.ReadInt32()
+                    Dict(Key) = Br.ReadBytes(DataLen)
+                Next
+            End Using
+        End Using
+        Return Dict
+    End Function
+
+    Private Shared Function ComputeSha256HexUpper(Bytes As Byte()) As String
+        Using Sha = System.Security.Cryptography.SHA256.Create()
+            Return BitConverter.ToString(Sha.ComputeHash(Bytes)).Replace("-", "").ToUpperInvariant()
+        End Using
+    End Function
+
+    Private Shared Function EnsureOnDemandRuntimeFile(Key As String) As Byte()
+        Dim FileName As String
+        Dim ExpectedSha As String
+        Dim Urls As String()
+        Dim IsZip As Boolean = False
+        Dim ZipEntrySuffix As String = ""
+
+        Select Case Key
+            Case "NAudio"
+                FileName = "NAudio.dll"
+                ExpectedSha = "332D9CAF9C0172AABD7FF8CA909967D31DC17329B64B65D1FB13B84C6CA5A729"
+                IsZip = True
+                ZipEntrySuffix = "lib/net35/NAudio.dll"
+                Urls = {
+                    "https://api.nuget.org/v3-flatcontainer/naudio/1.7.3/naudio.1.7.3.nupkg",
+                    "https://raw.githubusercontent.com/Luo-Jacob/PCL-Linking/main/Plain%20Craft%20Launcher%202/Resources/NAudio.dll"
+                }
+            Case "Imazen.WebP"
+                FileName = "Imazen.WebP.dll"
+                ExpectedSha = "4BB54A73BA8957FD71772DA3D499944BDE1337B08668EC5ED5909EA2B2E45AD1"
+                IsZip = True
+                ZipEntrySuffix = "Imazen.WebP.dll"
+                Urls = {
+                    "https://api.nuget.org/v3-flatcontainer/imazen.webp/10.0.1/imazen.webp.10.0.1.nupkg",
+                    "https://raw.githubusercontent.com/Luo-Jacob/PCL-Linking/main/Plain%20Craft%20Launcher%202/Resources/Imazen.WebP.dll"
+                }
+            Case "libwebp64"
+                FileName = "libwebp64.dll"
+                ExpectedSha = "DC14A3500D5A7763191D1CED09EFBEEB7DBE79A762811EA2CDB1D2F47F1032A6"
+                Urls = {
+                    "https://raw.githubusercontent.com/Luo-Jacob/PCL-Linking/main/Plain%20Craft%20Launcher%202/Resources/libwebp64.dll"
+                }
+            Case Else
+                Return Nothing
+        End Select
+
+        Dim RuntimeDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "PCL Linking", "Runtime")
+        Dim LocalPath = Path.Combine(RuntimeDir, FileName)
+        Try
+            If File.Exists(LocalPath) Then
+                Dim Cached = File.ReadAllBytes(LocalPath)
+                If String.Equals(ComputeSha256HexUpper(Cached), ExpectedSha, StringComparison.OrdinalIgnoreCase) Then
+                    Return Cached
+                End If
+            End If
+        Catch
+        End Try
+
+        Try
+            System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12 Or CType(12288, System.Net.SecurityProtocolType)
+        Catch
+            System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
+        End Try
+
+        For Each Url In Urls
+            Try
+                Dim Downloaded As Byte()
+                Using Wc As New System.Net.WebClient()
+                    Wc.Headers.Add("User-Agent", "PCL-Linking")
+                    Downloaded = Wc.DownloadData(Url)
+                End Using
+                Dim Extracted As Byte() = Downloaded
+                If IsZip AndAlso Url.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) Then
+                    Extracted = Nothing
+                    Using Ms As New MemoryStream(Downloaded), Zip As New ZipArchive(Ms, ZipArchiveMode.Read)
+                        For Each Entry In Zip.Entries
+                            If Entry.FullName.EndsWith(ZipEntrySuffix, StringComparison.OrdinalIgnoreCase) Then
+                                Using Es = Entry.Open(), OutMs As New MemoryStream()
+                                    Es.CopyTo(OutMs)
+                                    Extracted = OutMs.ToArray()
+                                End Using
+                                Exit For
+                            End If
+                        Next
+                    End Using
+                End If
+                If Extracted IsNot Nothing AndAlso String.Equals(ComputeSha256HexUpper(Extracted), ExpectedSha, StringComparison.OrdinalIgnoreCase) Then
+                    Try
+                        Directory.CreateDirectory(RuntimeDir)
+                        File.WriteAllBytes(LocalPath, Extracted)
+                    Catch
+                    End Try
+                    Return Extracted
+                End If
+            Catch
+            End Try
+        Next
+        Throw New FileNotFoundException($"未能下载或校验按需运行库 {FileName}（SHA-256 校验未通过或网络不可达）。", LocalPath)
+    End Function
+
     Private Shared Function LoadEmbeddedPayload(Key As String) As Byte()
+        If Key = "NAudio" OrElse Key = "Imazen.WebP" OrElse Key = "libwebp64" Then
+            Return EnsureOnDemandRuntimeFile(Key)
+        End If
+        Dim BundleBytes As Byte() = Nothing
+        If SolidBundle.Value.TryGetValue(Key, BundleBytes) AndAlso BundleBytes IsNot Nothing Then
+            Return BundleBytes
+        End If
         Dim ResName = "PCL.Compressed." & Key & ".deflate"
         Using S = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResName)
             If S IsNot Nothing Then
@@ -226,7 +384,14 @@ RetryCacheCheck:
             Environment.SetEnvironmentVariable("PATH", PureDir & ";" & CurrentPath, EnvironmentVariableTarget.Process)
         End If
         Try
-            ExtractResources(PathPure.Value & "libwebp.dll", "libwebp64")
+            Dim DestPath = PathPure.Value & "libwebp.dll"
+            If Not File.Exists(DestPath) Then
+                Dim Bytes = EnsureOnDemandRuntimeFile("libwebp64")
+                If Bytes IsNot Nothing AndAlso Bytes.Length > 0 Then
+                    Directory.CreateDirectory(PathPure.Value)
+                    File.WriteAllBytes(DestPath, Bytes)
+                End If
+            End If
         Catch ex As Exception
             Logger.Warn(ex, "写入 libwebp.dll 失败") '防止同时加载多个图片时，同时写入文件导致文件占用，进而导致崩溃
         End Try
@@ -256,8 +421,8 @@ RetryCacheCheck:
             Dim EmailToRemove As String = If(sender.Tag, "").ToString()
             Dim Emails As New List(Of String)
             Dim Passes As New List(Of String)
-            Dim RawEmails As String = Settings.Get(Of String)("LoginAuthEmail").ToString
-            Dim RawPasses As String = Settings.Get(Of String)("LoginAuthPass").ToString
+            Dim RawEmails As String = If(Settings.Get(Of String)("LoginAuthEmail"), "")
+            Dim RawPasses As String = If(Settings.Get(Of String)("LoginAuthPass"), "")
             If Not String.IsNullOrEmpty(RawEmails) Then Emails.AddRange(RawEmails.Split("¨"c))
             If Not String.IsNullOrEmpty(RawPasses) Then Passes.AddRange(RawPasses.Split("¨"c))
             Dim RemoveIdx As Integer = Emails.IndexOf(EmailToRemove)
@@ -280,7 +445,7 @@ RetryCacheCheck:
         End If
         '离线登录：从保存的账号列表里移除被点击的那个名字
         Dim Names As New List(Of String)
-        Names.AddRange(Settings.Get(Of String)("LoginLegacyName").ToString.Split("¨"))
+        Names.AddRange(If(Settings.Get(Of String)("LoginLegacyName"), "").Split("¨"c))
         Names.Remove(If(sender.Tag, "").ToString())
         Settings.Set("LoginLegacyName", Names.Join("¨"c))
         If FrmLoginLegacy IsNot Nothing Then

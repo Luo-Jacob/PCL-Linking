@@ -6,12 +6,12 @@ Public Module ModBase
 #Region "声明"
 
     '下列版本信息由更新器自动修改
-    Public Const VersionBaseName As String = "v 1.4.0" '显示用版本名
+    Public Const VersionBaseName As String = "v 1.4.1" '显示用版本名
     Public Const CommitHash As String = "" 'Commit Hash，由 GitHub Workflow 自动替换
 #If RELEASE Then
-    Public Const VersionCode As Integer = 417 '正式版
+    Public Const VersionCode As Integer = 419 '正式版
 #Else
-    Public Const VersionCode As Integer = 418 '快照版
+    Public Const VersionCode As Integer = 420 '快照版
 #End If
 
     '版本信息
@@ -470,6 +470,34 @@ Public Module ModBase
     ''' <summary>
     ''' 将旧版存于 AppData\PCL Linking 的文件一次性迁移到程序同级 PCL Linking\ 文件夹（若目标尚未存在）。
     ''' </summary>
+    ''' <summary>
+    ''' 安全原子替换文件：目标存在时优先 File.Replace，若文件系统不支持（FAT32/exFAT）则自动降级为 Copy+Delete。
+    ''' </summary>
+    Public Sub SafeReplaceFile(TempPath As String, DestPath As String)
+        If String.IsNullOrWhiteSpace(TempPath) OrElse Not File.Exists(TempPath) Then Return
+        Dim DestDir = Path.GetDirectoryName(DestPath)
+        If Not String.IsNullOrEmpty(DestDir) AndAlso Not Directory.Exists(DestDir) Then Directory.CreateDirectory(DestDir)
+        If File.Exists(DestPath) Then
+            Try
+                File.Replace(TempPath, DestPath, Nothing, True)
+                Return
+            Catch
+                File.Copy(TempPath, DestPath, True)
+                Try : File.Delete(TempPath) : Catch : End Try
+                Return
+            End Try
+        Else
+            Try
+                File.Move(TempPath, DestPath)
+                Return
+            Catch
+                File.Copy(TempPath, DestPath, True)
+                Try : File.Delete(TempPath) : Catch : End Try
+                Return
+            End Try
+        End If
+    End Sub
+
     Public Function GetPortableDataPath(RelativePath As String) As String
         Dim PortablePath As String = Path.Combine(Paths.BaseThenName, RelativePath)
         Try
@@ -931,7 +959,9 @@ Public Module ModBase
         If RunInUi() Then
             Return Action()
         Else
-            Return Application.Current.Dispatcher.Invoke(Action)
+            Dim Disp = Application.Current?.Dispatcher
+            If Disp Is Nothing OrElse Disp.HasShutdownStarted OrElse Disp.HasShutdownFinished Then Return Nothing
+            Return Disp.Invoke(Action)
         End If
     End Function
     ''' <summary>
@@ -943,7 +973,9 @@ Public Module ModBase
         If RunInUi() Then
             Action()
         Else
-            Application.Current.Dispatcher.Invoke(Action)
+            Dim Disp = Application.Current?.Dispatcher
+            If Disp Is Nothing OrElse Disp.HasShutdownStarted OrElse Disp.HasShutdownFinished Then Return
+            Disp.Invoke(Action)
         End If
     End Sub
     ''' <summary>

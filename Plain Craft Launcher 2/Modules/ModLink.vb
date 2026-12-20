@@ -52,9 +52,7 @@ Public Module ModLink
     ''' </summary>
     Public ReadOnly LinkPeers As String() = {
         "tcp://us01.225284.xyz:11010",
-        "tcp://et-hk.clickor.click:11010",
-        "tcp://public.easytier.top:11010",
-        "tcp://public2.easytier.cn:54321"
+        "tcp://et-hk.clickor.click:11010"
     }
 
     ''' <summary>
@@ -277,13 +275,9 @@ Public Module ModLink
                 IO.Directory.CreateDirectory(ParentDir)
             End If
             Dim Json = Newtonsoft.Json.JsonConvert.SerializeObject(Bookmarks, Newtonsoft.Json.Formatting.Indented)
-            Dim TmpPath = JsonPath & ".tmp"
+            Dim TmpPath = JsonPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
             IO.File.WriteAllText(TmpPath, Json, New Text.UTF8Encoding(False))
-            If IO.File.Exists(JsonPath) Then
-                IO.File.Replace(TmpPath, JsonPath, Nothing, True)
-            Else
-                IO.File.Move(TmpPath, JsonPath)
-            End If
+            SafeReplaceFile(TmpPath, JsonPath)
         Catch ex As Exception
             Logger.Warn(ex, "保存联机房间收藏/历史记录失败")
         End Try

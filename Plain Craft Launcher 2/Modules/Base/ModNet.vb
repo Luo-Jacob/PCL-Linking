@@ -357,10 +357,22 @@ Retry:
     End Function
 
     Public Sub ReloadProxySettings()
+        Dim OldReq As HttpClient = Nothing
+        Dim OldThread As HttpClient = Nothing
         SyncLock RequestClientLock
+            OldReq = RequestClient
+            OldThread = ThreadClient
             RequestClient = Nothing
             ThreadClient = Nothing
         End SyncLock
+        If OldReq IsNot Nothing OrElse OldThread IsNot Nothing Then
+            RunInNewThread(
+                Sub()
+                    Thread.Sleep(5000)
+                    Try : OldReq?.Dispose() : Catch : End Try
+                    Try : OldThread?.Dispose() : Catch : End Try
+                End Sub, "Dispose Old HttpClients")
+        End If
     End Sub
 
 #End Region

@@ -1,5 +1,7 @@
 Imports System.Diagnostics
 Imports System.IO
+Imports System.Security.Cryptography
+Imports System.Windows.Media
 
 Public Class PageSetupAbout
 
@@ -17,7 +19,252 @@ Public Class PageSetupAbout
             IsSyncingAutoUpdate = False
         End Try
         RefreshRollbackButton()
+        RefreshStartupLockUi()
     End Sub
+
+    Private Sub RefreshStartupLockUi()
+        If LabStartupLockStatus Is Nothing Then Return
+        Dim Enabled = Settings.Get(Of Boolean)("SystemStartupLockEnabled") AndAlso Not String.IsNullOrWhiteSpace(Settings.Get(Of String)("SystemStartupLockHash"))
+        LabStartupLockStatus.Text = LocalizationCore.TranslateText(If(Enabled, "当前状态：已开启启动器密码锁", "当前状态：未开启启动器密码锁"))
+        If BtnDisableStartupLock IsNot Nothing Then
+            BtnDisableStartupLock.Visibility = If(Enabled, Visibility.Visible, Visibility.Collapsed)
+        End If
+    End Sub
+
+    Private Sub BtnSetStartupLock_Click() Handles BtnSetStartupLock.Click
+        Dim CurEnabled = Settings.Get(Of Boolean)("SystemStartupLockEnabled") AndAlso Not String.IsNullOrWhiteSpace(Settings.Get(Of String)("SystemStartupLockHash"))
+        If CurEnabled Then
+            Dim CheckOld = ShowStartupPasswordPrompt(
+                LocalizationCore.TranslateText("验证当前启动密码"),
+                LocalizationCore.TranslateText("请输入当前启动器密码以继续修改："),
+                VerifyAgainstHash:=Settings.Get(Of String)("SystemStartupLockHash"),
+                RequireConfirm:=False,
+                OwnerWindow:=FrmMain)
+            If Not CheckOld.Ok Then Return
+        End If
+        Dim NewRes = ShowStartupPasswordPrompt(
+            LocalizationCore.TranslateText("设置启动器密码"),
+            LocalizationCore.TranslateText("请设置打开 PCL Linking 时需要输入的密码（请妥善牢记；忘记密码需删除 PCL Linking 文件夹重置）："),
+            VerifyAgainstHash:=Nothing,
+            RequireConfirm:=True,
+            OwnerWindow:=FrmMain)
+        If Not NewRes.Ok Then Return
+        Settings.Set("SystemStartupLockHash", ComputeStartupPasswordHash(NewRes.Password))
+        Settings.Set("SystemStartupLockEnabled", True)
+        RefreshStartupLockUi()
+        Hint("已开启启动器密码锁，下次打开 PCL Linking 时需要输入密码。", HintType.Green)
+    End Sub
+
+    Private Sub BtnDisableStartupLock_Click() Handles BtnDisableStartupLock.Click
+        Dim CurHash = If(Settings.Get(Of String)("SystemStartupLockHash"), "").Trim()
+        If Not String.IsNullOrEmpty(CurHash) Then
+            Dim CheckOld = ShowStartupPasswordPrompt(
+                LocalizationCore.TranslateText("关闭启动器密码锁"),
+                LocalizationCore.TranslateText("请输入当前启动器密码以确认关闭："),
+                VerifyAgainstHash:=CurHash,
+                RequireConfirm:=False,
+                OwnerWindow:=FrmMain)
+            If Not CheckOld.Ok Then Return
+        End If
+        Settings.Set("SystemStartupLockHash", "")
+        Settings.Set("SystemStartupLockEnabled", False)
+        RefreshStartupLockUi()
+        Hint("已关闭启动器密码锁。", HintType.Green)
+    End Sub
+
+    Public Shared Function ComputeStartupPasswordHash(Password As String) As String
+        Dim Salt(15) As Byte
+        Using Rng = New RNGCryptoServiceProvider()
+            Rng.GetBytes(Salt)
+        End Using
+        Const Iterations As Integer = 100000
+        Dim Derived(31) As Byte
+        Using Pbkdf2 = New Rfc2898DeriveBytes(If(Password, ""), Salt, Iterations)
+            Derived = Pbkdf2.GetBytes(32)
+        End Using
+        Return $"v1:{Convert.ToBase64String(Salt)}:{Convert.ToBase64String(Derived)}"
+    End Function
+
+    Public Shared Function VerifyStartupPassword(Password As String, StoredHash As String) As Boolean
+        If String.IsNullOrWhiteSpace(StoredHash) Then Return False
+        Try
+            Dim Parts = StoredHash.Trim().Split(":"c)
+            If Parts.Length <> 3 OrElse Parts(0) <> "v1" Then Return False
+            Dim Salt = Convert.FromBase64String(Parts(1))
+            Dim Expected = Convert.FromBase64String(Parts(2))
+            Const Iterations As Integer = 100000
+            Dim Actual As Byte()
+            Using Pbkdf2 = New Rfc2898DeriveBytes(If(Password, ""), Salt, Iterations)
+                Actual = Pbkdf2.GetBytes(Expected.Length)
+            End Using
+            If Actual.Length <> Expected.Length Then Return False
+            Dim Diff As Integer = 0
+            For i As Integer = 0 To Actual.Length - 1
+                Diff = Diff Or (CInt(Actual(i)) Xor CInt(Expected(i)))
+            Next
+            Return Diff = 0
+        Catch
+            Return False
+        End Try
+    End Function
+
+    Public Shared Function ShowStartupPasswordPrompt(TitleText As String, PromptText As String,
+                                                     VerifyAgainstHash As String,
+                                                     Optional RequireConfirm As Boolean = False,
+                                                     Optional OwnerWindow As Window = Nothing) As (Ok As Boolean, Password As String)
+        Dim IsDark As Boolean = False
+        Try
+            IsDark = IsThemeDark()
+        Catch
+        End Try
+        Dim BgBrush As New SolidColorBrush(If(IsDark, Color.FromRgb(28, 30, 36), Color.FromRgb(248, 250, 252)))
+        Dim FgBrush As New SolidColorBrush(If(IsDark, Color.FromRgb(235, 238, 244), Color.FromRgb(30, 41, 59)))
+        Dim SubBrush As New SolidColorBrush(If(IsDark, Color.FromRgb(176, 184, 196), Color.FromRgb(100, 116, 139)))
+        Dim InputBg As New SolidColorBrush(If(IsDark, Color.FromRgb(42, 45, 54), Colors.White))
+        Dim InputBorder As New SolidColorBrush(If(IsDark, Color.FromRgb(82, 90, 106), Color.FromRgb(203, 213, 225)))
+        Dim AccentBrush As New SolidColorBrush(Color.FromRgb(37, 99, 235))
+        Dim ErrBrush As New SolidColorBrush(Color.FromRgb(220, 38, 38))
+
+        Dim Dlg As New Window With {
+            .Title = TitleText,
+            .Width = 420,
+            .SizeToContent = SizeToContent.Height,
+            .ResizeMode = ResizeMode.NoResize,
+            .Background = BgBrush,
+            .WindowStartupLocation = If(OwnerWindow IsNot Nothing, WindowStartupLocation.CenterOwner, WindowStartupLocation.CenterScreen),
+            .Topmost = (OwnerWindow Is Nothing)
+        }
+        If OwnerWindow IsNot Nothing Then Dlg.Owner = OwnerWindow
+
+        Dim Root As New StackPanel With {.Margin = New Thickness(22, 18, 22, 18)}
+        Root.Children.Add(New TextBlock With {
+            .Text = TitleText,
+            .FontSize = 16,
+            .FontWeight = FontWeights.SemiBold,
+            .Foreground = FgBrush,
+            .Margin = New Thickness(0, 0, 0, 8)
+        })
+        Root.Children.Add(New TextBlock With {
+            .Text = PromptText,
+            .FontSize = 12.5,
+            .TextWrapping = TextWrapping.Wrap,
+            .LineHeight = 19,
+            .Foreground = SubBrush,
+            .Margin = New Thickness(0, 0, 0, 12)
+        })
+
+        Dim PwdBox As New PasswordBox With {
+            .Height = 32,
+            .FontSize = 13,
+            .Padding = New Thickness(8, 5, 8, 5),
+            .Background = InputBg,
+            .Foreground = FgBrush,
+            .BorderBrush = InputBorder,
+            .BorderThickness = New Thickness(1),
+            .Margin = New Thickness(0, 0, 0, 8)
+        }
+        Root.Children.Add(PwdBox)
+
+        Dim ConfirmBox As PasswordBox = Nothing
+        If RequireConfirm Then
+            Root.Children.Add(New TextBlock With {
+                .Text = LocalizationCore.TranslateText("请再次输入密码以确认："),
+                .FontSize = 12,
+                .Foreground = SubBrush,
+                .Margin = New Thickness(0, 2, 0, 6)
+            })
+            ConfirmBox = New PasswordBox With {
+                .Height = 32,
+                .FontSize = 13,
+                .Padding = New Thickness(8, 5, 8, 5),
+                .Background = InputBg,
+                .Foreground = FgBrush,
+                .BorderBrush = InputBorder,
+                .BorderThickness = New Thickness(1),
+                .Margin = New Thickness(0, 0, 0, 8)
+            }
+            Root.Children.Add(ConfirmBox)
+        End If
+
+        Dim LabErr As New TextBlock With {
+            .Foreground = ErrBrush,
+            .FontSize = 12,
+            .TextWrapping = TextWrapping.Wrap,
+            .Visibility = Visibility.Collapsed,
+            .Margin = New Thickness(0, 0, 0, 10)
+        }
+        Root.Children.Add(LabErr)
+
+        Dim BtnRow As New StackPanel With {
+            .Orientation = Orientation.Horizontal,
+            .HorizontalAlignment = HorizontalAlignment.Right,
+            .Margin = New Thickness(0, 4, 0, 0)
+        }
+        Dim BtnOk As New Button With {
+            .Content = LocalizationCore.TranslateText("确定"),
+            .Width = 92,
+            .Height = 30,
+            .Background = AccentBrush,
+            .Foreground = Brushes.White,
+            .BorderThickness = New Thickness(0),
+            .IsDefault = True,
+            .Margin = New Thickness(0, 0, 10, 0),
+            .Cursor = Cursors.Hand
+        }
+        Dim BtnCancel As New Button With {
+            .Content = LocalizationCore.TranslateText("取消"),
+            .Width = 84,
+            .Height = 30,
+            .Background = InputBg,
+            .Foreground = FgBrush,
+            .BorderBrush = InputBorder,
+            .BorderThickness = New Thickness(1),
+            .IsCancel = True,
+            .Cursor = Cursors.Hand
+        }
+
+        Dim ResultOk As Boolean = False
+        Dim ResultPwd As String = ""
+        AddHandler BtnOk.Click,
+            Sub()
+                Dim Entered = If(PwdBox.Password, "")
+                If Not String.IsNullOrEmpty(VerifyAgainstHash) Then
+                    If Not VerifyStartupPassword(Entered, VerifyAgainstHash) Then
+                        LabErr.Text = LocalizationCore.TranslateText("密码错误，请重试。")
+                        LabErr.Visibility = Visibility.Visible
+                        PwdBox.Clear()
+                        PwdBox.Focus()
+                        Return
+                    End If
+                Else
+                    If String.IsNullOrEmpty(Entered) Then
+                        LabErr.Text = LocalizationCore.TranslateText("密码不能为空。")
+                        LabErr.Visibility = Visibility.Visible
+                        PwdBox.Focus()
+                        Return
+                    End If
+                    If RequireConfirm AndAlso ConfirmBox IsNot Nothing AndAlso Not String.Equals(Entered, ConfirmBox.Password, StringComparison.Ordinal) Then
+                        LabErr.Text = LocalizationCore.TranslateText("两次输入的密码不一致。")
+                        LabErr.Visibility = Visibility.Visible
+                        ConfirmBox.Clear()
+                        ConfirmBox.Focus()
+                        Return
+                    End If
+                End If
+                ResultOk = True
+                ResultPwd = Entered
+                Dlg.DialogResult = True
+                Dlg.Close()
+            End Sub
+
+        BtnRow.Children.Add(BtnOk)
+        BtnRow.Children.Add(BtnCancel)
+        Root.Children.Add(BtnRow)
+        Dlg.Content = Root
+        AddHandler Dlg.Loaded, Sub() PwdBox.Focus()
+        Dlg.ShowDialog()
+        Return (ResultOk, ResultPwd)
+    End Function
 
     Private Sub RefreshRollbackButton()
         If BtnRollbackUpdate Is Nothing Then Return
@@ -114,10 +361,13 @@ Public Class PageSetupAbout
         CheckGitHubUpdateAsync(SilentIfLatest:=False, StatusControl:=LabUpdateStatus, ButtonControl:=BtnCheckUpdate)
     End Sub
 
+    Private Shared _UpdateRateLimitUntilUtc As DateTime = DateTime.MinValue
+
     Public Shared Sub CheckGitHubUpdateAsync(Optional SilentIfLatest As Boolean = False,
                                              Optional StatusControl As TextBlock = Nothing,
                                              Optional ButtonControl As MyButton = Nothing,
                                              Optional AutoDownloadAndApply As Boolean = False)
+        If SilentIfLatest AndAlso DateTime.UtcNow < _UpdateRateLimitUntilUtc Then Return
         If ButtonControl IsNot Nothing Then ButtonControl.IsEnabled = False
         If StatusControl IsNot Nothing Then StatusControl.Text = LocalizationCore.TranslateText("正在从 GitHub Releases 检查最新版本…")
         If Not SilentIfLatest Then Hint("正在检查 GitHub 最新版本…", HintType.Blue)
@@ -199,15 +449,23 @@ Public Class PageSetupAbout
                     End If
                 End Sub)
             Catch ex As Exception
-                Logger.Warn(ex, "检查 GitHub Releases 更新失败")
+                Dim IsRateLimited = TypeOf ex Is MeloongCore.HttpRequestCodeException AndAlso CInt(DirectCast(ex, MeloongCore.HttpRequestCodeException).StatusCode) = 403
+                If IsRateLimited Then
+                    _UpdateRateLimitUntilUtc = DateTime.UtcNow.AddMinutes(15)
+                    Logger.Warn("检查 GitHub Releases 更新触发速率限制（HTTP 403），15 分钟内暂停自动重试。")
+                Else
+                    Logger.Warn($"检查 GitHub Releases 更新失败：{ex.Message}")
+                End If
                 RunInUi(
                 Sub()
                     If ButtonControl IsNot Nothing Then ButtonControl.IsEnabled = True
                     If StatusControl IsNot Nothing Then
-                        StatusControl.Text = $"检查更新失败：{ex.Message}（若 GitHub 访问较慢可稍后重试，或手动访问 github.com/Luo-Jacob/PCL-Linking/releases）"
+                        StatusControl.Text = If(IsRateLimited,
+                            "GitHub API 暂时限流（403），请 15 分钟后重试或手动访问 Releases 页面。",
+                            $"检查更新失败：{ex.Message}（若 GitHub 访问较慢可稍后重试，或手动访问 github.com/Luo-Jacob/PCL-Linking/releases）")
                     End If
                     If Not SilentIfLatest Then
-                        Hint($"检查新版本失败：{ex.Message}", HintType.Red)
+                        Hint(If(IsRateLimited, "GitHub API 暂时限流（403），请稍后重试。", $"检查新版本失败：{ex.Message}"), HintType.Red)
                     End If
                 End Sub)
             End Try

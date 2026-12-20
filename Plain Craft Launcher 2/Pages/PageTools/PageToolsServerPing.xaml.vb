@@ -70,13 +70,9 @@ Public Class PageToolsServerPing
                 If Not String.IsNullOrEmpty(ParentDir) AndAlso Not Directory.Exists(ParentDir) Then
                     Directory.CreateDirectory(ParentDir)
                 End If
-                Dim TmpPath = JsonPath & ".tmp"
+                Dim TmpPath = JsonPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
                 File.WriteAllText(TmpPath, JsonConvert.SerializeObject(WatchItems, Formatting.Indented), New UTF8Encoding(False))
-                If File.Exists(JsonPath) Then
-                    File.Replace(TmpPath, JsonPath, Nothing, True)
-                Else
-                    File.Move(TmpPath, JsonPath)
-                End If
+                SafeReplaceFile(TmpPath, JsonPath)
             Catch ex As Exception
                 Logger.Warn(ex, "保存服务器关注列表失败")
             End Try

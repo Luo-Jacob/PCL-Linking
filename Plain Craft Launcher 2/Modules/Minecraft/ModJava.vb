@@ -423,7 +423,7 @@ Public Module ModJava
 
                         '确定要下载的目标 Java
                         Dim JavaToDownload As JavaDownloadInfo = Components.FirstOrDefault(
-                            Function(Comp) Comp.Java("version")("name").ToString = RecommendedComponent, '优先选择指定的 Component
+                            Function(Comp) String.Equals(Comp.ComponentName, RecommendedComponent, StringComparison.OrdinalIgnoreCase), '优先选择指定的 Component
                             Function(Comp) Range.Contains(Comp.JavaVersion))
                         If JavaToDownload Is Nothing Then
                             Logger.Warn($"Mojang 提供的 Java 列表中没有合适的 Java，无法自动下载")

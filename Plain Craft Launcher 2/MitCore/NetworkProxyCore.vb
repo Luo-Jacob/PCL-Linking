@@ -58,9 +58,7 @@ Public Module NetworkProxyCore
             Case ProxyMode.Direct
                 Handler.UseProxy = False
                 Handler.Proxy = Nothing
-                StopRelay()
             Case ProxyMode.Http
-                StopRelay()
                 Dim ProxyUri = BuildProxyUri(ProxyMode.Http, Host, Port)
                 Dim Wp As New WebProxy(ProxyUri)
                 If Not String.IsNullOrEmpty(User) Then
@@ -75,7 +73,6 @@ Public Module NetworkProxyCore
                 Handler.UseProxy = True
                 Handler.Proxy = New WebProxy($"http://127.0.0.1:{RelayPort}")
             Case Else
-                StopRelay()
                 Handler.UseProxy = True
                 Handler.Proxy = Nothing
         End Select
@@ -155,8 +152,8 @@ Public Module NetworkProxyCore
         Private Sub HandleConnection(LocalClient As TcpClient)
             Try
                 Using LocalClient
-                    LocalClient.ReceiveTimeout = 30000
-                    LocalClient.SendTimeout = 30000
+                    LocalClient.ReceiveTimeout = 120000
+                    LocalClient.SendTimeout = 120000
                     Using LocalStream = LocalClient.GetStream()
                         Dim HeaderBytes = ReadHttpHeaders(LocalStream)
                         If HeaderBytes.Length = 0 Then Return
@@ -188,8 +185,8 @@ Public Module NetworkProxyCore
 
                         Using RemoteSocks As New TcpClient()
                             RemoteSocks.Connect(_SocksHost, _SocksPort)
-                            RemoteSocks.ReceiveTimeout = 30000
-                            RemoteSocks.SendTimeout = 30000
+                            RemoteSocks.ReceiveTimeout = 120000
+                            RemoteSocks.SendTimeout = 120000
                             Using RemoteStream = RemoteSocks.GetStream()
                                 PerformSocks5Connect(RemoteStream, DestHost, DestPort)
                                 If Method = "CONNECT" Then
@@ -219,7 +216,7 @@ Public Module NetworkProxyCore
                                     End Try
                                 Catch
                                 End Try
-                                PumpDown.Join(2500)
+                                PumpDown.Join(30000)
                             End Using
                         End Using
                     End Using

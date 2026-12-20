@@ -106,13 +106,9 @@ Public Module ModSceneProfile
         If Not String.IsNullOrEmpty(ParentDir) AndAlso Not Directory.Exists(ParentDir) Then
             Directory.CreateDirectory(ParentDir)
         End If
-        Dim TmpPath = JsonPath & ".tmp"
+        Dim TmpPath = JsonPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
         File.WriteAllText(TmpPath, JsonConvert.SerializeObject(CustomProfiles, Formatting.Indented), New Text.UTF8Encoding(False))
-        If File.Exists(JsonPath) Then
-            File.Replace(TmpPath, JsonPath, Nothing, True)
-        Else
-            File.Move(TmpPath, JsonPath)
-        End If
+        SafeReplaceFile(TmpPath, JsonPath)
     End Sub
 
     Public Function SaveCurrentAsCustomProfile(Instance As McInstance, ProfileName As String) As SceneProfile
@@ -307,13 +303,9 @@ Public Module ModSceneProfile
                 Return
             End If
             Directory.CreateDirectory(Path.GetDirectoryName(P))
-            Dim TmpPath = P & ".tmp"
+            Dim TmpPath = P & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
             File.WriteAllText(TmpPath, JsonConvert.SerializeObject(Names.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), Formatting.Indented), New Text.UTF8Encoding(False))
-            If File.Exists(P) Then
-                File.Replace(TmpPath, P, Nothing, True)
-            Else
-                File.Move(TmpPath, P)
-            End If
+            SafeReplaceFile(TmpPath, P)
         Catch ex As Exception
             Logger.Warn(ex, "保存场景模式禁用 Mod 记录失败")
         End Try
@@ -342,6 +334,7 @@ Public Module ModSceneProfile
                         Changed.Add($"启用 {Path.GetFileName(Dest)}")
                     Else
                         If HasRecordedList Then StillDisabled.Add(BaseName)
+                        Logger.Warn($"启用场景 Mod 时目标已存在，已跳过：{Dest}")
                     End If
                 Catch ex As Exception
                     If HasRecordedList Then StillDisabled.Add(BaseName)
@@ -362,6 +355,8 @@ Public Module ModSceneProfile
                             File.Move(FilePath, Dest)
                             Changed.Add($"禁用 {Name}")
                             RecordedSet.Add(Name)
+                        Else
+                            Logger.Warn($"禁用场景 Mod 时目标已存在，已跳过：{Dest}")
                         End If
                     Catch ex As Exception
                         Logger.Warn(ex, $"禁用场景 Mod 状态失败: {FilePath}")

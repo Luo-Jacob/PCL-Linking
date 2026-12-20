@@ -3,6 +3,7 @@
 ' WebDAV (Alist / Nextcloud / Jianguoyun) and AWS SigV4 S3-compatible (Cloudflare R2 / MinIO / Aliyun OSS)
 ' streaming chunk uploaders and presigned URL generator (no PCL UI dependencies).
 
+Imports System.Globalization
 Imports System.IO
 Imports System.Net
 Imports System.Net.Http
@@ -82,6 +83,9 @@ Public Module CloudStorageCore
         OutDownloadUrl = ""
         Dim ErrMsg As String = Nothing
         If Not ValidateWebDavConfig(Cfg, ErrMsg) Then Return ErrMsg
+        If String.IsNullOrWhiteSpace(Cfg.PublicBaseUrl) Then
+            Return "请先在设置中填写 WebDAV「公开下载直链前缀 (PublicBaseUrl)」，以避免上传无法通过聊天分享的私密地址！"
+        End If
         If String.IsNullOrWhiteSpace(LocalFilePath) OrElse Not File.Exists(LocalFilePath) Then Return "待上传密文文件不存在！"
 
         Dim ObjectName = $"pcllk_{Guid.NewGuid().ToString("N").Substring(0, 12)}.bin"
@@ -112,7 +116,7 @@ Public Module CloudStorageCore
                                 If Not String.IsNullOrWhiteSpace(Cfg.PublicBaseUrl) Then
                                     OutDownloadUrl = Cfg.PublicBaseUrl.Trim().TrimEnd("/"c) & "/" & ObjectName
                                 Else
-                                    OutDownloadUrl = PutUrl
+                                    Return "WebDAV 上传成功，但未配置「公开下载直链前缀 (PublicBaseUrl)」，为避免泄露含鉴权的私密地址，请先在设置中填写公开直链前缀！"
                                 End If
                                 AppEventBus.Publish("storage.webdav.uploaded", "CloudStorageCore",
                                     New Newtonsoft.Json.Linq.JObject From {{"object", ObjectName}})
@@ -200,8 +204,8 @@ Public Module CloudStorageCore
         If Not ValidateS3Config(Cfg, ErrMsg) Then Throw New ArgumentException(ErrMsg)
 
         Dim NowUtc = If(UtcNowOverride.HasValue, UtcNowOverride.Value.ToUniversalTime(), DateTime.UtcNow)
-        Dim AmzDate = NowUtc.ToString("yyyyMMddTHHmmssZ")
-        Dim DateStamp = NowUtc.ToString("yyyyMMdd")
+        Dim AmzDate = NowUtc.ToString("yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture)
+        Dim DateStamp = NowUtc.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
         Dim Region = If(String.IsNullOrWhiteSpace(Cfg.Region), "auto", Cfg.Region.Trim())
         Dim ExpireSec = CLng(Math.Max(1, Math.Min(7, If(Cfg.PresignDays <= 0, 7, Cfg.PresignDays)))) * 86400L
 
@@ -243,8 +247,8 @@ Public Module CloudStorageCore
         For Attempt = 1 To 3
             Try
                 Dim NowUtc = DateTime.UtcNow
-                Dim AmzDate = NowUtc.ToString("yyyyMMddTHHmmssZ")
-                Dim DateStamp = NowUtc.ToString("yyyyMMdd")
+                Dim AmzDate = NowUtc.ToString("yyyyMMddTHHmmssZ", CultureInfo.InvariantCulture)
+                Dim DateStamp = NowUtc.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
                 Dim CredentialScope = $"{DateStamp}/{Region}/s3/aws4_request"
                 Dim CanonicalHeaders = $"host:{HostHeader}{vbLf}x-amz-content-sha256:{PayloadHash}{vbLf}x-amz-date:{AmzDate}{vbLf}"
                 Dim SignedHeaders = "host;x-amz-content-sha256;x-amz-date"

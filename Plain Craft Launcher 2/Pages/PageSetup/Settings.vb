@@ -163,6 +163,8 @@ Public Class Settings
         New Setting("SystemAutoUpdate", True),
         New Setting("SystemKeepUpdateBackup", False),
         New Setting("SystemSkippedUpdateTag", ""),
+        New Setting("SystemStartupLockEnabled", False),
+        New Setting("SystemStartupLockHash", ""),
         New Setting("ToolUpdateRelease", False, Source:=Sources.Registry),
         New Setting("ToolUpdateSnapshot", False, Source:=Sources.Registry),
         New Setting("ToolUpdateReleaseLast", "", Source:=Sources.Registry),

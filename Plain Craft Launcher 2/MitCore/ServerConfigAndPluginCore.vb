@@ -481,6 +481,21 @@ Public Module ServerConfigAndPluginCore
         Return Value
     End Function
 
+    Private Function EscapeJavaPropertiesValue(Raw As String) As String
+        If String.IsNullOrEmpty(Raw) Then Return ""
+        Dim Clean = Raw.Replace(vbCr, "").Replace(vbLf, "")
+        Dim Sb As New StringBuilder(Clean.Length)
+        For Each Ch In Clean
+            Dim Code = AscW(Ch)
+            If Code > 127 Then
+                Sb.Append("\u").Append(Code.ToString("x4"))
+            Else
+                Sb.Append(Ch)
+            End If
+        Next
+        Return Sb.ToString()
+    End Function
+
     Private Sub UpdatePropertiesAtomic(PropPath As String, Updates As Dictionary(Of String, String))
         Dim Lines As New List(Of String)
         Dim Written As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
@@ -490,20 +505,23 @@ Public Module ServerConfigAndPluginCore
                 If Eq > 0 AndAlso Not Raw.TrimStart().StartsWith("#") Then
                     Dim Key = Raw.Substring(0, Eq).Trim()
                     If Updates.ContainsKey(Key) Then
-                        Lines.Add($"{Key}={Updates(Key)}")
+                        Lines.Add($"{Key}={EscapeJavaPropertiesValue(Updates(Key))}")
                         Written.Add(Key)
                         Continue For
                     End If
+                    Dim ExistingVal = Raw.Substring(Eq + 1)
+                    Lines.Add($"{Key}={EscapeJavaPropertiesValue(ExistingVal)}")
+                    Continue For
                 End If
-                Lines.Add(Raw)
+                Lines.Add(EscapeJavaPropertiesValue(Raw))
             Next
         Else
             Lines.Add("# Minecraft server properties (updated by PCL Linking)")
         End If
         For Each Kv In Updates
-            If Not Written.Contains(Kv.Key) Then Lines.Add($"{Kv.Key}={Kv.Value}")
+            If Not Written.Contains(Kv.Key) Then Lines.Add($"{Kv.Key}={EscapeJavaPropertiesValue(Kv.Value)}")
         Next
-        WriteTextAtomic(PropPath, String.Join(Environment.NewLine, Lines) & Environment.NewLine)
+        WriteTextAtomic(PropPath, String.Join(Environment.NewLine, Lines) & Environment.NewLine, Encoding.GetEncoding(28591))
     End Sub
 
     Private Function GetNestedYamlScalar(YamlPath As String, SectionName As String, KeyName As String) As String
@@ -566,10 +584,11 @@ Public Module ServerConfigAndPluginCore
             While Stack.Count > 0 AndAlso Stack(Stack.Count - 1).Indent >= Indent
                 Stack.RemoveAt(Stack.Count - 1)
             End While
-            If V = "" Then
+            If V = "" OrElse V = "{}" OrElse V = "~" OrElse String.Equals(V, "null", StringComparison.OrdinalIgnoreCase) Then
                 If Indent = 0 AndAlso K.Equals(SectionName, StringComparison.OrdinalIgnoreCase) AndAlso SectionIdx = -1 Then
                     SectionIdx = i
                     SectionIndent = Indent
+                    If V <> "" Then OutLines(i) = $"{K}:"
                 End If
                 Stack.Add((Indent, K))
             ElseIf K.Equals(KeyName, StringComparison.OrdinalIgnoreCase) AndAlso
@@ -580,7 +599,17 @@ Public Module ServerConfigAndPluginCore
         Next
 
         If SectionIdx >= 0 Then
-            OutLines.Insert(SectionIdx + 1, New String(" "c, SectionIndent + 2) & $"{KeyName}: {ValueStr}")
+            Dim ChildIndent = SectionIndent + 2
+            For j As Integer = SectionIdx + 1 To OutLines.Count - 1
+                Dim RawNext = StripYamlComment(OutLines(j))
+                If String.IsNullOrWhiteSpace(RawNext) Then Continue For
+                Dim LeadSpaces = RawNext.Length - RawNext.TrimStart(" "c).Length
+                If LeadSpaces > SectionIndent AndAlso Not RawNext.StartsWith(vbTab) Then
+                    ChildIndent = LeadSpaces
+                End If
+                Exit For
+            Next
+            OutLines.Insert(SectionIdx + 1, New String(" "c, ChildIndent) & $"{KeyName}: {ValueStr}")
         Else
             OutLines.Add($"{SectionName}:")
             OutLines.Add($"  {KeyName}: {ValueStr}")
@@ -588,15 +617,26 @@ Public Module ServerConfigAndPluginCore
         Return OutLines
     End Function
 
-    Private Sub WriteTextAtomic(TargetPath As String, Content As String)
+    Private Sub WriteTextAtomic(TargetPath As String, Content As String, Optional FileEncoding As Encoding = Nothing)
         Dim Parent = Path.GetDirectoryName(TargetPath)
         If Not String.IsNullOrEmpty(Parent) Then Directory.CreateDirectory(Parent)
-        Dim TmpPath = TargetPath & ".tmp"
-        File.WriteAllText(TmpPath, Content, New UTF8Encoding(False))
+        Dim Enc = If(FileEncoding, New UTF8Encoding(False))
+        Dim TmpPath = TargetPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
+        File.WriteAllText(TmpPath, Content, Enc)
         If File.Exists(TargetPath) Then
-            File.Replace(TmpPath, TargetPath, Nothing, True)
+            Try
+                File.Replace(TmpPath, TargetPath, Nothing, True)
+            Catch
+                File.Copy(TmpPath, TargetPath, True)
+                Try : File.Delete(TmpPath) : Catch : End Try
+            End Try
         Else
-            File.Move(TmpPath, TargetPath)
+            Try
+                File.Move(TmpPath, TargetPath)
+            Catch
+                File.Copy(TmpPath, TargetPath, True)
+                Try : File.Delete(TmpPath) : Catch : End Try
+            End Try
         End If
     End Sub
 

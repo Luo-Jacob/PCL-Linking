@@ -20,10 +20,14 @@ Imports Newtonsoft.Json.Linq
 Public Module ScaffoldingProtocolCore
 
     Public Const TerracottaHostIp As String = "10.144.144.1"
-    Public Const TerracottaPublicPeer As String = "tcp://public.easytier.top:11010"
+    Public Const TerracottaPublicPeer As String = "tcp://us01.225284.xyz:11010"
+    Public ReadOnly TerracottaPublicPeers As String() = {
+        "tcp://us01.225284.xyz:11010",
+        "tcp://et-hk.clickor.click:11010"
+    }
     Public Const ScaffoldingHostnamePrefix As String = "scaffolding-mc-server-"
     Public Const RoomAlphabet As String = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    Private Const MaxFrameBodyBytes As Integer = 16 * 1024 * 1024
+    Private Const MaxFrameBodyBytes As Integer = 1 * 1024 * 1024
 
     Private ReadOnly SupportedProtocolNames As String() = {
         "c:ping",
@@ -178,10 +182,6 @@ Public Module ScaffoldingProtocolCore
                 Return True
             End If
         Next
-        If Matches.Count > 0 Then
-            OutCode = NormalizeRoomCode(Matches(0).Groups(1).Value)
-            Return True
-        End If
         Return False
     End Function
 
@@ -293,10 +293,12 @@ Public Module ScaffoldingProtocolCore
         Private ReadOnly _Listener As TcpListener
         Private ReadOnly _Players As New ConcurrentDictionary(Of String, ScaffoldingPlayerProfile)(StringComparer.OrdinalIgnoreCase)
         Private ReadOnly _Cts As New CancellationTokenSource()
+        Private ReadOnly _ListenPort As Integer
+        Private _Started As Boolean = False
         Private _AcceptThread As Thread
         Private _Disposed As Integer
 
-        Public ReadOnly Property Port As Integer
+        Public Property Port As Integer
         Public Property MinecraftPort As Integer
         Public Property HostPlayerName As String
         Public Property HostMachineId As String
@@ -304,17 +306,22 @@ Public Module ScaffoldingProtocolCore
         Public Property OnPlayerListChanged As Action(Of List(Of ScaffoldingPlayerProfile))
 
         Public Sub New(Optional ListenPort As Integer = 0, Optional MinecraftPort As Integer = 0, Optional HostPlayerName As String = "Host", Optional HostMachineId As String = "")
+            Me._ListenPort = ListenPort
             Me.MinecraftPort = MinecraftPort
             Me.HostPlayerName = If(String.IsNullOrWhiteSpace(HostPlayerName), "Host", HostPlayerName.Trim())
             Me.HostMachineId = If(String.IsNullOrWhiteSpace(HostMachineId), Environment.MachineName, HostMachineId.Trim())
-            _Listener = New TcpListener(IPAddress.Any, ListenPort)
-            _Listener.Start()
-            Port = CType(_Listener.LocalEndpoint, IPEndPoint).Port
+            _Listener = New TcpListener(IPAddress.Loopback, ListenPort)
+            Port = ListenPort
         End Sub
 
         Public Sub Start()
             If Thread.VolatileRead(_Disposed) <> 0 Then Return
             If _AcceptThread IsNot Nothing Then Return
+            If Not _Started Then
+                _Listener.Start()
+                Port = CType(_Listener.LocalEndpoint, IPEndPoint).Port
+                _Started = True
+            End If
             _AcceptThread = New Thread(AddressOf AcceptLoop) With {
                 .IsBackground = True,
                 .Name = "ScaffoldingHostAccept"
@@ -415,7 +422,8 @@ Public Module ScaffoldingProtocolCore
                         Dim Vendor = If(Obj("vendor")?.ToString(), "").Trim()
                         Dim EasyTierId = Obj("easytier_id")?.ToString()
                         Dim Key = If(Not String.IsNullOrEmpty(MachineId), MachineId, Name)
-                        If Not String.IsNullOrEmpty(Key) Then
+                        If Not String.IsNullOrEmpty(Key) AndAlso (_Players.Count < 128 OrElse _Players.ContainsKey(Key)) Then
+                            If Name.Length > 48 Then Name = Name.Substring(0, 48)
                             _Players(Key) = New ScaffoldingPlayerProfile With {
                                 .Name = If(Name = "", "Guest", Name),
                                 .MachineId = MachineId,
@@ -432,8 +440,12 @@ Public Module ScaffoldingProtocolCore
                         Return New ScaffoldingResponseFrame With {.Status = 255, .Body = Encoding.UTF8.GetBytes("Invalid player_ping payload: " & ex.Message)}
                     End Try
                 Case "c:player_profiles_list"
-                    Dim Snapshot = GetPlayersSnapshot()
-                    Dim Json = JsonConvert.SerializeObject(Snapshot)
+                    Dim SafeList = GetPlayersSnapshot().Select(Function(p) New With {
+                        .Name = p.Name,
+                        .Kind = p.Kind,
+                        .LastSeenUtc = p.LastSeenUtc
+                    }).ToList()
+                    Dim Json = JsonConvert.SerializeObject(SafeList)
                     Return New ScaffoldingResponseFrame With {.Status = 0, .Body = Encoding.UTF8.GetBytes(Json)}
                 Case Else
                     Return New ScaffoldingResponseFrame With {.Status = 255, .Body = Encoding.UTF8.GetBytes("Unsupported protocol: " & Req.RequestType)}

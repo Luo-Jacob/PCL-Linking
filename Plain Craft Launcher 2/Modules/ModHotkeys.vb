@@ -88,13 +88,9 @@ Public Module ModHotkeys
         Try
             Dim PathStr = GetHotkeyConfigPath()
             Directory.CreateDirectory(Path.GetDirectoryName(PathStr))
-            Dim TmpPath = PathStr & ".tmp"
+            Dim TmpPath = PathStr & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
             File.WriteAllText(TmpPath, JsonConvert.SerializeObject(If(Bindings, New List(Of HotkeyBinding)), Formatting.Indented), New UTF8Encoding(False))
-            If File.Exists(PathStr) Then
-                File.Replace(TmpPath, PathStr, Nothing, True)
-            Else
-                File.Move(TmpPath, PathStr)
-            End If
+            SafeReplaceFile(TmpPath, PathStr)
         Catch ex As Exception
             Logger.Error(ex, "保存全局快捷键配置失败")
         End Try

@@ -72,8 +72,12 @@ Public Module WikiAndCommunityCore
         Catch
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12
         End Try
-        Dim Client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(15)}
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("PCLLK/1.4.0 (https://github.com/Luo-Jacob/PCL-Linking)")
+        Dim Handler As New HttpClientHandler With {
+            .AllowAutoRedirect = False,
+            .AutomaticDecompression = DecompressionMethods.Deflate Or DecompressionMethods.GZip
+        }
+        Dim Client As New HttpClient(Handler) With {.Timeout = TimeSpan.FromSeconds(15)}
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd("PCLLK/1.4.1 (https://github.com/Luo-Jacob/PCL-Linking)")
         Return Client
     End Function
 

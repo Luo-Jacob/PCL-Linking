@@ -307,6 +307,7 @@ Public Module FriendsCryptoProtocol
         If TargetUri Is Nothing OrElse (TargetUri.Scheme <> Uri.UriSchemeHttp AndAlso TargetUri.Scheme <> Uri.UriSchemeHttps) Then
             Return False
         End If
+        If Not String.IsNullOrEmpty(TargetUri.UserInfo) Then Return False
         If TargetUri.Scheme = Uri.UriSchemeHttps AndAlso
            String.Equals(TargetUri.Host, "pixeldrain.com", StringComparison.OrdinalIgnoreCase) AndAlso
            TargetUri.Port = 443 AndAlso
@@ -318,6 +319,10 @@ Public Module FriendsCryptoProtocol
            String.Equals(TargetUri.Scheme, BaseRelayUri.Scheme, StringComparison.OrdinalIgnoreCase) AndAlso
            String.Equals(TargetUri.Host, BaseRelayUri.Host, StringComparison.OrdinalIgnoreCase) AndAlso
            TargetUri.Port = BaseRelayUri.Port Then
+            Return True
+        End If
+        '允许双方使用不同 ntfy 中继节点或 HTTPS 对象存储/WebDAV 直链（密文与整包 SHA-256 仍严格校验）
+        If TargetUri.Scheme = Uri.UriSchemeHttps AndAlso SecurityGuard.IsPublicSafeHttpsUri(TargetUri) Then
             Return True
         End If
         Return False
@@ -884,9 +889,24 @@ Public Module FriendsCryptoProtocol
                 PreserveResumeOnError = False
             End Using
 
-            If File.Exists(ResumePath) Then File.Delete(ResumePath)
-            If File.Exists(SavePath) Then File.Delete(SavePath)
-            File.Move(PartPath, SavePath)
+            If File.Exists(ResumePath) Then
+                Try : File.Delete(ResumePath) : Catch : End Try
+            End If
+            If File.Exists(SavePath) Then
+                Try
+                    File.Replace(PartPath, SavePath, Nothing, True)
+                Catch
+                    File.Copy(PartPath, SavePath, True)
+                    Try : File.Delete(PartPath) : Catch : End Try
+                End Try
+            Else
+                Try
+                    File.Move(PartPath, SavePath)
+                Catch
+                    File.Copy(PartPath, SavePath, True)
+                    Try : File.Delete(PartPath) : Catch : End Try
+                End Try
+            End If
             Return Nothing
         Catch oce As OperationCanceledException
             Return "下载已取消（若已完成部分分片，可从同一保存位置断点续传）。"

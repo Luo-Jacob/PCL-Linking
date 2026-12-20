@@ -69,7 +69,7 @@ Public Class PageLoginAuth
         If sender.SelectedIndex = -1 OrElse Not Settings.Get(Of Boolean)("LoginRemember") Then
             TextPass.Password = ""
         Else
-            Dim Passes = Settings.Get(Of String)("LoginAuthPass").ToString.Split("¨"c)
+            Dim Passes = If(Settings.Get(Of String)("LoginAuthPass"), "").Split("¨"c)
             TextPass.Password = If(sender.SelectedIndex < Passes.Length, Passes(sender.SelectedIndex).Trim, "")
         End If
     End Sub

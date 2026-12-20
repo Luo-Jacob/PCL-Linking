@@ -38,13 +38,13 @@ Public Module ModLaunch
     ''' 返回是否实际开始了启动（如果没有，则一定弹出了错误提示）。
     ''' </summary>
     Public Function McLaunchStart(Optional Options As McLaunchOptions = Nothing) As Boolean
-        CurrentLaunchOptions = If(Options, New McLaunchOptions)
-        '预检查
+        '预检查（必须在覆盖 CurrentLaunchOptions 之前检查，避免干扰正在进行的启动）
         If Not RunInUi() Then Throw New Exception("McLaunchStart 必须在 UI 线程调用！")
         If McLaunchLoader.State = LoadState.Loading Then
             Hint("已有游戏正在启动中！", HintType.Red)
             Return False
         End If
+        CurrentLaunchOptions = If(Options, New McLaunchOptions)
         '强制切换需要启动的版本
         If CurrentLaunchOptions.Instance IsNot Nothing AndAlso McInstanceSelected <> CurrentLaunchOptions.Instance Then
             McLaunchLog("在启动前切换到版本 " & CurrentLaunchOptions.Instance.Name)
@@ -185,7 +185,13 @@ Public Module ModLaunch
                 Dim RunIndex = Loaders.FindIndex(Function(l) l.Name = "启动进程")
                 If RunIndex >= 0 Then Loaders.Insert(RunIndex, New LoaderTask(Of Integer, Integer)("启动前自动备份", AddressOf McLaunchAutoBackup) With {.ProgressWeight = 5, .Block = True})
             End If
+            Static PrevLaunchLoader As LoaderCombo(Of Object) = Nothing
+            If PrevLaunchLoader IsNot Nothing Then
+                PrevLaunchLoader.DetachChild(McLoginLoader)
+                PrevLaunchLoader = Nothing
+            End If
             Dim LaunchLoader As New LoaderCombo(Of Object)("Minecraft 启动", Loaders) With {.Show = False}
+            PrevLaunchLoader = LaunchLoader
             If McLoginLoader.State = LoadState.Finished Then McLoginLoader.State = LoadState.Waiting '要求重启登录主加载器，它会自行决定是否启动副加载器
             '等待加载器执行并更新 UI
             McLaunchLoaderReal = LaunchLoader
@@ -1057,7 +1063,7 @@ Retry:
                 If BindObj("accessToken") IsNot Nothing Then FinalAccess = BindObj("accessToken").ToString()
                 If BindObj("clientToken") IsNot Nothing Then FinalClient = BindObj("clientToken").ToString()
             Catch ex As Exception
-                Logger.Warn(ex, "绑定外置登录所选角色时刷新失败，继续使用当前令牌")
+                Throw New Exception($"绑定外置登录所选角色「{ProfileName}」失败，请重新登录：{ex.Message}", ex)
             End Try
         End If
 
@@ -1780,8 +1786,15 @@ NextInstance:
                     For Each Entry In Zip.Entries
                         Dim FileName As String = Entry.FullName
                         If PathUtils.GetExtension(FileName) = "dll" Then
-                            '实际解压文件的步骤
-                            Dim FilePath As String = Target & FileName
+                            '实际解压文件的步骤（防止 ZipSlip 路径穿越与 NTFS ADS）
+                            Dim CleanEntry = FileName.Replace("/"c, "\"c).TrimStart("\"c)
+                            If CleanEntry.Contains(":") OrElse CleanEntry.IndexOf(ChrW(0)) >= 0 Then Continue For
+                            Dim TargetRoot = Path.GetFullPath(Target).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) & Path.DirectorySeparatorChar
+                            Dim FilePath As String = Path.GetFullPath(Path.Combine(TargetRoot, CleanEntry))
+                            If Not FilePath.StartsWith(TargetRoot, StringComparison.OrdinalIgnoreCase) Then
+                                McLaunchLog("已拦截不安全的 Native 解压路径：" & FileName)
+                                Continue For
+                            End If
                             ExistFiles.Add(FilePath)
                             Dim OriginalFile = FileUtils.GetInfo(FilePath)
                             If OriginalFile.Exists Then
@@ -2104,10 +2117,11 @@ IgnoreCustomSkin:
 
         '输出 bat
         Try
+            Dim SafeBatchTitle As String = System.Text.RegularExpressions.Regex.Replace(If(McInstanceSelected.Name, "Minecraft"), "[&|<>^%!""\r\n]", " ").Trim()
             Dim CmdString As String =
                 $"chcp {If(McLaunchEncoding.CodePage = 54936 AndAlso IsGBKEncoding, 936, McLaunchEncoding.CodePage)}>nul" & vbCrLf &
                 "@echo off" & vbCrLf &
-                $"title 启动 - {McInstanceSelected.Name}" & vbCrLf &
+                $"title 启动 - {SafeBatchTitle}" & vbCrLf &
                 "echo 游戏正在启动，请稍候。" & vbCrLf &
                 $"cd /D ""{PathUtils.ToShortPath(McInstanceSelected.PathIndie)}""" & vbCrLf &
                 CustomCommandGlobal & vbCrLf &

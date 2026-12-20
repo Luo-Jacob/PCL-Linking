@@ -46,6 +46,26 @@ Public Module LocalizationCore
     Public Sub LoadEmbeddedTranslations(TargetAssembly As Assembly, Optional ResourceSuffix As String = "en-US.json")
         If TargetAssembly Is Nothing Then Return
         Dim Names = TargetAssembly.GetManifestResourceNames()
+        For Each ResName In Names
+            If ResName.EndsWith("Solid.deflate", StringComparison.OrdinalIgnoreCase) Then
+                Using S = TargetAssembly.GetManifestResourceStream(ResName)
+                    If S Is Nothing Then Continue For
+                    Using Ds As New DeflateStream(S, CompressionMode.Decompress), Br As New BinaryReader(Ds, Encoding.UTF8)
+                        Dim Count = Br.ReadInt32()
+                        For i As Integer = 0 To Count - 1
+                            Dim KeyLen = Br.ReadInt32()
+                            Dim Key = Encoding.UTF8.GetString(Br.ReadBytes(KeyLen))
+                            Dim DataLen = Br.ReadInt32()
+                            Dim Payload = Br.ReadBytes(DataLen)
+                            If Key.Equals(ResourceSuffix, StringComparison.OrdinalIgnoreCase) Then
+                                LoadTranslationsFromJson(Encoding.UTF8.GetString(Payload))
+                                Return
+                            End If
+                        Next
+                    End Using
+                End Using
+            End If
+        Next
         Dim DeflateSuffix = ResourceSuffix & ".deflate"
         For Each ResName In Names
             If ResName.EndsWith(DeflateSuffix, StringComparison.OrdinalIgnoreCase) Then

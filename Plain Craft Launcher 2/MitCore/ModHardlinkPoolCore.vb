@@ -96,10 +96,18 @@ Public Module ModHardlinkPoolCore
     End Function
 
     Public Function TryCreateHardLink(NewLinkPath As String, ExistingTargetPath As String) As Boolean
+        Dim UnusedErr As Integer = 0
+        Return TryCreateHardLink(NewLinkPath, ExistingTargetPath, UnusedErr)
+    End Function
+
+    Public Function TryCreateHardLink(NewLinkPath As String, ExistingTargetPath As String, ByRef OutWin32Error As Integer) As Boolean
+        OutWin32Error = 0
         If String.Equals(Path.GetFullPath(NewLinkPath), Path.GetFullPath(ExistingTargetPath), StringComparison.OrdinalIgnoreCase) Then
             Return True
         End If
-        Return CreateHardLinkW(NewLinkPath, ExistingTargetPath, IntPtr.Zero)
+        Dim Ok = CreateHardLinkW(NewLinkPath, ExistingTargetPath, IntPtr.Zero)
+        If Not Ok Then OutWin32Error = Marshal.GetLastWin32Error()
+        Return Ok
     End Function
 
     Private Function IsSameVolume(PathA As String, PathB As String) As Boolean
@@ -304,9 +312,9 @@ Public Module ModHardlinkPoolCore
         Dim TmpPath = TargetPath & ".cas_tmp_" & Suffix
         Dim BackupOrig = TargetPath & ".cas_orig_" & Suffix
         Try
-            If Not TryCreateHardLink(TmpPath, PoolFile) Then
-                Dim Code = Marshal.GetLastWin32Error()
-                Throw New IOException($"CreateHardLinkW failed (Win32={Code})")
+            Dim Win32Err As Integer = 0
+            If Not TryCreateHardLink(TmpPath, PoolFile, Win32Err) Then
+                Throw New IOException($"CreateHardLinkW failed (Win32={Win32Err})")
             End If
             File.Move(TargetPath, BackupOrig)
             File.Move(TmpPath, TargetPath)
