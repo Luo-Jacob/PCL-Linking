@@ -1334,59 +1334,6 @@ Public Class PageInstanceAssets
         OpenExplorer(Dir)
     End Sub
 
-    Private Sub BtnSearchOnlineSchem_Click() Handles BtnSearchOnlineSchem.Click
-        Dim Kw = If(TextSearchSchem.Text, "").Trim()
-        BtnSearchOnlineSchem.IsEnabled = False
-        Hint("正在检索在线蓝图库与 GitHub 开源投影项目……", HintType.Blue)
-        RunInNewThread(
-        Sub()
-            Try
-                Dim Res = WikiAndCommunityCore.SearchOnlineSchematics(Kw)
-                RunInUi(
-                Sub()
-                    PanOnlineSchemList.Children.Clear()
-                    For Each It In Res
-                        Dim LocalIt = It
-                        Dim Row As New Border With {
-                            .Margin = New Thickness(0, 0, 0, 6),
-                            .Padding = New Thickness(10, 7, 10, 7),
-                            .CornerRadius = New CornerRadius(6),
-                            .Background = TryCast(Application.Current.TryFindResource("ColorBrushHalfWhite"), Brush)
-                        }
-                        Dim G As New Grid()
-                        G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
-                        G.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
-                        Dim Left As New StackPanel()
-                        Left.Children.Add(New TextBlock With {
-                            .Text = $"[{LocalIt.SourceLabel}] {LocalIt.Name}" & If(LocalIt.Stars > 0, $"  ★ {LocalIt.Stars}", ""),
-                            .FontWeight = FontWeights.SemiBold,
-                            .TextTrimming = TextTrimming.CharacterEllipsis
-                        })
-                        Left.Children.Add(New TextBlock With {
-                            .Text = LocalIt.Description,
-                            .FontSize = 11.5,
-                            .Foreground = TryCast(Application.Current.TryFindResource("ColorBrush2"), Brush),
-                            .TextTrimming = TextTrimming.CharacterEllipsis
-                        })
-                        Grid.SetColumn(Left, 0)
-                        G.Children.Add(Left)
-                        Dim BtnGo As New MyButton With {.Text = LocalizationCore.TranslateText("打开页面"), .Height = 26, .Padding = New Thickness(10, 0, 10, 0), .Margin = New Thickness(8, 0, 0, 0)}
-                        AddHandler BtnGo.Click, Sub() OpenWebsite(LocalIt.Url)
-                        Grid.SetColumn(BtnGo, 1)
-                        G.Children.Add(BtnGo)
-                        Row.Child = G
-                        PanOnlineSchemList.Children.Add(Row)
-                    Next
-                    CardSchematics.TriggerForceResize()
-                End Sub)
-            Catch ex As Exception
-                RunInUi(Sub() Hint($"检索在线蓝图失败：{ex.Message}", HintType.Red))
-            Finally
-                RunInUi(Sub() BtnSearchOnlineSchem.IsEnabled = True)
-            End Try
-        End Sub, "Search Online Schematics")
-    End Sub
-
     Private Sub CardConfigEditor_Swap() Handles CardConfigEditor.Swap
         If Not CardConfigEditor.IsSwapped Then RefreshConfigFilesList()
     End Sub

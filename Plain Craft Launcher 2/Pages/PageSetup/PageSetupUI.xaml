@@ -71,11 +71,109 @@
                             <TextBlock Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Left" Text="主题" Margin="0,0,20,0" Visibility="Collapsed" />
                             <WrapPanel x:Name="PanThemeList" Grid.Row="3" Margin="0,8,0,0" Visibility="Collapsed" />
                             <local:MyHint Grid.Row="2" Grid.RowSpan="2" Margin="0,2,0,0" Theme="Blue"
-                                          Text="遵循上游《PCL 存储库合理使用指南》，Windows 端界面主色相已合规锁定为官方蓝色；上方「颜色模式」仍可自由切换浅色 / 深色 / 跟随系统。" />
+                                          Text="遵循上游《PCL 存储库合理使用指南》，Windows 端界面主色相已合规锁定为官方蓝色；上方「颜色模式」可自由切换浅色 / 深色 / 跟随系统，下方天气特效可在蓝色系内小幅度微调氛围色调。" />
                         </Grid>
                         <local:MyCheckBox local:SettingService.Key="UiLauncherLogo" Text="打开启动器时显示 PCL Linking 图标" Margin="-1,0,0,1" Height="22" />
                     </StackPanel>
                 </Grid>
+            </local:MyCard>
+            <local:MyCard x:Name="CardAtmosphere" Margin="0,0,0,15" Title="动态氛围与天气特效">
+                <StackPanel Margin="25,40,25,18">
+                    <Border x:Name="BorderAtmospherePreview" Height="132" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,12">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#1E3A5F" Offset="0" />
+                                <GradientStop Color="#2B5B84" Offset="0.55" />
+                                <GradientStop Color="#172A45" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Grid>
+                            <Canvas x:Name="CanvasAtmospherePreview" IsHitTestVisible="False" ClipToBounds="True" />
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Padding="9,3" CornerRadius="10" Background="#66000000">
+                                <TextBlock x:Name="LabAtmospherePreviewState" Text="实时预览 · 无特效" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
+                            </Border>
+                            <local:MyButton x:Name="BtnNextWeather" Text="切换天气" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10" Height="26" Padding="12,0" />
+                        </Grid>
+                    </Border>
+                    <local:MyCheckBox x:Name="CheckAtmosphereWeatherCycle" local:SettingService.Key="UiAtmosphereWeatherCycle" Text="开启天气更替（自动轮换特效并随天气微调界面色调）" Margin="-1,0,0,10" Height="22" />
+                    <Grid Height="28" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="AtmoName" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="特效模式" Margin="0,0,12,0" />
+                        <local:MyComboBox x:Name="ComboAtmosphereMode" Grid.Column="1" local:SettingService.Key="UiAtmosphereMode" Height="28">
+                            <local:MyComboBoxItem local:SettingService.Value="0" Content="无特效" />
+                            <local:MyComboBoxItem local:SettingService.Value="1" Content="飘雪" />
+                            <local:MyComboBoxItem local:SettingService.Value="2" Content="细雨" />
+                            <local:MyComboBoxItem local:SettingService.Value="3" Content="大雨" />
+                            <local:MyComboBoxItem local:SettingService.Value="4" Content="落叶纷纷" />
+                            <local:MyComboBoxItem local:SettingService.Value="5" Content="星空" />
+                            <local:MyComboBoxItem local:SettingService.Value="6" Content="冰蓝萤火" />
+                            <local:MyComboBoxItem local:SettingService.Value="7" Content="冰晶气泡" />
+                        </local:MyComboBox>
+                        <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="粒子密度" Margin="0,0,12,0" />
+                        <local:MyComboBox x:Name="ComboAtmosphereDensity" Grid.Column="4" local:SettingService.Key="UiAtmosphereDensity" Height="28">
+                            <local:MyComboBoxItem local:SettingService.Value="1" Content="轻柔" />
+                            <local:MyComboBoxItem local:SettingService.Value="2" Content="标准" />
+                            <local:MyComboBoxItem local:SettingService.Value="3" Content="浓郁" />
+                        </local:MyComboBox>
+                    </Grid>
+                    <local:MyCheckBox local:SettingService.Key="UiAtmospherePauseInGame" Text="启动游戏后自动暂停动态特效（节省后台性能）" Margin="-1,0,0,0" Height="22" />
+                </StackPanel>
+            </local:MyCard>
+            <local:MyCard x:Name="CardVisualEnhance" Margin="0,0,0,15" Title="质感、字体与交互音效">
+                <StackPanel Margin="25,40,25,18">
+                    <Grid Height="28" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="VisName" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="窗口质感" Margin="0,0,12,0" />
+                        <local:MyComboBox Grid.Column="1" local:SettingService.Key="UiWindowBackdrop" Height="28">
+                            <local:MyComboBoxItem local:SettingService.Value="0" Content="经典纯色" />
+                            <local:MyComboBoxItem local:SettingService.Value="1" Content="云母磨砂" />
+                            <local:MyComboBoxItem local:SettingService.Value="2" Content="亚克力半透" />
+                        </local:MyComboBox>
+                        <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="卡片风格" Margin="0,0,12,0" />
+                        <local:MyComboBox Grid.Column="4" local:SettingService.Key="UiCardStyle" Height="28">
+                            <local:MyComboBoxItem local:SettingService.Value="0" Content="经典柔和阴影" />
+                            <local:MyComboBoxItem local:SettingService.Value="1" Content="极简扁平" />
+                            <local:MyComboBoxItem local:SettingService.Value="2" Content="磨砂玻璃卡片" />
+                        </local:MyComboBox>
+                    </Grid>
+                    <Grid Height="28" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="VisName" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="界面字体" Margin="0,0,12,0" />
+                        <local:MyComboBox x:Name="ComboUiFontFamily" Grid.Column="1" Height="28" />
+                        <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="字号缩放" Margin="0,0,12,0" />
+                        <local:MyComboBox Grid.Column="4" local:SettingService.Key="UiFontScale" Height="28">
+                            <local:MyComboBoxItem local:SettingService.Value="0" Content="92%（小）" />
+                            <local:MyComboBoxItem local:SettingService.Value="1" Content="100%（标准）" />
+                            <local:MyComboBoxItem local:SettingService.Value="2" Content="108%（大）" />
+                            <local:MyComboBoxItem local:SettingService.Value="3" Content="116%（护眼）" />
+                        </local:MyComboBox>
+                    </Grid>
+                    <local:MyCheckBox local:SettingService.Key="UiCompactMode" Text="启用紧凑信息密度模式" Margin="-1,0,0,10" Height="22" />
+                    <WrapPanel VerticalAlignment="Center">
+                        <local:MyCheckBox local:SettingService.Key="UiSoundEnabled" Text="开启交互提示音" Margin="-1,0,16,4" Height="22" VerticalAlignment="Center" />
+                        <local:MyButton x:Name="BtnSoundPickWav" Text="选择提示音 (.wav)" Height="28" Padding="12,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnSoundClearWav" Text="恢复默认音" Height="28" Padding="12,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnSoundTest" Text="试听" Height="28" Padding="12,0" Margin="0,0,0,4" />
+                    </WrapPanel>
+                </StackPanel>
             </local:MyCard>
             <local:MyCard x:Name="CardBackground" Margin="0,0,0,15" Title="背景图片">
                 <StackPanel Margin="25,40,25,20">
@@ -117,6 +215,28 @@
                         <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Text="背景模糊" Margin="0,0,25,0" />
                         <local:MySlider local:SettingService.Key="UiBackgroundBlur" x:Name="SliderBackgroundBlur" MaxValue="40" Grid.Column="1" 
                                         ToolTip="高度的模糊会严重掉帧，请谨慎。&#13;不建议在制作整合包时开启模糊，以确保 PCL Linking 在低性能电脑上可以流畅运行。" />
+                    </Grid>
+                    <Grid Height="22" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Text="背景遮罩" Margin="0,0,25,0" />
+                        <local:MySlider local:SettingService.Key="UiBackgroundMask" x:Name="SliderBackgroundMask" MaxValue="70" Grid.Column="1" />
+                    </Grid>
+                    <Grid Height="28" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Text="定时轮换" Margin="0,0,25,0" />
+                        <local:MyComboBox local:SettingService.Key="UiBackgroundAutoRotate" Grid.Column="1" Height="28">
+                            <local:MyComboBoxItem local:SettingService.Value="0" Content="关闭" />
+                            <local:MyComboBoxItem local:SettingService.Value="5" Content="每 5 分钟" />
+                            <local:MyComboBoxItem local:SettingService.Value="15" Content="每 15 分钟" />
+                            <local:MyComboBoxItem local:SettingService.Value="30" Content="每 30 分钟" />
+                            <local:MyComboBoxItem local:SettingService.Value="60" Content="每 60 分钟" />
+                        </local:MyComboBox>
                     </Grid>
                     <local:MyCheckBox local:SettingService.Key="UiBackgroundColorful" Text="叠加彩色背景" Margin="-1,0,0,8" Height="22" />
                     <Grid Height="35" Margin="0,2,0,0">
@@ -282,10 +402,26 @@
                         </Grid>
                         <StackPanel x:Name="PanHomeServersList" />
                     </StackPanel>
+                    <Grid Height="28" Margin="0,12,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Text="自定义欢迎语" Margin="0,0,18,0" />
+                        <local:MyTextBox Grid.Column="1" local:SettingService.Key="UiHomeWelcomeText" HintText="留空使用默认" Height="28" MaxLength="80" />
+                    </Grid>
+                    <Grid Height="28" Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Text="启动按钮文案" Margin="0,0,18,0" />
+                        <local:MyTextBox Grid.Column="1" local:SettingService.Key="UiHomeLaunchBtnText" HintText="留空显示默认「启动游戏」" Height="28" MaxLength="24" />
+                    </Grid>
                 </StackPanel>
             </local:MyCard>
             <TextBlock x:Name="LabFooterVersion" HorizontalAlignment="Center" Margin="0,-5,0,16" FontSize="12" Opacity="0.5"
-                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.1 · 基于 PCL 2.14.0.0 开源版二次开发" />
+                       Foreground="{DynamicResource ColorBrush1}" Text="PCL Linking修改版 v 1.4.2 · 基于 PCL 2.14.0.0 开源版二次开发" />
         </StackPanel>
     </local:MyScrollViewer>
 </local:MyPageRight>

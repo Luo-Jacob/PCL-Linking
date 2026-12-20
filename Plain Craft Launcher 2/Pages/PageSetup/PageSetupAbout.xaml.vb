@@ -123,6 +123,8 @@ Public Class PageSetupAbout
         Dim InputBg As New SolidColorBrush(If(IsDark, Color.FromRgb(42, 45, 54), Colors.White))
         Dim InputBorder As New SolidColorBrush(If(IsDark, Color.FromRgb(82, 90, 106), Color.FromRgb(203, 213, 225)))
         Dim AccentBrush As New SolidColorBrush(Color.FromRgb(37, 99, 235))
+        Dim AccentHoverBrush As New SolidColorBrush(Color.FromRgb(29, 78, 216))
+        Dim CancelHoverBrush As New SolidColorBrush(If(IsDark, Color.FromRgb(54, 58, 70), Color.FromRgb(241, 245, 249)))
         Dim ErrBrush As New SolidColorBrush(Color.FromRgb(220, 38, 38))
 
         Dim Dlg As New Window With {
@@ -154,11 +156,13 @@ Public Class PageSetupAbout
         })
 
         Dim PwdBox As New PasswordBox With {
-            .Height = 32,
-            .FontSize = 13,
-            .Padding = New Thickness(8, 5, 8, 5),
+            .Height = 34,
+            .FontSize = 13.5,
+            .Padding = New Thickness(10, 0, 10, 0),
+            .VerticalContentAlignment = VerticalAlignment.Center,
             .Background = InputBg,
             .Foreground = FgBrush,
+            .CaretBrush = FgBrush,
             .BorderBrush = InputBorder,
             .BorderThickness = New Thickness(1),
             .Margin = New Thickness(0, 0, 0, 8)
@@ -174,11 +178,13 @@ Public Class PageSetupAbout
                 .Margin = New Thickness(0, 2, 0, 6)
             })
             ConfirmBox = New PasswordBox With {
-                .Height = 32,
-                .FontSize = 13,
-                .Padding = New Thickness(8, 5, 8, 5),
+                .Height = 34,
+                .FontSize = 13.5,
+                .Padding = New Thickness(10, 0, 10, 0),
+                .VerticalContentAlignment = VerticalAlignment.Center,
                 .Background = InputBg,
                 .Foreground = FgBrush,
+                .CaretBrush = FgBrush,
                 .BorderBrush = InputBorder,
                 .BorderThickness = New Thickness(1),
                 .Margin = New Thickness(0, 0, 0, 8)
@@ -195,33 +201,66 @@ Public Class PageSetupAbout
         }
         Root.Children.Add(LabErr)
 
+        Dim MakeFlatBtnTemplate = Function() As ControlTemplate
+                                      Dim Tpl As New ControlTemplate(GetType(Button))
+                                      Dim BorderFactory As New FrameworkElementFactory(GetType(Border))
+                                      BorderFactory.SetValue(Border.CornerRadiusProperty, New CornerRadius(5))
+                                      BorderFactory.SetBinding(Border.BackgroundProperty, New Binding("Background") With {.RelativeSource = New RelativeSource(RelativeSourceMode.TemplatedParent)})
+                                      BorderFactory.SetBinding(Border.BorderBrushProperty, New Binding("BorderBrush") With {.RelativeSource = New RelativeSource(RelativeSourceMode.TemplatedParent)})
+                                      BorderFactory.SetBinding(Border.BorderThicknessProperty, New Binding("BorderThickness") With {.RelativeSource = New RelativeSource(RelativeSourceMode.TemplatedParent)})
+                                      Dim ContentFactory As New FrameworkElementFactory(GetType(ContentPresenter))
+                                      ContentFactory.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center)
+                                      ContentFactory.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center)
+                                      BorderFactory.AppendChild(ContentFactory)
+                                      Tpl.VisualTree = BorderFactory
+                                      Return Tpl
+                                  End Function
+
         Dim BtnRow As New StackPanel With {
             .Orientation = Orientation.Horizontal,
             .HorizontalAlignment = HorizontalAlignment.Right,
-            .Margin = New Thickness(0, 4, 0, 0)
+            .Margin = New Thickness(0, 6, 0, 0)
         }
         Dim BtnOk As New Button With {
-            .Content = LocalizationCore.TranslateText("确定"),
+            .Content = New TextBlock With {
+                .Text = LocalizationCore.TranslateText("确定"),
+                .Foreground = Brushes.White,
+                .FontSize = 13,
+                .FontWeight = FontWeights.Medium,
+                .VerticalAlignment = VerticalAlignment.Center
+            },
             .Width = 92,
-            .Height = 30,
+            .Height = 32,
             .Background = AccentBrush,
             .Foreground = Brushes.White,
             .BorderThickness = New Thickness(0),
+            .Template = MakeFlatBtnTemplate(),
             .IsDefault = True,
             .Margin = New Thickness(0, 0, 10, 0),
             .Cursor = Cursors.Hand
         }
+        AddHandler BtnOk.MouseEnter, Sub() BtnOk.Background = AccentHoverBrush
+        AddHandler BtnOk.MouseLeave, Sub() BtnOk.Background = AccentBrush
+
         Dim BtnCancel As New Button With {
-            .Content = LocalizationCore.TranslateText("取消"),
+            .Content = New TextBlock With {
+                .Text = LocalizationCore.TranslateText("取消"),
+                .Foreground = FgBrush,
+                .FontSize = 13,
+                .VerticalAlignment = VerticalAlignment.Center
+            },
             .Width = 84,
-            .Height = 30,
+            .Height = 32,
             .Background = InputBg,
             .Foreground = FgBrush,
             .BorderBrush = InputBorder,
             .BorderThickness = New Thickness(1),
+            .Template = MakeFlatBtnTemplate(),
             .IsCancel = True,
             .Cursor = Cursors.Hand
         }
+        AddHandler BtnCancel.MouseEnter, Sub() BtnCancel.Background = CancelHoverBrush
+        AddHandler BtnCancel.MouseLeave, Sub() BtnCancel.Background = InputBg
 
         Dim ResultOk As Boolean = False
         Dim ResultPwd As String = ""

@@ -818,6 +818,9 @@ Public Module FriendsCryptoProtocol
         Try
             Using FullHasher = SHA256.Create()
                 If FileUrl.StartsWith(ManifestUrlPrefix, StringComparison.OrdinalIgnoreCase) Then
+                    If File.Exists(PartPath) AndAlso File.Exists(ResumePath) Then
+                        PreserveResumeOnError = True
+                    End If
                     Dim ManifestUrl = FileUrl.Substring(ManifestUrlPrefix.Length).Trim()
                     OnProgress?.Invoke("读取索引", 0, 1)
                     Dim ManifestObj As JObject

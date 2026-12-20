@@ -400,7 +400,6 @@ EndHint:
     Public FrmDownloadResourcePack As PageDownloadResourcePack
     Public FrmDownloadPlugin As PageDownloadPlugin
     Public FrmDownloadMap As PageDownloadMap
-    Public FrmDownloadSchematics As PageDownloadSchematics
     Public FrmDownloadPresets As PageDownloadPresets
     Public FrmDownloadServerCore As PageDownloadServerCore
     Public FrmDownloadManage As PageDownloadManage

@@ -101,7 +101,7 @@ Public Module LocalizationService
                 FrmLaunchLeft, FrmLaunchRight, FrmSelectLeft, FrmSelectRight, FrmSpeedLeft, FrmSpeedRight,
                 FrmLinkMain, FrmFriends, FrmHelp,
                 FrmDownloadLeft, FrmDownloadInstall, FrmDownloadMod, FrmDownloadPack, FrmDownloadDataPack,
-                FrmDownloadShader, FrmDownloadResourcePack, FrmDownloadPlugin, FrmDownloadMap, FrmDownloadSchematics,
+                FrmDownloadShader, FrmDownloadResourcePack, FrmDownloadPlugin, FrmDownloadMap,
                 FrmDownloadServerCore, FrmDownloadPresets, FrmDownloadManage, FrmDownloadModify, FrmDownloadResourceDetail,
                 FrmSetupLeft, FrmSetupLaunch, FrmSetupLink, FrmSetupUI, FrmSetupAbout,
                 FrmLoginMs, FrmLoginMsSkin, FrmLoginLegacy, FrmLoginAuth, FrmLoginAuthSkin,

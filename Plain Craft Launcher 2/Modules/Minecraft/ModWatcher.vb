@@ -40,6 +40,8 @@ Public Module ModWatcher
         HasRunningMinecraft = True
         FrmMain.BtnExtraShutdown.ShowRefresh()
         FrmMain.BtnExtraGameLog?.ShowRefresh()
+        RunInUi(Sub() FrmMain?.RefreshAtmosphereOverlay())
+        UiSoundHelper.PlayNotifySound()
         If Settings.Get(Of Boolean)("LaunchDiscordRpc") Then
             Dim FirstWatcher = GetWatchersSnapshot().FirstOrDefault()
             Dim Inst = FirstWatcher?.Instance
@@ -51,6 +53,7 @@ Public Module ModWatcher
         HasRunningMinecraft = False
         FrmMain.BtnExtraShutdown.ShowRefresh()
         FrmMain.BtnExtraGameLog?.ShowRefresh()
+        RunInUi(Sub() FrmMain?.RefreshAtmosphereOverlay())
         DiscordRpcCore.ClearActivityAsync()
         '音乐播放
         If Settings.Get(Of Boolean)("UiMusicStop") Then

@@ -8,6 +8,9 @@ Public Class PageSetupUI
         LabFooterVersion.Text = $"{VersionDisplay} · 基于 PCL 2.14.0.0 开源版二次开发"
         ThemeCheckAll(True)
         BuildThemeCards()
+        LoadFontFamilyChoices()
+        EnsureAtmospherePreview()
+        RefreshAtmospherePreview()
 
         AniControlEnabled += 1
         Refresh() '#4826
@@ -46,6 +49,11 @@ Public Class PageSetupUI
     Public Sub Reset()
         Try
             SettingService.ResetSettings(Me)
+            Settings.Set("UiFontFamily", "")
+            Settings.Set("UiSoundCustomWav", "")
+            If ComboUiFontFamily IsNot Nothing AndAlso ComboUiFontFamily.Items.Count > 0 Then
+                ComboUiFontFamily.SelectedIndex = 0
+            End If
             Logger.Info("已初始化个性化设置！")
             Hint("已初始化个性化设置", HintType.Green, False)
         Catch ex As Exception
@@ -569,6 +577,164 @@ Refresh:
         End Function
         SliderBackgroundOpacity.GetHintText = Function(v) Math.Round(v * 0.1) & "%"
         SliderBackgroundBlur.GetHintText = Function(v) v & " 像素"
+        SliderBackgroundMask.GetHintText = Function(v) v & "%"
     End Sub
+
+#Region "动态氛围实时预览、字体与交互音效"
+
+    Private _PreviewAtmosphere As AtmosphereCanvasController
+    Private _FontListLoaded As Boolean = False
+
+    Private Sub EnsureAtmospherePreview()
+        If CanvasAtmospherePreview Is Nothing Then Return
+        If _PreviewAtmosphere Is Nothing Then
+            _PreviewAtmosphere = New AtmosphereCanvasController(CanvasAtmospherePreview, IsPreview:=True) With {
+                .OnActiveWeatherChanged = Sub(ActiveMode, Label)
+                                              If LabAtmospherePreviewState IsNot Nothing Then
+                                                  LabAtmospherePreviewState.Text = "实时预览 · " & Label
+                                              End If
+                                              If BorderAtmospherePreview IsNot Nothing Then
+                                                  BorderAtmospherePreview.Background = AtmosphereCanvasController.GetPreviewBackdropBrush(ActiveMode, IsThemeDark())
+                                              End If
+                                          End Sub
+            }
+        End If
+    End Sub
+
+    Public Sub SyncPreviewWithActiveWeather(ActiveMode As AtmosphereMode, Label As String)
+        RunInUi(
+        Sub()
+            If Not IsVisible Then Return
+            If LabAtmospherePreviewState IsNot Nothing Then
+                LabAtmospherePreviewState.Text = "实时预览 · " & Label
+            End If
+            Dim Dark = IsThemeDark()
+            If BorderAtmospherePreview IsNot Nothing Then
+                BorderAtmospherePreview.Background = AtmosphereCanvasController.GetPreviewBackdropBrush(ActiveMode, Dark)
+            End If
+            _PreviewAtmosphere?.SyncCycleIndex(ActiveMode)
+            RefreshAtmospherePreview()
+        End Sub)
+    End Sub
+
+    Private Sub UpdateAtmosphereControlsState(ModeVal As Integer, WeatherCycle As Boolean)
+        If ComboAtmosphereMode IsNot Nothing Then
+            ComboAtmosphereMode.IsEnabled = Not WeatherCycle
+        End If
+        If ComboAtmosphereDensity IsNot Nothing Then
+            ComboAtmosphereDensity.IsEnabled = WeatherCycle OrElse (ModeVal > 0)
+        End If
+        If BtnNextWeather IsNot Nothing Then
+            BtnNextWeather.Visibility = If(WeatherCycle, Visibility.Visible, Visibility.Collapsed)
+        End If
+    End Sub
+
+    Private Sub RefreshAtmospherePreview()
+        EnsureAtmospherePreview()
+        If _PreviewAtmosphere Is Nothing Then Return
+        Dim ModeVal As Integer = 0
+        Dim WeatherCycle As Boolean = False
+        Dim DensityVal As Integer = 2
+        Try
+            ModeVal = Settings.Get(Of Integer)("UiAtmosphereMode")
+            WeatherCycle = Settings.Get(Of Boolean)("UiAtmosphereWeatherCycle")
+            DensityVal = Settings.Get(Of Integer)("UiAtmosphereDensity")
+            If DensityVal <= 0 Then
+                DensityVal = 2
+                Settings.Set("UiAtmosphereDensity", 2)
+            End If
+        Catch
+        End Try
+        UpdateAtmosphereControlsState(ModeVal, WeatherCycle)
+        _PreviewAtmosphere.Configure(CType(Math.Max(0, Math.Min(7, ModeVal)), AtmosphereMode), WeatherCycle, DensityVal, IsThemeDark(), Not IsVisible)
+    End Sub
+
+    Private Sub ComboAtmosphere_SelectionChanged() Handles ComboAtmosphereMode.SelectionChanged, ComboAtmosphereDensity.SelectionChanged
+        RunInUi(Sub() RefreshAtmospherePreview())
+    End Sub
+
+    Private Sub CheckAtmosphereWeatherCycle_Change() Handles CheckAtmosphereWeatherCycle.Change
+        RunInUi(Sub() RefreshAtmospherePreview())
+    End Sub
+
+    Private Sub BtnNextWeather_Click() Handles BtnNextWeather.Click
+        EnsureAtmospherePreview()
+        If FrmMain IsNot Nothing Then
+            FrmMain.TriggerNextWeather()
+        Else
+            _PreviewAtmosphere?.NextWeather()
+        End If
+    End Sub
+
+    Private Sub PageSetupUI_IsVisibleChanged(sender As Object, e As DependencyPropertyChangedEventArgs) Handles Me.IsVisibleChanged
+        If _PreviewAtmosphere Is Nothing Then Return
+        If IsVisible Then
+            RefreshAtmospherePreview()
+        Else
+            _PreviewAtmosphere.SetPaused(True)
+        End If
+    End Sub
+
+    Private Sub PageSetupUI_Unloaded(sender As Object, e As RoutedEventArgs) Handles Me.Unloaded
+        _PreviewAtmosphere?.SetPaused(True)
+    End Sub
+
+    Private Sub LoadFontFamilyChoices()
+        If ComboUiFontFamily Is Nothing OrElse _FontListLoaded Then Return
+        _FontListLoaded = True
+        Dim SavedFont = If(Settings.Get(Of String)("UiFontFamily"), "").Trim()
+        Dim Popular = {"Microsoft YaHei UI", "HarmonyOS Sans SC", "MiSans", "LXGW WenKai", "Segoe UI", "SimSun", "KaiTi"}
+        Dim InstalledNames = Fonts.SystemFontFamilies.Select(Function(f) f.Source).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(Function(s) s).ToList()
+        Dim Ordered As New List(Of String) From {""}
+        For Each P In Popular
+            If InstalledNames.Contains(P, StringComparer.OrdinalIgnoreCase) AndAlso Not Ordered.Contains(P, StringComparer.OrdinalIgnoreCase) Then
+                Ordered.Add(P)
+            End If
+        Next
+        For Each FontItem In InstalledNames.Take(40)
+            If Not Ordered.Contains(FontItem, StringComparer.OrdinalIgnoreCase) Then Ordered.Add(FontItem)
+        Next
+        If Not String.IsNullOrEmpty(SavedFont) AndAlso Not Ordered.Contains(SavedFont, StringComparer.OrdinalIgnoreCase) Then
+            Ordered.Insert(1, SavedFont)
+        End If
+        ComboUiFontFamily.Items.Clear()
+        Dim SelIdx As Integer = 0
+        For i As Integer = 0 To Ordered.Count - 1
+            Dim Fn = Ordered(i)
+            Dim Item As New MyComboBoxItem With {
+                .Content = If(String.IsNullOrEmpty(Fn), "系统默认字体", Fn),
+                .Tag = Fn
+            }
+            ComboUiFontFamily.Items.Add(Item)
+            If String.Equals(Fn, SavedFont, StringComparison.OrdinalIgnoreCase) Then SelIdx = i
+        Next
+        ComboUiFontFamily.SelectedIndex = SelIdx
+    End Sub
+
+    Private Sub ComboUiFontFamily_SelectionChanged(sender As Object, e As SelectionChangedEventArgs) Handles ComboUiFontFamily.SelectionChanged
+        If Not _FontListLoaded OrElse ComboUiFontFamily.SelectedItem Is Nothing Then Return
+        Dim Item = TryCast(ComboUiFontFamily.SelectedItem, MyComboBoxItem)
+        Dim FontName = If(Item?.Tag, "").ToString()
+        Settings.Set("UiFontFamily", FontName)
+    End Sub
+
+    Private Sub BtnSoundPickWav_Click() Handles BtnSoundPickWav.Click
+        Dim Files = Dialogs.SelectFile("选择提示音文件 (.wav)", False, filter:={({"wav"}, "WAV 音频文件")})
+        If Files Is Nothing OrElse Not Files.Any() Then Return
+        Settings.Set("UiSoundCustomWav", Files(0))
+        Hint("已设置自定义提示音：" & IO.Path.GetFileName(Files(0)), HintType.Green)
+        UiSoundHelper.PlayNotifySound(ForcePreview:=True)
+    End Sub
+
+    Private Sub BtnSoundClearWav_Click() Handles BtnSoundClearWav.Click
+        Settings.Set("UiSoundCustomWav", "")
+        Hint("已恢复系统默认提示音。", HintType.Green)
+    End Sub
+
+    Private Sub BtnSoundTest_Click() Handles BtnSoundTest.Click
+        UiSoundHelper.PlayNotifySound(ForcePreview:=True)
+    End Sub
+
+#End Region
 
 End Class

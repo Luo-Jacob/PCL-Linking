@@ -197,11 +197,10 @@ Public Module EasyTierSideChannelCore
                 If LevelFiles.Any() Then
                     Dim Shallowest = LevelFiles.OrderBy(Function(p) p.Count(Function(c) c = "\"c)).First()
                     SourceRoot = Path.GetDirectoryName(Shallowest)
-                Else
-                    Dim TopFiles = Directory.GetFiles(SourceRoot)
-                    Dim TopDirs = Directory.GetDirectories(SourceRoot)
-                    If TopFiles.Length = 0 AndAlso TopDirs.Length = 1 Then SourceRoot = TopDirs(0)
                 End If
+            End If
+            If Not File.Exists(Path.Combine(SourceRoot, "level.dat")) Then
+                Throw New InvalidDataException("存档压缩包中未找到有效的 level.dat，已拒绝导入空存档或无效压缩包。")
             End If
 
             If Directory.Exists(DestFull) Then Throw New IOException($"目标存档目录已存在：{DestFull}")

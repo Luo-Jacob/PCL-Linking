@@ -59,18 +59,7 @@
                         <local:MyButton x:Name="BtnOpenSchemDir" Text="打开投影目录" MinWidth="104" Height="30" Padding="10,0" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnRefreshSchem" Text="刷新列表" MinWidth="84" Height="30" Padding="10,0" Margin="0,0,0,4" />
                     </WrapPanel>
-                    <StackPanel x:Name="PanSchemList" Margin="0,0,0,12" />
-                    <TextBlock Text="在线蓝图资源检索 (GitHub / PMC / Litematics)" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Margin="0,4,0,6" />
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <local:MyTextBox Grid.Column="0" x:Name="TextSearchSchem" HintText="输入建筑或红石蓝图英文关键词（如：iron farm / castle / sorting）" Height="30" />
-                        <local:MyButton Grid.Column="2" x:Name="BtnSearchOnlineSchem" Text="搜索在线蓝图" Height="30" Padding="12,0" ColorType="Highlight" />
-                    </Grid>
-                    <StackPanel x:Name="PanOnlineSchemList" />
+                    <StackPanel x:Name="PanSchemList" Margin="0,0,0,4" />
                 </StackPanel>
             </local:MyCard>
 

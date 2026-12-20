@@ -1365,13 +1365,15 @@ Retry:
         ''' 将该文件设置为已下载完成。
         ''' </summary>
         Public Sub Finish(Optional PrintLog As Boolean = True)
+            Dim NotifyTasks As List(Of LoaderDownload)
             SyncLock LockState
                 If State >= NetState.Finished Then Return
                 State = NetState.Finished
+                NotifyTasks = Tasks.ToList()
             End SyncLock
             Interlocked.Decrement(NetManager.FileRemain)
             If PrintLog Then Logger.Info($"{LocalName}：已完成")
-            For Each Task In Tasks
+            For Each Task In NotifyTasks
                 Task.OnFileFinish(Me)
             Next
         End Sub
@@ -1722,11 +1724,12 @@ FinishExCatch:
         ''' 需要下载的文件。为“本地地址 - 文件对象”键值对。
         ''' </summary>
         Public AllFiles As New ConcurrentDictionary(Of String, NetFile)
+        Private ReadOnly AllFilesLock As New Object
 
         ''' <summary>
-        ''' 当前的所有下载任务。
+        ''' 当前的所有下载任务（完成后自动移除以避免内存泄漏）。
         ''' </summary>
-        Public Tasks As New ConcurrentBag(Of LoaderDownload)
+        Public Tasks As New ConcurrentDictionary(Of LoaderDownload, Byte)
 
         ''' <summary>
         ''' 已下载完成的大小。
@@ -1781,8 +1784,13 @@ FinishExCatch:
                 End If
 #End Region
 #Region "刷新下载任务属性"
-                For Each Task In Tasks
+                For Each Kv In Tasks.ToArray()
+                    Dim Task = Kv.Key
                     Task.RefreshStat()
+                    If Task.State >= LoadState.Finished Then
+                        Dim Removed As Byte
+                        Tasks.TryRemove(Task, Removed)
+                    End If
                 Next
 #End Region
             Catch ex As Exception
@@ -1807,7 +1815,11 @@ FinishExCatch:
                         '获取文件列表
                         Dim WaitingFiles As New List(Of NetFile)
                         Dim OngoingFiles As New List(Of NetFile)
-                        If Id = 0 AndAlso FileRemain = 0 Then AllFiles.Clear() '若已完成，则清空
+                        If Id = 0 AndAlso Volatile.Read(FileRemain) = 0 Then
+                            SyncLock AllFilesLock
+                                If Volatile.Read(FileRemain) = 0 Then AllFiles.Clear() '若已完成，则清空
+                            End SyncLock
+                        End If
                         For Each File As NetFile In AllFiles.Values
                             If File.Uuid Mod 2 = Id Then Continue For
                             If File.State = NetState.WaitingToDownload Then
@@ -1900,23 +1912,35 @@ FinishExCatch:
             Dim NewFiles As New List(Of NetFile)
             Dim NewFilesList As New List(Of NetFile)
             For Each File In Task.Files
-                Dim OngoingFile As NetFile = Nothing
-                If AllFiles.TryGetValue(File.LocalPath, OngoingFile) AndAlso OngoingFile.State < NetState.Finished Then
-                    '该文件正在被另一个任务下载
-                    Logger.Trace(Function() $"{File.LocalName}：无需开始，该文件已在下载中，目标 {File.LocalPath}")
-                    File = OngoingFile '将列表中的文件替换成下载中的文件，即两个任务指向同一个文件；抛弃现在的 File 对象
-                Else
-                    '常规情况（该文件可能已在其他任务中下载完成，但这并不影响）
-                    Logger.Trace(Function() $"{File.LocalName}：开始，目标 {File.LocalPath}")
-                    AllFiles(File.LocalPath) = File
-                    NewFiles.Add(File)
-                    Interlocked.Increment(FileRemain)
-                End If
+                Dim JoinedOngoing As Boolean = False
+                SyncLock AllFilesLock
+                    Dim OngoingFile As NetFile = Nothing
+                    If AllFiles.TryGetValue(File.LocalPath, OngoingFile) Then
+                        SyncLock OngoingFile.LockState
+                            If OngoingFile.State < NetState.Finished Then
+                                '该文件正在被另一个任务下载，在持锁状态下登记任务以防止错过 Finish 通知
+                                Logger.Trace(Function() $"{File.LocalName}：无需开始，该文件已在下载中，目标 {File.LocalPath}")
+                                File = OngoingFile
+                                File.Tasks.Add(Task)
+                                JoinedOngoing = True
+                            End If
+                        End SyncLock
+                    End If
+                    If Not JoinedOngoing Then
+                        '常规情况（该文件可能已在其他任务中下载完成，但这并不影响）
+                        Logger.Trace(Function() $"{File.LocalName}：开始，目标 {File.LocalPath}")
+                        AllFiles(File.LocalPath) = File
+                        NewFiles.Add(File)
+                        Interlocked.Increment(FileRemain)
+                        SyncLock File.LockState
+                            File.Tasks.Add(Task)
+                        End SyncLock
+                    End If
+                End SyncLock
                 NewFilesList.Add(File)
-                File.Tasks.Add(Task)
             Next
             Task.Files = New ConcurrentQueue(Of NetFile)(NewFilesList)
-            Tasks.Add(Task)
+            Tasks.TryAdd(Task, 0)
             Return NewFiles
         End Function
 

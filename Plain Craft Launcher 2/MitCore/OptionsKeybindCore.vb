@@ -130,14 +130,21 @@ Public Module OptionsKeybindCore
         Dim RemainingToAppend As New Dictionary(Of String, String)(SelectedEntries, StringComparer.Ordinal)
         Dim OutputLines As New List(Of String)(ExistingLines.Count + SelectedEntries.Count)
         Dim WrittenCount As Integer = 0
+        Dim ReplacedKeys As New HashSet(Of String)(StringComparer.Ordinal)
 
         For Each Line In ExistingLines
             Dim Key As String = Nothing
             Dim Value As String = Nothing
-            If TryParseOptionLine(Line, Key, Value) AndAlso RemainingToAppend.ContainsKey(Key) Then
-                OutputLines.Add(Key & ":" & RemainingToAppend(Key))
-                RemainingToAppend.Remove(Key)
-                WrittenCount += 1
+            If TryParseOptionLine(Line, Key, Value) AndAlso SelectedEntries.ContainsKey(Key) Then
+                If RemainingToAppend.ContainsKey(Key) Then
+                    OutputLines.Add(Key & ":" & RemainingToAppend(Key))
+                    RemainingToAppend.Remove(Key)
+                    ReplacedKeys.Add(Key)
+                    WrittenCount += 1
+                ElseIf ReplacedKeys.Contains(Key) Then
+                    '跳过目标文件中重复的旧同名键，确保迁移值唯一生效
+                    Continue For
+                End If
             Else
                 OutputLines.Add(Line)
             End If

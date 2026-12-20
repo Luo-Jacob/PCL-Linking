@@ -175,7 +175,22 @@ Public Class Settings
         New Setting("UiLauncherDelta", 90),
         New Setting("UiLauncherLight", 20),
         New Setting("UiLauncherTheme", 0, OnChanged:=AddressOf ThemeRefresh),
-        New Setting("UiColorMode", 0, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefresh()), 'PCL Linking：深浅色（0 浅/1 深/跟随系统），参考 PCL 社区版
+        New Setting("UiColorMode", 0, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefresh()), 'PCL Linking：深浅色（0 浅/1 深/2 跟随系统）
+        New Setting("UiAtmosphereMode", 0, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefreshMain()), '0 无特效 / 1 飘雪 / 2 细雨 / 3 大雨 / 4 落叶纷纷 / 5 星空 / 6 冰蓝萤火 / 7 冰晶气泡
+        New Setting("UiAtmosphereWeatherCycle", False, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefreshMain()), '是否开启天气更替（自动轮换特效并微调色调）
+        New Setting("UiAtmosphereDensity", 2, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefreshMain()), '0 关闭 / 1 轻柔 / 2 标准 / 3 浓郁
+        New Setting("UiAtmospherePauseInGame", True, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefreshMain()),
+        New Setting("UiWindowBackdrop", 0, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefresh()), '0 默认 / 1 云母磨砂 / 2 亚克力半透
+        New Setting("UiCardStyle", 0, Source:=Sources.Registry, OnChanged:=Sub() ThemeRefresh()), '0 经典阴影 / 1 极简扁平 / 2 磨砂玻璃
+        New Setting("UiBackgroundAutoRotate", 0, Source:=Sources.Registry, OnChanged:=Sub() FormMain.RefreshBackgroundAutoRotate()), '0 关闭 / 分钟数
+        New Setting("UiBackgroundMask", 0, Source:=Sources.Registry, OnChanged:=AddressOf FormMain.UpdateBackgroundAndTitleBar), '0-70%
+        New Setting("UiFontFamily", "", Source:=Sources.Registry, OnChanged:=Sub() FormMain.ApplyTypographyAndDensity()),
+        New Setting("UiFontScale", 1, Source:=Sources.Registry, OnChanged:=Sub() FormMain.ApplyTypographyAndDensity()), '0=90% / 1=100% / 2=110% / 3=120%
+        New Setting("UiCompactMode", False, Source:=Sources.Registry, OnChanged:=Sub() FormMain.ApplyTypographyAndDensity()),
+        New Setting("UiHomeWelcomeText", "", Source:=Sources.Registry, OnChanged:=Sub() PageSetupUI.OnMainPageTypeChanged()),
+        New Setting("UiHomeLaunchBtnText", "", Source:=Sources.Registry, OnChanged:=Sub() FormMain.ApplyCustomLaunchButtonText()),
+        New Setting("UiSoundEnabled", False, Source:=Sources.Registry),
+        New Setting("UiSoundCustomWav", "", Source:=Sources.Registry),
         New Setting("UiLanguage", 0, Source:=Sources.Registry, OnChanged:=Sub() LocalizationService.ApplyLauncherLanguage()), '0: 简体中文 / 1: English
         New Setting("UiLauncherThemeHide", "0|1|2|3|4", Source:=Sources.Registry, Encrypted:=True),
         New Setting("UiLauncherThemeHide2", "0|1|2|3|4", Source:=Sources.Registry, Encrypted:=True),

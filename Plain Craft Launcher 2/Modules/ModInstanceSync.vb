@@ -447,12 +447,19 @@ Public Module ModInstanceSync
         Dim ConfigDir = Path.Combine(IndieRoot, "config")
         Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(Instance.PathVersion), "PCL Linking", "ConfigSyncBackups")
 
-        '1. 先校验并完整解压到临时目录，确保压缩包无损坏后再备份并替换原 config
-        Dim StagingDir = Path.Combine(IndieRoot, $".pcllk_cfg_stage_{Guid.NewGuid():N}")
+        '1. 先校验并完整解压到短名临时目录，确保压缩包无损坏且无条目被跳过后再备份并替换原 config
+        Dim StagingDir = Path.Combine(IndieRoot, $".cs_{Guid.NewGuid().ToString("N").Substring(0, 6)}")
         Try
+            Dim SkippedEntries As New List(Of String)()
             ZipSafetyCore.ExtractZipBytesSafely(
                 ZipBytes, StagingDir, MaxConfigZipEntries, MaxConfigUncompressedBytes,
-                Sub(EntryName) Logger.Warn($"拦截可疑 Config Zip 路径穿越条目：{EntryName}"))
+                Sub(EntryName)
+                    SkippedEntries.Add(EntryName)
+                    Logger.Warn($"拦截或跳过 Config Zip 条目：{EntryName}")
+                End Sub)
+            If SkippedEntries.Count > 0 Then
+                Throw New InvalidDataException($"Config 同步压缩包中有 {SkippedEntries.Count} 个条目因路径过长或安全限制未能解压（例如：{SkippedEntries(0)}），已取消覆盖以保护本地配置。")
+            End If
             If Not Directory.EnumerateFiles(StagingDir, "*", SearchOption.AllDirectories).Any() Then
                 Throw New InvalidDataException("Config 同步压缩包为空或未包含有效文件，已取消覆盖。")
             End If
@@ -606,13 +613,24 @@ Public Module ModInstanceSync
         Dim IndieRoot = PathUtils.RemoveExtendedPrefix(TargetInst.PathIndie).TrimEnd("\"c, "/"c)
         Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(TargetInst.PathVersion), "PCL Linking", "EnvPackBackups")
 
-        Dim StagingDir = Path.Combine(IndieRoot, $".pcllk_env_stage_{Guid.NewGuid():N}")
+        Dim StagingDir = Path.Combine(IndieRoot, $".s_{Guid.NewGuid().ToString("N").Substring(0, 6)}")
+        Dim RollbackDir = Path.Combine(IndieRoot, $".r_{Guid.NewGuid().ToString("N").Substring(0, 6)}")
+        Dim BackedUpFiles As New List(Of Tuple(Of String, String))()
+        Dim CreatedFiles As New List(Of String)()
+        Dim KeepRollbackDir As Boolean = False
         Try
-            '先完整解压到同卷临时目录校验，避免解压中途失败损坏原实例
+            '先完整解压到同卷短名临时目录校验，避免解压中途失败或路径过长损坏原实例
+            Dim SkippedEntries As New List(Of String)()
             OutExtractedFiles = ZipSafetyCore.ExtractZipFileSafely(
                 ZipFilePath, StagingDir, MaxEnvPackEntries, MaxEnvPackUncompressedBytes,
                 AllowedTopFolders:=AllowedEnvPackFolders,
-                OnEntrySkippedOrBlocked:=Sub(EntryName) Logger.Warn($"环境包导入已跳过/拦截条目：{EntryName}"))
+                OnEntrySkippedOrBlocked:=Sub(EntryName)
+                                             SkippedEntries.Add(EntryName)
+                                             Logger.Warn($"环境包导入已跳过/拦截条目：{EntryName}")
+                                         End Sub)
+            If SkippedEntries.Count > 0 Then
+                Return $"环境包中有 {SkippedEntries.Count} 个条目因路径过长或安全限制无法解压（例如：{SkippedEntries(0)}），已中止导入以避免部分更新。"
+            End If
             If OutExtractedFiles <= 0 Then
                 Return "压缩包中未包含可应用的游戏环境目录（仅支持 mods / config / defaultconfigs / kubejs / resourcepacks / shaderpacks）。"
             End If
@@ -626,15 +644,55 @@ Public Module ModInstanceSync
                 OutBackupSummary = "已自动备份旧 config"
             End If
 
-            ZipSafetyCore.CopyDirectorySafe(StagingDir, IndieRoot)
+            '事务式覆盖：逐文件先备份旧文件，若任一文件被占用或写入失败则回滚全部已改动文件
+            Dim StageRootFull = Path.GetFullPath(StagingDir).TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar
+            For Each SrcFile In Directory.GetFiles(StagingDir, "*", SearchOption.AllDirectories)
+                Dim RelPath = Path.GetFullPath(SrcFile).Substring(StageRootFull.Length)
+                Dim DestFile = Path.Combine(IndieRoot, RelPath)
+                Dim DestParent = Path.GetDirectoryName(DestFile)
+                If Not String.IsNullOrEmpty(DestParent) Then Directory.CreateDirectory(DestParent)
+                If File.Exists(DestFile) Then
+                    Dim BakFile = Path.Combine(RollbackDir, RelPath)
+                    Dim BakParent = Path.GetDirectoryName(BakFile)
+                    If Not String.IsNullOrEmpty(BakParent) Then Directory.CreateDirectory(BakParent)
+                    File.Copy(DestFile, BakFile, True)
+                    BackedUpFiles.Add(Tuple.Create(DestFile, BakFile))
+                Else
+                    CreatedFiles.Add(DestFile)
+                End If
+                File.Copy(SrcFile, DestFile, True)
+            Next
+
             AppEventBus.Publish("instance.env_pack.applied", "ModInstanceSync",
                 New Newtonsoft.Json.Linq.JObject From {{"instance", TargetInst.Name}, {"files", OutExtractedFiles}})
             Return Nothing
         Catch ex As Exception
-            Return "应用环境快照失败：" & ex.Message
+            Dim RollbackFailed As Integer = 0
+            For Each Created In CreatedFiles
+                Try
+                    If File.Exists(Created) Then File.Delete(Created)
+                Catch
+                    RollbackFailed += 1
+                End Try
+            Next
+            For Each Pair In BackedUpFiles
+                Try
+                    If File.Exists(Pair.Item2) Then File.Copy(Pair.Item2, Pair.Item1, True)
+                Catch
+                    RollbackFailed += 1
+                End Try
+            Next
+            If RollbackFailed > 0 Then
+                KeepRollbackDir = True
+                Return $"应用环境快照失败，且有 {RollbackFailed} 个文件回滚失败，备份已保留在 {RollbackDir}：{ex.Message}"
+            End If
+            Return "应用环境快照失败（已回滚原文件）：" & ex.Message
         Finally
             If Directory.Exists(StagingDir) Then
                 Try : Directory.Delete(StagingDir, True) : Catch : End Try
+            End If
+            If Not KeepRollbackDir AndAlso Directory.Exists(RollbackDir) Then
+                Try : Directory.Delete(RollbackDir, True) : Catch : End Try
             End If
         End Try
     End Function
@@ -689,12 +747,18 @@ Public Module ModInstanceSync
 
         Dim TempOldDir As String = Nothing
         Dim TempNewDir As String = Path.Combine(SavesDir, $".pcllk_relay_new_{Guid.NewGuid():N}")
+        Dim OrphanPrefix = $".pcllk_relay_old_{CleanWorld}_"
         Try
-            '先恢复上次异常中断可能遗留的备份目录
+            '先仅恢复当前同名世界在上次异常中断可能遗留的备份目录
             If Not Directory.Exists(DestWorldDir) Then
-                Dim Orphan = Directory.GetDirectories(SavesDir, ".pcllk_relay_old_*").OrderByDescending(Function(p) p).FirstOrDefault()
+                Dim Orphan = Directory.GetDirectories(SavesDir, OrphanPrefix & "*").OrderByDescending(Function(p) p).FirstOrDefault()
                 If Not String.IsNullOrEmpty(Orphan) Then
-                    Logger.Warn($"检测到上次存档接力中断遗留目录，尝试自动恢复：{Orphan}")
+                    Logger.Warn($"检测到世界「{CleanWorld}」上次存档接力中断遗留目录，正在自动恢复：{Orphan}")
+                    Try
+                        Directory.Move(Orphan, DestWorldDir)
+                    Catch exRestore As Exception
+                        Logger.Warn(exRestore, $"自动恢复遗留存档目录失败：{Orphan}")
+                    End Try
                 End If
             End If
 
@@ -704,10 +768,11 @@ Public Module ModInstanceSync
             If Directory.Exists(DestWorldDir) Then
                 Dim BackupRoot = Path.Combine(PathUtils.RemoveExtendedPrefix(TargetInst.PathVersion), "PCL Linking", "SaveRelayBackups", CleanWorld)
                 Dim SnapDir As String = Nothing
-                If BackupFolderRolling(DestWorldDir, BackupRoot, 5, SnapDir) Then
-                    OutBackupNote = $"已自动备份原本地存档至 {Path.GetFileName(SnapDir)}"
+                If Not BackupFolderRolling(DestWorldDir, BackupRoot, 5, SnapDir) Then
+                    Return "备份原本地存档失败，已中止导入以保护原存档。"
                 End If
-                TempOldDir = Path.Combine(SavesDir, $".pcllk_relay_old_{Guid.NewGuid():N}")
+                OutBackupNote = $"已自动备份原本地存档至 {Path.GetFileName(SnapDir)}"
+                TempOldDir = Path.Combine(SavesDir, $"{OrphanPrefix}{Guid.NewGuid():N}")
                 Directory.Move(DestWorldDir, TempOldDir)
             End If
 
@@ -730,13 +795,14 @@ Public Module ModInstanceSync
                 Catch
                 End Try
             End If
+            Throw
+        Finally
             If Directory.Exists(TempNewDir) Then
                 Try
                     Directory.Delete(TempNewDir, True)
                 Catch
                 End Try
             End If
-            Throw
         End Try
         OutFinalWorldDir = DestWorldDir
         AppEventBus.Publish("save_relay.imported", "ModInstanceSync",

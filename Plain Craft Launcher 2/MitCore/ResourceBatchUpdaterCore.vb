@@ -64,13 +64,16 @@ Public Module ResourceBatchUpdaterCore
             ("光影包", Path.Combine(Instance.PathIndie, "shaderpacks"), {".zip"}, {"iris", "optifine", "minecraft"})
         }
 
+        Dim HadNetworkError As Boolean = False
+        Dim LastNetworkErrorMsg As String = ""
+        Dim HashReadErrorCount As Integer = 0
+        Dim CheckedFileCount As Integer = 0
         Using Client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(18)}
             Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/1.3 (UpdateChecker)")
             For Each Bucket In Buckets
                 If Not Directory.Exists(Bucket.DirPath) Then Continue For
                 Dim Files = Directory.GetFiles(Bucket.DirPath).
-                    Where(Function(f) Bucket.Exts.Any(Function(ex) f.EndsWith(ex, StringComparison.OrdinalIgnoreCase))).
-                    Take(150).ToList()
+                    Where(Function(f) Bucket.Exts.Any(Function(ex) f.EndsWith(ex, StringComparison.OrdinalIgnoreCase))).ToList()
                 If Not Files.Any() Then Continue For
 
                 Dim HashToPath As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
@@ -78,84 +81,103 @@ Public Module ResourceBatchUpdaterCore
                     Try
                         Dim H = ComputeFileSha1Lower(Fp)
                         If Not HashToPath.ContainsKey(H) Then HashToPath(H) = Fp
-                    Catch
+                        CheckedFileCount += 1
+                    Catch exHash As Exception
+                        HashReadErrorCount += 1
+                        Logger.Warn(exHash, $"读取文件哈希失败：{Fp}")
                     End Try
                 Next
                 If Not HashToPath.Any() Then Continue For
 
-                Try
-                    Dim PayloadObj As New JObject From {
-                        {"hashes", New JArray(HashToPath.Keys.ToArray())},
-                        {"algorithm", "sha1"},
-                        {"loaders", New JArray(Bucket.LoadersFilter)},
-                        {"game_versions", New JArray(New String() {McVer})}
-                    }
-                    Dim Content As New StringContent(PayloadObj.ToString(Formatting.None), Encoding.UTF8, "application/json")
-                    Dim Resp = Client.PostAsync("https://api.modrinth.com/v2/version_files/update", Content).GetAwaiter().GetResult()
-                    If Not Resp.IsSuccessStatusCode Then Continue For
-                    Dim Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                    Dim Root = JObject.Parse(Body)
-                    Dim MatchProjectIds As New List(Of String)
-                    Dim RawMatches As New List(Of (OldHash As String, LocalPath As String, VerObj As JObject))
-                    For Each Prop In Root.Properties()
-                        Dim LocalPath As String = Nothing
-                        If Not HashToPath.TryGetValue(Prop.Name, LocalPath) Then Continue For
-                        Dim VerObj = TryCast(Prop.Value, JObject)
-                        If VerObj Is Nothing Then Continue For
-                        Dim FilesArr = TryCast(VerObj("files"), JArray)
-                        Dim FirstFile = If(FilesArr?.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
-                                           FilesArr?.OfType(Of JObject)().FirstOrDefault())
-                        If FirstFile Is Nothing Then Continue For
-                        Dim NewSha1 = If(FirstFile("hashes")?("sha1")?.ToString(), "").ToLowerInvariant()
-                        If String.Equals(NewSha1, Prop.Name, StringComparison.OrdinalIgnoreCase) Then Continue For
-                        Dim Pid = If(VerObj("project_id")?.ToString(), "")
-                        If Not String.IsNullOrEmpty(Pid) Then MatchProjectIds.Add(Pid)
-                        RawMatches.Add((Prop.Name, LocalPath, VerObj))
-                    Next
+                Dim AllHashes = HashToPath.Keys.ToList()
+                For Offset As Integer = 0 To AllHashes.Count - 1 Step 100
+                    Dim BatchHashes = AllHashes.Skip(Offset).Take(100).ToArray()
+                    Try
+                        Dim PayloadObj As New JObject From {
+                            {"hashes", New JArray(BatchHashes)},
+                            {"algorithm", "sha1"},
+                            {"loaders", New JArray(Bucket.LoadersFilter)},
+                            {"game_versions", New JArray(New String() {McVer})}
+                        }
+                        Dim Content As New StringContent(PayloadObj.ToString(Formatting.None), Encoding.UTF8, "application/json")
+                        Dim Resp = Client.PostAsync("https://api.modrinth.com/v2/version_files/update", Content).GetAwaiter().GetResult()
+                        If Not Resp.IsSuccessStatusCode Then
+                            HadNetworkError = True
+                            LastNetworkErrorMsg = $"HTTP {CInt(Resp.StatusCode)} ({Resp.ReasonPhrase})"
+                            Continue For
+                        End If
+                        Dim Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        Dim Root = JObject.Parse(Body)
+                        Dim MatchProjectIds As New List(Of String)
+                        Dim RawMatches As New List(Of (OldHash As String, LocalPath As String, VerObj As JObject))
+                        For Each Prop In Root.Properties()
+                            Dim LocalPath As String = Nothing
+                            If Not HashToPath.TryGetValue(Prop.Name, LocalPath) Then Continue For
+                            Dim VerObj = TryCast(Prop.Value, JObject)
+                            If VerObj Is Nothing Then Continue For
+                            Dim FilesArr = TryCast(VerObj("files"), JArray)
+                            Dim FirstFile = If(FilesArr?.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
+                                               FilesArr?.OfType(Of JObject)().FirstOrDefault())
+                            If FirstFile Is Nothing Then Continue For
+                            Dim NewSha1 = If(FirstFile("hashes")?("sha1")?.ToString(), "").ToLowerInvariant()
+                            If String.Equals(NewSha1, Prop.Name, StringComparison.OrdinalIgnoreCase) Then Continue For
+                            Dim Pid = If(VerObj("project_id")?.ToString(), "")
+                            If Not String.IsNullOrEmpty(Pid) Then MatchProjectIds.Add(Pid)
+                            RawMatches.Add((Prop.Name, LocalPath, VerObj))
+                        Next
 
-                    Dim ProjectNames As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-                    If MatchProjectIds.Any() Then
-                        Try
-                            Dim IdsJson = JsonConvert.SerializeObject(MatchProjectIds.Distinct().ToArray())
-                            Dim ProjText = Client.GetStringAsync("https://api.modrinth.com/v2/projects?ids=" & Uri.EscapeDataString(IdsJson)).GetAwaiter().GetResult()
-                            Dim ProjArr = JArray.Parse(ProjText)
-                            For Each PObj As JObject In ProjArr
-                                Dim Pid = If(PObj("id")?.ToString(), "")
-                                Dim Title = If(PObj("title")?.ToString(), "")
-                                If Not String.IsNullOrEmpty(Pid) AndAlso Not String.IsNullOrEmpty(Title) Then
-                                    ProjectNames(Pid) = Title
-                                End If
-                            Next
-                        Catch
-                        End Try
-                    End If
+                        Dim ProjectNames As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+                        If MatchProjectIds.Any() Then
+                            Try
+                                Dim IdsJson = JsonConvert.SerializeObject(MatchProjectIds.Distinct().ToArray())
+                                Dim ProjText = Client.GetStringAsync("https://api.modrinth.com/v2/projects?ids=" & Uri.EscapeDataString(IdsJson)).GetAwaiter().GetResult()
+                                Dim ProjArr = JArray.Parse(ProjText)
+                                For Each PObj As JObject In ProjArr
+                                    Dim Pid = If(PObj("id")?.ToString(), "")
+                                    Dim Title = If(PObj("title")?.ToString(), "")
+                                    If Not String.IsNullOrEmpty(Pid) AndAlso Not String.IsNullOrEmpty(Title) Then
+                                        ProjectNames(Pid) = Title
+                                    End If
+                                Next
+                            Catch
+                            End Try
+                        End If
 
-                    For Each Item In RawMatches
-                        Dim FilesArr = CType(Item.VerObj("files"), JArray)
-                        Dim FirstFile = If(FilesArr.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
-                                           FilesArr.OfType(Of JObject)().FirstOrDefault())
-                        Dim DlUrl = If(FirstFile("url")?.ToString(), "")
-                        Dim NewFileName = Path.GetFileName(If(FirstFile("filename")?.ToString(), Path.GetFileName(Item.LocalPath)))
-                        If String.IsNullOrWhiteSpace(DlUrl) OrElse String.IsNullOrWhiteSpace(NewFileName) Then Continue For
-                        Dim Pid = If(Item.VerObj("project_id")?.ToString(), "")
-                        Dim DispName = If(ProjectNames.ContainsKey(Pid), ProjectNames(Pid), Path.GetFileNameWithoutExtension(Item.LocalPath))
-                        Results.Add(New BatchUpdateCandidate With {
-                            .Category = Bucket.Category,
-                            .LocalFilePath = Item.LocalPath,
-                            .CurrentFileName = Path.GetFileName(Item.LocalPath),
-                            .ProjectId = Pid,
-                            .ProjectName = DispName,
-                            .NewVersionName = If(Item.VerObj("version_number")?.ToString(), "新版"),
-                            .NewFileName = NewFileName,
-                            .DownloadUrl = DlUrl,
-                            .ExpectedSha1 = If(FirstFile("hashes")?("sha1")?.ToString(), "").ToLowerInvariant()
-                        })
-                    Next
-                Catch ex As Exception
-                    Logger.Warn(ex, $"批量检测 {Bucket.Category} 更新失败")
-                End Try
+                        For Each Item In RawMatches
+                            Dim FilesArr = CType(Item.VerObj("files"), JArray)
+                            Dim FirstFile = If(FilesArr.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
+                                               FilesArr.OfType(Of JObject)().FirstOrDefault())
+                            Dim DlUrl = If(FirstFile("url")?.ToString(), "")
+                            Dim NewFileName = Path.GetFileName(If(FirstFile("filename")?.ToString(), Path.GetFileName(Item.LocalPath)))
+                            If String.IsNullOrWhiteSpace(DlUrl) OrElse String.IsNullOrWhiteSpace(NewFileName) Then Continue For
+                            Dim Pid = If(Item.VerObj("project_id")?.ToString(), "")
+                            Dim DispName = If(ProjectNames.ContainsKey(Pid), ProjectNames(Pid), Path.GetFileNameWithoutExtension(Item.LocalPath))
+                            Results.Add(New BatchUpdateCandidate With {
+                                .Category = Bucket.Category,
+                                .LocalFilePath = Item.LocalPath,
+                                .CurrentFileName = Path.GetFileName(Item.LocalPath),
+                                .ProjectId = Pid,
+                                .ProjectName = DispName,
+                                .NewVersionName = If(Item.VerObj("version_number")?.ToString(), "新版"),
+                                .NewFileName = NewFileName,
+                                .DownloadUrl = DlUrl,
+                                .ExpectedSha1 = If(FirstFile("hashes")?("sha1")?.ToString(), "").ToLowerInvariant()
+                            })
+                        Next
+                    Catch ex As Exception
+                        HadNetworkError = True
+                        LastNetworkErrorMsg = ex.Message
+                        Logger.Warn(ex, $"批量检测 {Bucket.Category} 更新失败")
+                    End Try
+                Next
             Next
         End Using
+        If HadNetworkError AndAlso Results.Count = 0 Then
+            Throw New HttpRequestException($"访问 Modrinth 更新接口失败：{LastNetworkErrorMsg}")
+        End If
+        If HashReadErrorCount > 0 AndAlso CheckedFileCount = 0 AndAlso Results.Count = 0 Then
+            Throw New IOException($"有 {HashReadErrorCount} 个文件因被占用或无法读取而未能检测更新。")
+        End If
         Return Results
     End Function
 

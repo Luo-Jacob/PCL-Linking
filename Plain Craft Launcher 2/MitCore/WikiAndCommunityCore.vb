@@ -77,7 +77,7 @@ Public Module WikiAndCommunityCore
             .AutomaticDecompression = DecompressionMethods.Deflate Or DecompressionMethods.GZip
         }
         Dim Client As New HttpClient(Handler) With {.Timeout = TimeSpan.FromSeconds(15)}
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("PCLLK/1.4.1 (https://github.com/Luo-Jacob/PCL-Linking)")
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd("PCLLK/1.4.2 (https://github.com/Luo-Jacob/PCL-Linking)")
         Return Client
     End Function
 

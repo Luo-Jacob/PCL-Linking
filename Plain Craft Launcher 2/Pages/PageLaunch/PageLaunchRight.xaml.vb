@@ -90,6 +90,11 @@ Public Class PageLaunchRight
     End Function
 
     Private Sub RefreshInstanceOverviewCard()
+        If CardDashInstance IsNot Nothing Then
+            Dim CustomGreeting As String = ""
+            Try : CustomGreeting = If(Settings.Get(Of String)("UiHomeWelcomeText"), "").Trim() : Catch : End Try
+            CardDashInstance.Title = If(String.IsNullOrEmpty(CustomGreeting), LocalizationCore.TranslateText("当前实例概览"), CustomGreeting)
+        End If
         Dim Inst = McInstanceSelected
         If Inst Is Nothing Then
             LabDashInstTitle.Text = LocalizationCore.TranslateText("暂未选择游戏实例")

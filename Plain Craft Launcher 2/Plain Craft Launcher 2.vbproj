@@ -291,9 +291,6 @@
     <Compile Include="Pages\PageDownload\PageDownloadPresets.xaml.vb">
       <DependentUpon>PageDownloadPresets.xaml</DependentUpon>
     </Compile>
-    <Compile Include="Pages\PageDownload\PageDownloadSchematics.xaml.vb">
-      <DependentUpon>PageDownloadSchematics.xaml</DependentUpon>
-    </Compile>
     <Compile Include="Pages\PageDownload\PageDownloadServerCore.xaml.vb">
       <DependentUpon>PageDownloadServerCore.xaml</DependentUpon>
     </Compile>
@@ -395,6 +392,7 @@
       <DependentUpon>PageLinkMain.xaml</DependentUpon>
     </Compile>
     <Compile Include="Modules\ModFriends.vb" />
+    <Compile Include="Modules\UiAtmosphereEngine.vb" />
     <Compile Include="Modules\ModInstanceSync.vb" />
     <Compile Include="Pages\PageFriends\PageFriends.xaml.vb">
       <DependentUpon>PageFriends.xaml</DependentUpon>
@@ -670,10 +668,6 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Pages\PageDownload\PageDownloadPresets.xaml">
-      <SubType>Designer</SubType>
-      <Generator>MSBuild:Compile</Generator>
-    </Page>
-    <Page Include="Pages\PageDownload\PageDownloadSchematics.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

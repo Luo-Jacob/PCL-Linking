@@ -548,7 +548,7 @@ UseDefault:
             FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadInstall)
         End If
     End Sub
-    Private BtnLaunchState As Integer = 0
+    Friend BtnLaunchState As Integer = 0
     Private BtnLaunchInstance As McInstance = Nothing
     Public Sub ForceRefreshButtonsUi()
         BtnLaunchState = -1
@@ -600,7 +600,9 @@ UseDefault:
                 FrmLaunchLeft.BtnMore.Visibility = Visibility.Collapsed
             Case 3
                 Logger.Info($"启动按钮：Minecraft 版本：{McInstanceSelected.PathVersion}")
-                FrmLaunchLeft.BtnLaunch.Text = LocalizationCore.TranslateText("启动游戏")
+                Dim CustomBtnText As String = ""
+                Try : CustomBtnText = If(Settings.Get(Of String)("UiHomeLaunchBtnText"), "").Trim() : Catch : End Try
+                FrmLaunchLeft.BtnLaunch.Text = If(String.IsNullOrEmpty(CustomBtnText), LocalizationCore.TranslateText("启动游戏"), CustomBtnText)
                 FrmLaunchLeft.BtnVersion.IsEnabled = True
                 FrmLaunchLeft.BtnLaunch.IsEnabled = True
                 FrmLaunchLeft.LabVersion.Text = McInstanceSelected.Name
@@ -678,7 +680,7 @@ ExitRefresh:
                     '可能只是在检查文件，没有实际下载
                     HasLaunchDownloader = False
                 Else
-                    For Each Loader In NetManager.Tasks
+                    For Each Loader In NetManager.Tasks.Keys
                         If Loader.RealParent IsNot Nothing AndAlso Loader.RealParent.Name = "Minecraft 启动" AndAlso Loader.State = LoadState.Loading Then HasLaunchDownloader = True
                     Next
                 End If

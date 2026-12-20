@@ -2242,6 +2242,7 @@ Retry:
         Select Case Loader.State
             Case LoadState.Finished
                 Hint(Loader.Name & "成功！", HintType.Green)
+                UiSoundHelper.PlayNotifySound()
             Case LoadState.Failed
                 Hint(Loader.Name & "失败：" & Loader.Error.GetDisplay(False), HintType.Red)
             Case LoadState.Canceled

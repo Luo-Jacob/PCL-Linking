@@ -43,6 +43,10 @@ Public Module SlpProbeEngine
             Dim EndBracket = TrimAddr.IndexOf("]"c)
             If EndBracket <= 1 Then Return False
             OutHost = TrimAddr.Substring(1, EndBracket - 1)
+            Dim ParsedIpv6 As IPAddress = Nothing
+            If Not IPAddress.TryParse(OutHost, ParsedIpv6) OrElse ParsedIpv6.AddressFamily <> AddressFamily.InterNetworkV6 Then
+                Return False
+            End If
             If EndBracket + 1 < TrimAddr.Length Then
                 If TrimAddr(EndBracket + 1) <> ":"c Then Return False
                 Dim PortPart = TrimAddr.Substring(EndBracket + 2)

@@ -375,6 +375,11 @@ Friend Module ModSecret
     End Function
 
     ''' <summary>
+    ''' 当前生效的天气/氛围模式，用于驱动合规蓝色系内的小幅度色调微调。
+    ''' </summary>
+    Public CurrentActiveWeather As AtmosphereMode = AtmosphereMode.None
+
+    ''' <summary>
     ''' 读取系统是否处于深色模式（注册表 AppsUseLightTheme）。
     ''' </summary>
     Public Function SystemIsDarkMode() As Boolean
@@ -411,14 +416,31 @@ Friend Module ModSecret
         New Integer() {210, 85, 0, 0}}   '14 自定义
 
     ''' <summary>
-    ''' 合规锁定：按《PCL 存储库合理使用指南》第 5 条，Windows 端固定为 PCL 官方蓝色主色相。
+    ''' 合规锁定：按《PCL 存储库合理使用指南》第 5 条，Windows 端固定为 PCL 官方蓝色主色相，并随天气在蓝色系内小幅度微调。
     ''' </summary>
     Friend Sub ApplyThemePreset(Id As Integer)
-        Dim BluePreset As Integer() = ThemePresets(0)
-        ColorHue = BluePreset(0)
-        ColorSat = BluePreset(1)
-        ColorLightAdjust = BluePreset(2)
-        ColorHueTopbarDelta = BluePreset(3)
+        Select Case CurrentActiveWeather
+            Case AtmosphereMode.Snow
+                ColorHue = 202 : ColorSat = 78 : ColorLightAdjust = 5 : ColorHueTopbarDelta = 6
+            Case AtmosphereMode.LightRain
+                ColorHue = 208 : ColorSat = 72 : ColorLightAdjust = -2 : ColorHueTopbarDelta = 4
+            Case AtmosphereMode.HeavyRain
+                ColorHue = 214 : ColorSat = 60 : ColorLightAdjust = -5 : ColorHueTopbarDelta = 4
+            Case AtmosphereMode.FallingLeaves
+                ColorHue = 206 : ColorSat = 76 : ColorLightAdjust = 3 : ColorHueTopbarDelta = 6
+            Case AtmosphereMode.Starfield
+                ColorHue = 218 : ColorSat = 80 : ColorLightAdjust = -4 : ColorHueTopbarDelta = 8
+            Case AtmosphereMode.Fireflies
+                ColorHue = 198 : ColorSat = 82 : ColorLightAdjust = 2 : ColorHueTopbarDelta = 6
+            Case AtmosphereMode.Bubbles
+                ColorHue = 200 : ColorSat = 84 : ColorLightAdjust = 4 : ColorHueTopbarDelta = 6
+            Case Else
+                Dim BluePreset As Integer() = ThemePresets(0)
+                ColorHue = BluePreset(0)
+                ColorSat = BluePreset(1)
+                ColorLightAdjust = BluePreset(2)
+                ColorHueTopbarDelta = BluePreset(3)
+        End Select
     End Sub
 
     Public Sub ThemeRefresh(Optional NewTheme As Integer = -1)
@@ -485,13 +507,16 @@ Friend Module ModSecret
             Application.Current.Resources("ColorObjectBg0") = CType(ColorBg0, Color)
             Application.Current.Resources("ColorObjectBg1") = CType(ColorBg1, Color)
             If IsThemeDark() Then
+                Dim CardStyle As Integer = 0
+                Try : CardStyle = Settings.Get(Of Integer)("UiCardStyle") : Catch : End Try
+                Dim CardAlpha As Byte = CByte(If(CardStyle = 2, 188, 245))
                 '深色表面：中性冷灰，避免主题色大面积糊在背景上
-                SetThemeBrush("ColorBrushCard", Color.FromArgb(245, 31, 33, 38))
+                SetThemeBrush("ColorBrushCard", Color.FromArgb(CardAlpha, 31, 33, 38))
                 SetThemeBrush("ColorBrushSurface", Color.FromRgb(38, 40, 45))
                 SetThemeBrush("ColorBrushHalfWhite", Color.FromRgb(45, 48, 54))
                 SetThemeBrush("ColorBrushSemiWhite", Color.FromArgb(187, 31, 33, 38))
                 SetThemeBrush("ColorBrushWhite", Color.FromRgb(38, 40, 45))
-                SetThemeBrush("ColorBrushBackgroundTransparentSidebar", Color.FromArgb(241, 26, 28, 32))
+                SetThemeBrush("ColorBrushBackgroundTransparentSidebar", Color.FromArgb(If(CardStyle = 2, CByte(205), CByte(241)), 26, 28, 32))
                 SetThemeBrush("ColorBrushRedBack", Color.FromArgb(90, 150, 55, 55))
                 SetThemeBrush("ColorBrushRedLight", Color.FromRgb(255, 138, 138))
                 SetThemeBrush("ColorBrushRedDark", Color.FromRgb(255, 107, 107))
@@ -505,17 +530,21 @@ Friend Module ModSecret
                 '卡片投影与下拉阴影在深色下必须变暗，否则会浮出一圈白光；保持 ColorObject4 不变以免污染蓝色渐变进度条
                 Application.Current.Resources("ColorObject1") = Color.FromRgb(0, 0, 0)
                 Application.Current.Resources("ColorObjectGray2") = Color.FromRgb(0, 0, 0)
-                Application.Current.Resources("ColorObjectShadowIdle") = Color.FromRgb(0, 0, 0)
-                Application.Current.Resources("ColorObjectShadowHover") = Color.FromRgb(12, 13, 16)
+                Application.Current.Resources("ColorObjectShadowIdle") = If(CardStyle = 1, Colors.Transparent, Color.FromRgb(0, 0, 0))
+                Application.Current.Resources("ColorObjectShadowHover") = If(CardStyle = 1, Colors.Transparent, Color.FromRgb(12, 13, 16))
             Else
-                Application.Current.Resources("ColorObjectShadowIdle") = CType(Color1, Color)
-                Application.Current.Resources("ColorObjectShadowHover") = CType(Color4, Color)
-                SetThemeBrush("ColorBrushCard", Color.FromArgb(245, 255, 255, 255))
+                Dim CardStyle As Integer = 0
+                Try : CardStyle = Settings.Get(Of Integer)("UiCardStyle") : Catch : End Try
+                Dim CardAlpha As Byte = CByte(If(CardStyle = 2, 185, 245))
+                Application.Current.Resources("ColorObjectShadowIdle") = If(CardStyle = 1, Colors.Transparent, CType(Color1, Color))
+                Application.Current.Resources("ColorObjectShadowHover") = If(CardStyle = 1, Colors.Transparent, CType(Color4, Color))
+                SetThemeBrush("ColorBrushCard", Color.FromArgb(CardAlpha, 255, 255, 255))
                 SetThemeBrush("ColorBrushSurface", Color.FromRgb(255, 255, 255))
                 SetThemeBrush("ColorBrushHalfWhite", Color.FromArgb(85, 255, 255, 255))
                 SetThemeBrush("ColorBrushSemiWhite", Color.FromArgb(187, 255, 255, 255))
                 SetThemeBrush("ColorBrushWhite", Color.FromRgb(255, 255, 255))
-                SetThemeBrush("ColorBrushBackgroundTransparentSidebar", Color.FromArgb(241, 255, 255, 255))
+                SetThemeBrush("ColorBrushBackgroundTransparentSidebar", Color.FromArgb(If(CardStyle = 2, CByte(198), CByte(241)), 255, 255, 255))
+                SetThemeBrush("ColorBrushSemiTransparent", Color.FromArgb(1, 234, 242, 254))
                 SetThemeBrush("ColorBrushRedBack", Color.FromArgb(128, 251, 221, 221))
                 SetThemeBrush("ColorBrushRedLight", Color.FromRgb(255, 76, 76))
                 SetThemeBrush("ColorBrushRedDark", Color.FromRgb(206, 33, 17))
@@ -525,7 +554,6 @@ Friend Module ModSecret
                 SetThemeBrush("ColorBrushYellowHintBack", Color.FromRgb(255, 235, 215))
                 SetThemeBrush("ColorBrushYellowHintBorder", Color.FromRgb(245, 122, 0))
                 SetThemeBrush("ColorBrushYellowHintFore", Color.FromRgb(216, 108, 0))
-                SetThemeBrush("ColorBrushSemiTransparent", Color.FromArgb(1, 234, 242, 254))
             End If
             ThemeRefreshMain()
         Catch ex As Exception
@@ -559,21 +587,28 @@ Friend Module ModSecret
             Brush.GradientStops.Add(New GradientStop With {.Offset = 1, .Color = New MyColor().FromHSL2(ColorHue + Deltas(2), TitleSat, TitleLight + ColorLightAdjust)})
             FrmMain.PanTitle.Background = Brush
             FrmMain.PanTitle.Background.Freeze()
-            '主页面背景
+            '主页面背景（支持云母磨砂 / 亚克力半透质感，并随天气小幅度微调蓝调）
+            Dim BackdropMode As Integer = 0
+            Try : BackdropMode = Settings.Get(Of Integer)("UiWindowBackdrop") : Catch : End Try
+            Dim BgAlpha As Byte = CByte(If(BackdropMode = 2, 185, If(BackdropMode = 1, 220, 255)))
             If Settings.Get(Of Boolean)("UiBackgroundColorful") Then
                 Brush = New LinearGradientBrush With {.EndPoint = New Point(0.1, 1), .StartPoint = New Point(0.9, 0)}
-                Dim BgLight As Integer = If(Dark, 14, 91)
+                Dim BgLight As Integer = If(Dark, 14, Math.Max(86, Math.Min(95, 91 + ColorLightAdjust \ 2)))
                 Dim BgSat As Integer = If(Dark, CInt(ColorSat * 0.35), CInt(ColorSat * 0.8))
-                Brush.GradientStops.Add(New GradientStop With {.Offset = -0.1, .Color = New MyColor().FromHSL2(ColorHue - 15, BgSat, BgLight)})
-                Brush.GradientStops.Add(New GradientStop With {.Offset = 0.4, .Color = New MyColor().FromHSL2(ColorHue, BgSat, BgLight)})
-                Brush.GradientStops.Add(New GradientStop With {.Offset = 1.1, .Color = New MyColor().FromHSL2(ColorHue + 15, BgSat, BgLight)})
+                Dim C0 As Color = CType(New MyColor().FromHSL2(ColorHue - 15, BgSat, BgLight), Color)
+                Dim C1 As Color = CType(New MyColor().FromHSL2(ColorHue, BgSat, BgLight), Color)
+                Dim C2 As Color = CType(New MyColor().FromHSL2(ColorHue + 15, BgSat, BgLight), Color)
+                Brush.GradientStops.Add(New GradientStop With {.Offset = -0.1, .Color = Color.FromArgb(BgAlpha, C0.R, C0.G, C0.B)})
+                Brush.GradientStops.Add(New GradientStop With {.Offset = 0.4, .Color = Color.FromArgb(BgAlpha, C1.R, C1.G, C1.B)})
+                Brush.GradientStops.Add(New GradientStop With {.Offset = 1.1, .Color = Color.FromArgb(BgAlpha, C2.R, C2.G, C2.B)})
                 FrmMain.PanForm.Background = Brush
             ElseIf Dark Then
-                FrmMain.PanForm.Background = New MyColor(20, 21, 24)
+                FrmMain.PanForm.Background = New SolidColorBrush(Color.FromArgb(BgAlpha, 20, 21, 24))
             Else
-                FrmMain.PanForm.Background = New MyColor(245, 245, 245)
+                FrmMain.PanForm.Background = New SolidColorBrush(Color.FromArgb(BgAlpha, 245, 245, 245))
             End If
             FrmMain.PanForm.Background.Freeze()
+            FrmMain.RefreshAtmosphereOverlay()
         End Sub)
     End Sub
     ''' <summary>

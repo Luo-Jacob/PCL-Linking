@@ -163,6 +163,7 @@ Public Module ModpackUpdater
         Sub()
             Dim TempArchive = Path.Combine(PathTemp, "Cache", $"PackUpd_{GetUuid()}{If(Not String.IsNullOrWhiteSpace(TargetVersion.FileName), Path.GetExtension(TargetVersion.FileName), ".mrpack")}")
             Dim ExtractStage = Path.Combine(PathTemp, "Cache", $"PackStage_{GetUuid()}")
+            Dim KeepExtractStageForAsync As Boolean = False
             Try
                 Directory.CreateDirectory(Path.GetDirectoryName(TempArchive))
                 OnStatus?.Invoke($"正在下载新版整合包文件（{TargetVersion.Display}）…")
@@ -301,78 +302,172 @@ Public Module ModpackUpdater
                     Return
                 End If
 
-                '1. 清理已移除或将被覆盖的旧 Mod
-                For Each RemRel In Diff.Removed.Concat(Diff.Updated.Select(Function(u) u.RelPath))
-                    Dim TargetP = Path.Combine(IndieDir, RemRel.Replace("/"c, "\"c))
-                    If File.Exists(TargetP) Then File.Delete(TargetP)
-                Next
-
-                '2. 覆盖 overrides / client-overrides（严格跳过 saves\、shaderpacks\、resourcepacks\、options.txt）
-                Dim ProtectedTop = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"saves", "shaderpacks", "resourcepacks", "screenshots"}
-                For Each SubName In {"overrides", "client-overrides"}
-                    Dim SubPath = Path.Combine(ExtractStage, SubName)
-                    If Not Directory.Exists(SubPath) Then Continue For
-                    For Each SrcFile In Directory.GetFiles(SubPath, "*", SearchOption.AllDirectories)
-                        Dim Rel = SrcFile.Substring(SubPath.Length).TrimStart("\"c, "/"c).Replace("/"c, "\"c)
-                        If String.IsNullOrWhiteSpace(Rel) Then Continue For
-                        Dim Top = Rel.BeforeFirst("\")
-                        If ProtectedTop.Contains(Top) OrElse Rel.Equals("options.txt", StringComparison.OrdinalIgnoreCase) Then Continue For
-                        Dim DestFull = Path.GetFullPath(Path.Combine(IndieDir, Rel))
-                        Dim RootFull = Path.GetFullPath(IndieDir)
-                        If Not DestFull.StartsWith(RootFull, StringComparison.OrdinalIgnoreCase) Then Continue For
-                        Directory.CreateDirectory(Path.GetDirectoryName(DestFull))
-                        File.Copy(SrcFile, DestFull, True)
-                    Next
-                Next
-
-                '3. 下载新增与升级文件
+                '1. 先将新增与升级文件下载到同卷暂存目录，避免下载失败或取消时损坏已装旧 Mod
+                Dim StageDlDir = Path.Combine(IndieDir, $".pcllk_mpdl_{Guid.NewGuid().ToString("N").Substring(0, 8)}")
                 Dim ToDownload = Diff.Added.Concat(Diff.Updated).ToList()
                 Dim NetFiles As New List(Of NetFile)
+                Dim StagedPairs As New List(Of Tuple(Of String, String))()
+                Dim RootFull = Path.GetFullPath(IndieDir)
                 For Each DItem In ToDownload
-                    Dim DestFull = Path.GetFullPath(Path.Combine(IndieDir, DItem.RelPath.Replace("/"c, "\"c)))
-                    Dim RootFull = Path.GetFullPath(IndieDir)
+                    Dim RelWin = DItem.RelPath.Replace("/"c, "\"c)
+                    Dim DestFull = Path.GetFullPath(Path.Combine(IndieDir, RelWin))
                     If Not DestFull.StartsWith(RootFull, StringComparison.OrdinalIgnoreCase) Then Continue For
-                    Directory.CreateDirectory(Path.GetDirectoryName(DestFull))
+                    Dim StageFile = Path.GetFullPath(Path.Combine(StageDlDir, RelWin))
+                    Directory.CreateDirectory(Path.GetDirectoryName(StageFile))
                     Dim Checker As New FileChecker With {.Hash = If(String.IsNullOrEmpty(DItem.Sha1), Nothing, DItem.Sha1)}
                     If Checker.Hash Is Nothing Then Checker.MinSize = 256
-                    NetFiles.Add(New NetFile(DItem.Urls, DestFull, Checker, SimulateBrowserHeaders:=True))
+                    NetFiles.Add(New NetFile(DItem.Urls, StageFile, Checker, SimulateBrowserHeaders:=True))
+                    StagedPairs.Add(Tuple.Create(StageFile, DestFull))
                 Next
 
-                Dim FinishSaveMeta =
+                Dim ApplyAllChangesAndSaveMeta =
                 Sub()
-                    Dim NewManaged = NewRemoteFiles.Keys.Concat(OverrideRelFiles).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
-                    Dim MetaObj As New JObject From {
-                        {"Platform", Meta.Platform},
-                        {"ProjectId", Meta.ProjectId},
-                        {"ProjectName", Meta.ProjectName},
-                        {"VersionId", TargetVersion.Id},
-                        {"VersionDisplay", TargetVersion.Display},
-                        {"GameVersion", If(Diff.TargetMcVersion, Meta.GameVersion)},
-                        {"ManagedFiles", New JArray(NewManaged)},
-                        {"UpdatedUtc", DateTimeOffset.UtcNow.ToUnixTimeSeconds()}
-                    }
-                    Dim MetaPath = GetMetaPath(Instance)
-                    Directory.CreateDirectory(Path.GetDirectoryName(MetaPath))
-                    File.WriteAllText(MetaPath, MetaObj.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
-                    DownloadHistoryCore.RecordDownload(Meta.ProjectName, TargetVersion.FileName, Meta.ProjectId,
-                        CType(Meta.Platform, ResourcePlatforms), ResourceTypes.ModPack, TargetVersion.Id, TargetVersion.Display,
-                        TargetVersion.DownloadUrls, Instance.PathIndie, True)
+                    '事务式应用：先备份将要删除或覆盖的旧文件，若任一步失败则自动回滚
+                    Dim RollbackDir = Path.Combine(IndieDir, $".pcllk_mpbak_{Guid.NewGuid().ToString("N").Substring(0, 8)}")
+                    Dim BackedUp As New List(Of Tuple(Of String, String))()
+                    Dim Created As New List(Of String)()
+                    Dim RollbackFailed As Integer = 0
+                    Dim BackupExisting =
+                    Sub(TargetPath As String, RelKey As String)
+                        If File.Exists(TargetPath) Then
+                            Dim BakPath = Path.Combine(RollbackDir, RelKey.Replace("/"c, "\"c))
+                            Directory.CreateDirectory(Path.GetDirectoryName(BakPath))
+                            If Not File.Exists(BakPath) Then File.Copy(TargetPath, BakPath, True)
+                            BackedUp.Add(Tuple.Create(TargetPath, BakPath))
+                        Else
+                            Created.Add(TargetPath)
+                        End If
+                    End Sub
+
+                    Try
+                        '1. 清理已移除或将被覆盖的旧 Mod
+                        For Each RemRel In Diff.Removed.Concat(Diff.Updated.Select(Function(u) u.RelPath))
+                            Dim TargetP = Path.Combine(IndieDir, RemRel.Replace("/"c, "\"c))
+                            If File.Exists(TargetP) Then
+                                BackupExisting(TargetP, RemRel)
+                                File.Delete(TargetP)
+                            End If
+                        Next
+                        '2. 移入已下载的新文件
+                        For Each Pair In StagedPairs
+                            If File.Exists(Pair.Item1) Then
+                                Directory.CreateDirectory(Path.GetDirectoryName(Pair.Item2))
+                                Dim RelKey = Path.GetFullPath(Pair.Item2).Substring(Path.GetFullPath(IndieDir).TrimEnd("\"c).Length).TrimStart("\"c)
+                                BackupExisting(Pair.Item2, RelKey)
+                                If File.Exists(Pair.Item2) Then File.Delete(Pair.Item2)
+                                File.Move(Pair.Item1, Pair.Item2)
+                            End If
+                        Next
+                        '3. 覆盖 overrides / client-overrides（严格跳过受保护目录）
+                        Dim ProtectedTop = New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"saves", "shaderpacks", "resourcepacks", "screenshots"}
+                        For Each SubName In {"overrides", "client-overrides"}
+                            Dim SubPath = Path.Combine(ExtractStage, SubName)
+                            If Not Directory.Exists(SubPath) Then Continue For
+                            For Each SrcFile In Directory.GetFiles(SubPath, "*", SearchOption.AllDirectories)
+                                Dim Rel = SrcFile.Substring(SubPath.Length).TrimStart("\"c, "/"c).Replace("/"c, "\"c)
+                                If String.IsNullOrWhiteSpace(Rel) Then Continue For
+                                Dim Top = Rel.BeforeFirst("\")
+                                If ProtectedTop.Contains(Top) OrElse Rel.Equals("options.txt", StringComparison.OrdinalIgnoreCase) Then Continue For
+                                Dim DestFull = Path.GetFullPath(Path.Combine(IndieDir, Rel))
+                                If Not DestFull.StartsWith(RootFull, StringComparison.OrdinalIgnoreCase) Then Continue For
+                                Directory.CreateDirectory(Path.GetDirectoryName(DestFull))
+                                BackupExisting(DestFull, Rel)
+                                File.Copy(SrcFile, DestFull, True)
+                            Next
+                        Next
+
+                        Dim NewManaged = NewRemoteFiles.Keys.Concat(OverrideRelFiles).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                        Dim MetaObj As New JObject From {
+                            {"Platform", Meta.Platform},
+                            {"ProjectId", Meta.ProjectId},
+                            {"ProjectName", Meta.ProjectName},
+                            {"VersionId", TargetVersion.Id},
+                            {"VersionDisplay", TargetVersion.Display},
+                            {"GameVersion", If(Diff.TargetMcVersion, Meta.GameVersion)},
+                            {"ManagedFiles", New JArray(NewManaged)},
+                            {"UpdatedUtc", DateTimeOffset.UtcNow.ToUnixTimeSeconds()}
+                        }
+                        Dim MetaPath = GetMetaPath(Instance)
+                        Directory.CreateDirectory(Path.GetDirectoryName(MetaPath))
+                        File.WriteAllText(MetaPath, MetaObj.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
+                        DownloadHistoryCore.RecordDownload(Meta.ProjectName, TargetVersion.FileName, Meta.ProjectId,
+                            CType(Meta.Platform, ResourcePlatforms), ResourceTypes.ModPack, TargetVersion.Id, TargetVersion.Display,
+                            TargetVersion.DownloadUrls, Instance.PathIndie, True)
+
+                        Try
+                            If Directory.Exists(RollbackDir) Then Directory.Delete(RollbackDir, True)
+                        Catch
+                        End Try
+                    Catch exApply As Exception
+                        For Each Cr In Created
+                            Try
+                                If File.Exists(Cr) Then File.Delete(Cr)
+                            Catch
+                                RollbackFailed += 1
+                            End Try
+                        Next
+                        For Each Pair In BackedUp
+                            Try
+                                If File.Exists(Pair.Item2) Then
+                                    Directory.CreateDirectory(Path.GetDirectoryName(Pair.Item1))
+                                    File.Copy(Pair.Item2, Pair.Item1, True)
+                                End If
+                            Catch
+                                RollbackFailed += 1
+                            End Try
+                        Next
+                        If RollbackFailed = 0 Then
+                            Try
+                                If Directory.Exists(RollbackDir) Then Directory.Delete(RollbackDir, True)
+                            Catch
+                            End Try
+                            Throw New IOException($"应用更新失败（已完整回滚原文件）：{exApply.Message}", exApply)
+                        Else
+                            Throw New IOException($"应用更新失败，且有 {RollbackFailed} 个文件回滚失败，备份已保留在 {RollbackDir}：{exApply.Message}", exApply)
+                        End If
+                    Finally
+                        Try
+                            If Directory.Exists(StageDlDir) Then Directory.Delete(StageDlDir, True)
+                        Catch
+                        End Try
+                        Try
+                            If Directory.Exists(ExtractStage) Then Directory.Delete(ExtractStage, True)
+                        Catch
+                        End Try
+                        Try
+                            If File.Exists(TempArchive) Then File.Delete(TempArchive)
+                        Catch
+                        End Try
+                    End Try
                 End Sub
 
                 If NetFiles.Any() Then
+                    KeepExtractStageForAsync = True
                     RunInUi(
                     Sub()
                         Dim UpdLoader As New LoaderCombo(Of Integer)($"增量更新整合包：{Instance.Name}", {
                             New LoaderDownload("下载新增与变更文件", NetFiles) With {.ProgressWeight = Math.Max(2, NetFiles.Count * 1.5), .Block = True},
-                            New LoaderTask(Of Integer, Integer)("更新整合包版本标记", Sub() FinishSaveMeta()) With {.ProgressWeight = 0.2}
+                            New LoaderTask(Of Integer, Integer)("应用变更并更新版本标记", Sub() ApplyAllChangesAndSaveMeta()) With {.ProgressWeight = 0.5}
                         })
                         UpdLoader.OnStateChanged =
                         Sub(L As LoaderBase)
                             LoaderStateChangedHintOnly(L)
                             If L.State = LoadState.Finished Then
                                 OnFinished?.Invoke(True, $"整合包「{Instance.Name}」已成功增量更新到 {TargetVersion.Display}！")
-                            ElseIf L.State = LoadState.Failed Then
-                                OnFinished?.Invoke(False, $"增量更新失败：{L.Error?.Message}")
+                            ElseIf L.State = LoadState.Failed OrElse L.State = LoadState.Canceled Then
+                                Try
+                                    If Directory.Exists(StageDlDir) Then Directory.Delete(StageDlDir, True)
+                                Catch
+                                End Try
+                                Try
+                                    If Directory.Exists(ExtractStage) Then Directory.Delete(ExtractStage, True)
+                                Catch
+                                End Try
+                                Try
+                                    If File.Exists(TempArchive) Then File.Delete(TempArchive)
+                                Catch
+                                End Try
+                                OnFinished?.Invoke(False, If(L.State = LoadState.Canceled, "已取消增量更新，原 Mod 未受影响。", $"增量更新失败：{L.Error?.Message}"))
                             End If
                         End Sub
                         UpdLoader.Start(1)
@@ -381,18 +476,20 @@ Public Module ModpackUpdater
                         FrmMain.BtnExtraDownload.Ribble()
                     End Sub)
                 Else
-                    FinishSaveMeta()
+                    ApplyAllChangesAndSaveMeta()
                     RunInUi(Sub() OnFinished?.Invoke(True, $"整合包「{Instance.Name}」已更新到 {TargetVersion.Display}！"))
                 End If
             Catch ex As Exception
                 Logger.Error(ex, "整合包增量更新失败")
                 RunInUi(Sub() OnFinished?.Invoke(False, $"增量更新失败：{ex.Message}"))
             Finally
-                Try
-                    If File.Exists(TempArchive) Then File.Delete(TempArchive)
-                    If Directory.Exists(ExtractStage) Then Directory.Delete(ExtractStage, True)
-                Catch
-                End Try
+                If Not KeepExtractStageForAsync Then
+                    Try
+                        If File.Exists(TempArchive) Then File.Delete(TempArchive)
+                        If Directory.Exists(ExtractStage) Then Directory.Delete(ExtractStage, True)
+                    Catch
+                    End Try
+                End If
             End Try
         End Sub, "Modpack Incremental Update")
     End Sub

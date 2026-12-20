@@ -1678,8 +1678,11 @@ Public Class PageToolsServer
                 File.Move(TempPath, FinalPath)
                 TempPath = ""
 
-                '仅保留最近 10 份自动/手动备份，避免占用过多磁盘
-                For Each OldZip In New DirectoryInfo(BackupsDir).GetFiles("*.zip").OrderByDescending(Function(f) f.LastWriteTimeUtc).Skip(10)
+                '仅保留本启动器生成的最近 10 份自动/手动备份，避免误删用户手动放入的压缩包
+                Dim BackupPattern = "^" & System.Text.RegularExpressions.Regex.Escape(WorldName) & "_(auto_)?\d{8}_\d{6}\.zip$"
+                For Each OldZip In New DirectoryInfo(BackupsDir).GetFiles("*.zip").
+                    Where(Function(f) System.Text.RegularExpressions.Regex.IsMatch(f.Name, BackupPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase)).
+                    OrderByDescending(Function(f) f.LastWriteTimeUtc).Skip(10)
                     Try
                         OldZip.Delete()
                     Catch
@@ -1888,7 +1891,7 @@ Public Class PageToolsServer
                 For Each Raw In File.ReadAllLines(PropFile, Encoding.UTF8)
                     Dim Line = Raw.Trim()
                     If Line.StartsWith("level-name=", StringComparison.OrdinalIgnoreCase) Then
-                        Dim Val = Line.Substring("level-name=".Length).Trim()
+                        Dim Val = ServerConfigAndPluginCore.UnescapeJavaPropertiesValue(Line.Substring("level-name=".Length).Trim())
                         If Not String.IsNullOrWhiteSpace(Val) Then Return Val
                     End If
                 Next

@@ -330,13 +330,20 @@ Public Module ServerConfigAndPluginCore
         If String.IsNullOrWhiteSpace(MemStr) Then Return 4096
         Dim M = Regex.Match(MemStr.Trim(), "^(\d+)\s*([KMGkmg])")
         If Not M.Success Then Return 4096
-        Dim Num As Integer = 4096
-        Integer.TryParse(M.Groups(1).Value, Num)
+        Dim Num As Long = 4096
+        If Not Long.TryParse(M.Groups(1).Value, Num) Then Return Integer.MaxValue
+        Dim ResultMb As Long
         Select Case M.Groups(2).Value.ToUpperInvariant()
-            Case "G" : Return Math.Max(256, Num * 1024)
-            Case "K" : Return Math.Max(256, Num \ 1024)
-            Case Else : Return Math.Max(256, Num)
+            Case "G"
+                ResultMb = If(Num > CLng(Integer.MaxValue) \ 1024L, CLng(Integer.MaxValue), Num * 1024L)
+            Case "K"
+                ResultMb = Num \ 1024L
+            Case Else
+                ResultMb = Num
         End Select
+        If ResultMb < 256L Then Return 256
+        If ResultMb > CLng(Integer.MaxValue) Then Return Integer.MaxValue
+        Return CInt(ResultMb)
     End Function
 
     Public Function BuildJvmPresetFlags(PresetName As String, XmxMb As Integer, Optional JavaMajor As Integer = 21) As String
@@ -496,11 +503,32 @@ Public Module ServerConfigAndPluginCore
         Return Sb.ToString()
     End Function
 
+    Public Function UnescapeJavaPropertiesValue(Raw As String) As String
+        If String.IsNullOrEmpty(Raw) OrElse Raw.IndexOf("\u", StringComparison.Ordinal) < 0 Then Return If(Raw, "")
+        Return Regex.Replace(Raw, "\\u([0-9a-fA-F]{4})", Function(m)
+                                                             Dim Code = Convert.ToInt32(m.Groups(1).Value, 16)
+                                                             Return ChrW(Code).ToString()
+                                                         End Function)
+    End Function
+
+    Private Function ReadPropertiesLinesDetectEncoding(PropPath As String) As String()
+        Dim RawBytes = File.ReadAllBytes(PropPath)
+        Try
+            Dim StrictUtf8 As New UTF8Encoding(False, True)
+            Dim Text = StrictUtf8.GetString(RawBytes)
+            If Text.Length > 0 AndAlso Text(0) = ChrW(&HFEFF) Then Text = Text.Substring(1)
+            Return Text.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.None)
+        Catch ex As DecoderFallbackException
+            Dim Text = Encoding.GetEncoding(28591).GetString(RawBytes)
+            Return Text.Split({vbCrLf, vbLf, vbCr}, StringSplitOptions.None)
+        End Try
+    End Function
+
     Private Sub UpdatePropertiesAtomic(PropPath As String, Updates As Dictionary(Of String, String))
         Dim Lines As New List(Of String)
         Dim Written As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         If File.Exists(PropPath) Then
-            For Each Raw In File.ReadAllLines(PropPath, Encoding.UTF8)
+            For Each Raw In ReadPropertiesLinesDetectEncoding(PropPath)
                 Dim Eq = Raw.IndexOf("="c)
                 If Eq > 0 AndAlso Not Raw.TrimStart().StartsWith("#") Then
                     Dim Key = Raw.Substring(0, Eq).Trim()

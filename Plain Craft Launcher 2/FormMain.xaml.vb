@@ -102,6 +102,8 @@ Public Class FormMain
         'PCL Linking：标题栏 Logo 由「PCL Linking」描边路径绘制（原版的 PLC 彩蛋已移除）
         '加载窗口
         ThemeRefreshMain()
+        ApplyTypographyAndDensity()
+        RefreshBackgroundAutoRotate()
         Try
             Dim MaxWorkW = Math.Max(MinWidth, GetWPFSize(My.Computer.Screen.WorkingArea.Width) - 24)
             Dim MaxWorkH = Math.Max(MinHeight, GetWPFSize(My.Computer.Screen.WorkingArea.Height) - 24)
@@ -378,6 +380,16 @@ Public Class FormMain
                 Threading.Interlocked.Exchange(_IsEndProgramEntered, 0)
                 Return
             End If
+        End If
+        '关闭联机？
+        If FrmLinkMain?.TryExit(Not SendWarning, True) Then
+            Threading.Interlocked.Exchange(_IsEndProgramEntered, 0)
+            Return
+        End If
+        IsProgramEnding = True
+        If _MainAtmosphere IsNot Nothing Then _MainAtmosphere.Dispose()
+        If _BgRotateTimer IsNot Nothing Then _BgRotateTimer.Stop()
+        If HasDownloadingTask() Then
             RunInNewThread(
             Sub()
                 Logger.Info("正在强行停止任务")
@@ -386,12 +398,6 @@ Public Class FormMain
                 Next
             End Sub, "强行停止下载任务")
         End If
-        '关闭联机？
-        If FrmLinkMain?.TryExit(Not SendWarning, True) Then
-            Threading.Interlocked.Exchange(_IsEndProgramEntered, 0)
-            Return
-        End If
-        IsProgramEnding = True
         ModFriends.StopPolling()
         '注销快捷键与结束本地服务端子进程
         RunInUiWait(Sub() HotkeysDispose())
@@ -544,7 +550,6 @@ Public Class FormMain
             New CmdPaletteEntry With {.Category = "下载", .Title = "光影包下载", .Keywords = "光影 shader iris optifine", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadShader)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "服务端插件 (Modrinth / CurseForge / BukkitDev / Hangar / Spigot / Polymart)", .Keywords = "插件 plugin spigot bukkit paper hangar polymart", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPlugin)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "地图存档下载", .Keywords = "地图 map world pmc", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadMap)},
-            New CmdPaletteEntry With {.Category = "下载", .Title = "投影蓝图 (.litematic / .schem)", .Keywords = "投影 蓝图 schematic litematic abfielder", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadSchematics)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "服务端核心 (Paper / Folia / Purpur / Leaf / Arclight / Mohist / Velocity...)", .Keywords = "服务端 核心 开服 paper folia purpur velocity bungeecord arclight mohist", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadServerCore)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "常用配置清单与一键装配", .Keywords = "常用配置 清单 preset", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPresets)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "下载管理、测速与待装清单", .Keywords = "下载管理 待装清单 测速 cas 去重 历史", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadManage)},
@@ -728,6 +733,12 @@ Public Class FormMain
         Logger.Info("从设置更新背景图片与标题栏样式")
         '背景图片透明度
         ImgBack.Opacity = Settings.Get(Of Integer)("UiBackgroundOpacity") / 1000
+        '背景暗角/亮度遮罩
+        If RectBackMask IsNot Nothing Then
+            Dim MaskPct As Integer = 0
+            Try : MaskPct = Settings.Get(Of Integer)("UiBackgroundMask") : Catch : End Try
+            RectBackMask.Opacity = Math.Max(0.0, Math.Min(0.7, MaskPct / 100.0))
+        End If
         '背景图片模糊
         Dim BlurRadius As Double = Settings.Get(Of Integer)("UiBackgroundBlur") + 1
         If BlurRadius = 1 Then
@@ -1194,6 +1205,7 @@ Public Class FormMain
             _Hidden = value
             If value Then
                 '隐藏
+                If _MainAtmosphere IsNot Nothing Then _MainAtmosphere.SetPaused(True)
                 Left -= 10000
                 ShowInTaskbar = False
                 Visibility = Visibility.Hidden
@@ -1202,6 +1214,7 @@ Public Class FormMain
                 '取消隐藏
                 If Left < -2000 Then Left += 10000
                 ShowWindowToTop()
+                RefreshAtmosphereOverlay()
             End If
         End Set
     End Property
@@ -1293,7 +1306,6 @@ Public Class FormMain
         DownloadShader = 6
         DownloadPlugin = 7
         DownloadMap = 8
-        DownloadSchematics = 9
         DownloadServerCore = 10
         DownloadPresets = 12
         DownloadManage = 13
@@ -1819,5 +1831,134 @@ Public Class FormMain
     Private Sub FormMain_MouseMove(sender As Object, e As MouseEventArgs) Handles Me.MouseMove
         lastMouseArg = e
     End Sub
+
+#Region "动态氛围、天气更替、背景轮换与字体排版"
+
+    Private _MainAtmosphere As AtmosphereCanvasController
+    Private _BgRotateTimer As System.Windows.Threading.DispatcherTimer
+    Private _IsUpdatingAtmosphereOverlay As Boolean = False
+
+    Public Sub RefreshAtmosphereOverlay()
+        If CanvasWinterSnow Is Nothing OrElse _IsUpdatingAtmosphereOverlay Then Return
+        _IsUpdatingAtmosphereOverlay = True
+        Try
+            If _MainAtmosphere Is Nothing Then
+                _MainAtmosphere = New AtmosphereCanvasController(CanvasWinterSnow, IsPreview:=False) With {
+                    .OnActiveWeatherChanged = Sub(ActiveMode, Label)
+                                                  If CurrentActiveWeather <> ActiveMode Then
+                                                      CurrentActiveWeather = ActiveMode
+                                                      ThemeRefresh()
+                                                  End If
+                                                  If FrmSetupUI IsNot Nothing Then
+                                                      FrmSetupUI.SyncPreviewWithActiveWeather(ActiveMode, Label)
+                                                  End If
+                                              End Sub
+                }
+            End If
+            Dim ModeVal As Integer = 0
+            Dim WeatherCycle As Boolean = False
+            Dim DensityVal As Integer = 2
+            Dim PauseInGame As Boolean = True
+            Try
+                If Settings.Get(Of Integer)("UiColorMode") = 3 Then Settings.Set("UiColorMode", 0)
+                ModeVal = Settings.Get(Of Integer)("UiAtmosphereMode")
+                WeatherCycle = Settings.Get(Of Boolean)("UiAtmosphereWeatherCycle")
+                DensityVal = Settings.Get(Of Integer)("UiAtmosphereDensity")
+                PauseInGame = Settings.Get(Of Boolean)("UiAtmospherePauseInGame")
+            Catch
+            End Try
+            Dim ShouldPause As Boolean = _Hidden OrElse WindowState = WindowState.Minimized OrElse (PauseInGame AndAlso HasRunningMinecraft)
+            _MainAtmosphere.Configure(CType(Math.Max(0, Math.Min(7, ModeVal)), AtmosphereMode), WeatherCycle, DensityVal, IsThemeDark(), ShouldPause)
+        Finally
+            _IsUpdatingAtmosphereOverlay = False
+        End Try
+    End Sub
+
+    Public Sub TriggerNextWeather()
+        _MainAtmosphere?.NextWeather()
+    End Sub
+
+    Private Sub FormMain_AtmosphereStateChanged(sender As Object, e As EventArgs) Handles Me.StateChanged
+        If _MainAtmosphere Is Nothing Then Return
+        If WindowState = WindowState.Minimized OrElse _Hidden Then
+            _MainAtmosphere.SetPaused(True)
+        Else
+            RefreshAtmosphereOverlay()
+        End If
+    End Sub
+
+    Public Shared Sub RefreshBackgroundAutoRotate()
+        If FrmMain Is Nothing OrElse Not FrmMain.IsLoaded Then Return
+        FrmMain.ApplyBackgroundAutoRotate()
+    End Sub
+
+    Private Sub ApplyBackgroundAutoRotate()
+        Dim Minutes As Integer = 0
+        Try : Minutes = Settings.Get(Of Integer)("UiBackgroundAutoRotate") : Catch : End Try
+        If _BgRotateTimer Is Nothing Then
+            _BgRotateTimer = New System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+            AddHandler _BgRotateTimer.Tick, Sub()
+                                                Try
+                                                    PageSetupUI.BackgroundRefresh(False, True)
+                                                Catch
+                                                End Try
+                                            End Sub
+        End If
+        If Minutes <= 0 Then
+            _BgRotateTimer.Stop()
+        Else
+            _BgRotateTimer.Interval = TimeSpan.FromMinutes(Math.Max(1, Minutes))
+            _BgRotateTimer.Start()
+        End If
+    End Sub
+
+    Public Shared Sub ApplyTypographyAndDensity()
+        If FrmMain Is Nothing OrElse Not FrmMain.IsLoaded Then Return
+        RunInUi(
+        Sub()
+            Try
+                Dim FontName = If(Settings.Get(Of String)("UiFontFamily"), "").Trim()
+                If String.IsNullOrEmpty(FontName) Then
+                    FrmMain.ClearValue(Control.FontFamilyProperty)
+                Else
+                    FrmMain.FontFamily = New FontFamily(FontName)
+                End If
+                Dim ScaleIdx As Integer = Settings.Get(Of Integer)("UiFontScale")
+                Dim ScaleVal As Double = 1.0
+                Select Case ScaleIdx
+                    Case 0 : ScaleVal = 0.92
+                    Case 2 : ScaleVal = 1.08
+                    Case 3 : ScaleVal = 1.16
+                    Case Else : ScaleVal = 1.0
+                End Select
+                Dim Compact As Boolean = Settings.Get(Of Boolean)("UiCompactMode")
+                If Compact Then ScaleVal *= 0.95
+                If Math.Abs(ScaleVal - 1.0) < 0.005 Then
+                    FrmMain.PanMain.LayoutTransform = Transform.Identity
+                Else
+                    Dim St As New ScaleTransform(ScaleVal, ScaleVal)
+                    St.Freeze()
+                    FrmMain.PanMain.LayoutTransform = St
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "应用字体与信息密度设置失败")
+            End Try
+        End Sub)
+    End Sub
+
+    Public Shared Sub ApplyCustomLaunchButtonText()
+        If FrmLaunchLeft Is Nothing OrElse FrmLaunchLeft.BtnLaunch Is Nothing Then Return
+        RunInUi(
+        Sub()
+            Try
+                If FrmLaunchLeft.BtnLaunchState <> 3 Then Return
+                Dim Custom = If(Settings.Get(Of String)("UiHomeLaunchBtnText"), "").Trim()
+                FrmLaunchLeft.BtnLaunch.Text = If(Not String.IsNullOrEmpty(Custom), Custom, LocalizationCore.TranslateText("启动游戏"))
+            Catch
+            End Try
+        End Sub)
+    End Sub
+
+#End Region
 
 End Class

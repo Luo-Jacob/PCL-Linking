@@ -240,7 +240,13 @@ RetryCacheCheck:
                 If p = "Imazen.WebP" Then ExtractLibwebp() 'WebP 特判
                 Return LoadedAssembly
             End Function, LazyThreadSafetyMode.ExecutionAndPublication))
-            Return LazyAssembly.Value
+            Try
+                Return LazyAssembly.Value
+            Catch
+                Dim Removed As Lazy(Of Assembly) = Nothing
+                LoadedAssemblies.TryRemove(Prefix, Removed)
+                Throw
+            End Try
         End Function
     End Sub
     Private Shared ReadOnly SolidBundle As New Lazy(Of Dictionary(Of String, Byte()))(AddressOf LoadSolidBundle, LazyThreadSafetyMode.ExecutionAndPublication)
@@ -384,16 +390,41 @@ RetryCacheCheck:
             Environment.SetEnvironmentVariable("PATH", PureDir & ";" & CurrentPath, EnvironmentVariableTarget.Process)
         End If
         Try
+            Const ExpectedLibwebpSha As String = "DC14A3500D5A7763191D1CED09EFBEEB7DBE79A762811EA2CDB1D2F47F1032A6"
             Dim DestPath = PathPure.Value & "libwebp.dll"
-            If Not File.Exists(DestPath) Then
+            Dim NeedExtract As Boolean = True
+            If File.Exists(DestPath) Then
+                Try
+                    Dim ExistingBytes = File.ReadAllBytes(DestPath)
+                    If ExistingBytes.Length > 0 AndAlso String.Equals(ComputeSha256HexUpper(ExistingBytes), ExpectedLibwebpSha, StringComparison.OrdinalIgnoreCase) Then
+                        NeedExtract = False
+                    End If
+                Catch
+                    NeedExtract = True
+                End Try
+            End If
+            If NeedExtract Then
                 Dim Bytes = EnsureOnDemandRuntimeFile("libwebp64")
                 If Bytes IsNot Nothing AndAlso Bytes.Length > 0 Then
                     Directory.CreateDirectory(PathPure.Value)
-                    File.WriteAllBytes(DestPath, Bytes)
+                    Dim TmpPath = DestPath & ".tmp_" & Guid.NewGuid().ToString("N").Substring(0, 6)
+                    Try
+                        File.WriteAllBytes(TmpPath, Bytes)
+                        If File.Exists(DestPath) Then
+                            File.Copy(TmpPath, DestPath, True)
+                        Else
+                            File.Move(TmpPath, DestPath)
+                        End If
+                    Finally
+                        If File.Exists(TmpPath) Then
+                            Try : File.Delete(TmpPath) : Catch : End Try
+                        End If
+                    End Try
                 End If
             End If
         Catch ex As Exception
-            Logger.Warn(ex, "写入 libwebp.dll 失败") '防止同时加载多个图片时，同时写入文件导致文件占用，进而导致崩溃
+            Logger.Warn(ex, "写入 libwebp.dll 失败")
+            Throw '交由 AssemblyResolve 清理失败的 Lazy 缓存，以便恢复网络后重试
         End Try
     End Sub
 
