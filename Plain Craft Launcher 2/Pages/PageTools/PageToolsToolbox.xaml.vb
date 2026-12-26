@@ -28,7 +28,7 @@ Public Class PageToolsToolbox
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
-        LabQuickStatus.Text = "百宝箱状态已刷新。"
+        LabQuickStatus.Text = "实用工具集状态已刷新。"
         RefreshToolboxUiExtensions()
     End Sub
 
@@ -46,7 +46,7 @@ Public Class PageToolsToolbox
                 PanUiExtensions.Children.Add(PageToolsExtensions.BuildUiCardBorder(PagePair.Page))
             Next
         Catch ex As Exception
-            Logger.Warn(ex, "加载百宝箱 UI 扩展卡片失败")
+            Logger.Warn(ex, "加载实用工具集 UI 扩展卡片失败")
         End Try
     End Sub
 
@@ -308,8 +308,8 @@ Public Class PageToolsToolbox
         Dim ResUri As New Uri($"pack://application:,,,/Images/Blocks/{If(TagName = "__custom__", "Grass.png", TagName)}", UriKind.Absolute)
         Dim Info = Windows.Application.GetResourceStream(ResUri)
         If Info IsNot Nothing Then
-            Using Stream = Info.Stream
-                Return New Bitmap(Stream)
+            Using Stream = Info.Stream, Raw As New Bitmap(Stream)
+                Return New Bitmap(Raw)
             End Using
         End If
         Return Nothing
@@ -321,7 +321,7 @@ Public Class PageToolsToolbox
             Dim Line1 = If(TextAchLine1.Text, "").Trim()
             Dim Line2 = If(TextAchLine2.Text, "").Trim()
             If String.IsNullOrWhiteSpace(Title) Then Title = "获得进度！"
-            If String.IsNullOrWhiteSpace(Line1) Then Line1 = "探索 PCL Linking 百宝箱"
+            If String.IsNullOrWhiteSpace(Line1) Then Line1 = "探索 PCL Linking 实用工具集"
 
             Const Scale As Integer = 2
             Const W As Integer = 320 * Scale
@@ -431,11 +431,11 @@ Public Class PageToolsToolbox
         Dim ActionTip = If(FixKinds IsNot Nothing AndAlso FixKinds.Any(),
                            vbCrLf & vbCrLf & LocalizationCore.TranslateText("💡 弹窗关闭后，可在「崩溃与日志智能分析」卡片下方直接点击快捷按钮跳转到对应修复页面。"),
                            "")
-        Dim DisplayText = $"{DiagnosisText}{ActionTip}{vbCrLf}{vbCrLf}--- 群报障精简摘要预览（已脱敏） ---{vbCrLf}{SummaryText}"
-        Dim Choice = MyMsgBox(DisplayText, $"Minecraft 崩溃与日志分析 · {SourceDesc}", "复制群报障精简摘要", "复制完整分析结论", "关闭")
+        Dim DisplayText = $"{DiagnosisText}{ActionTip}{vbCrLf}{vbCrLf}--- 脱敏崩溃诊断摘要预览（已脱敏） ---{vbCrLf}{SummaryText}"
+        Dim Choice = MyMsgBox(DisplayText, $"Minecraft 崩溃与日志分析 · {SourceDesc}", "复制脱敏崩溃诊断摘要", "复制完整分析结论", "关闭")
         If Choice = 1 Then
             ClipboardSet(SummaryText, False)
-            Hint("已复制脱敏后的群报障精简摘要，可直接发群/好友求助！", HintType.Green)
+            Hint("已复制脱敏后的脱敏崩溃诊断摘要，可直接发群/好友求助！", HintType.Green)
         ElseIf Choice = 2 Then
             ClipboardSet(SecurityGuard.RedactUserPathAndSecrets(DiagnosisText), False)
             Hint("已复制完整分析结论！", HintType.Green)

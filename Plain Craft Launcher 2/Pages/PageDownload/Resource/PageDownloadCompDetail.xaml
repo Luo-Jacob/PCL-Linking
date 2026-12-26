@@ -16,9 +16,9 @@
                         <local:MyButton x:Name="BtnIntroWeb" MinWidth="125" Height="35" Text="转到 CurseForge" Padding="13,0" Margin="0,0,12,6" HorizontalAlignment="Left" ColorType="Highlight" />
                         <local:MyButton x:Name="BtnIntroWiki" MinWidth="120" Height="35" Text="转到 MC 百科" Padding="13,0" Margin="0,0,12,6" HorizontalAlignment="Left" />
                         <local:MyButton x:Name="BtnIntroCopy" MinWidth="105" Height="35" Text="复制名称" Padding="13,0" Margin="0,0,12,6" HorizontalAlignment="Left" />
-                        <local:MyButton x:Name="BtnIntroAddCart" MinWidth="125" Height="35" Text="加入待装清单" Padding="13,0" Margin="0,0,12,6" HorizontalAlignment="Left"
-                                        ToolTip="加入或移出批量待装清单，逛完列表后可一次性统一安装到指定实例。" />
-                        <local:MyButton x:Name="BtnIntroShareFriend" MinWidth="120" Height="35" Text="发给好友/群" Padding="13,0" Margin="0,0,0,6" HorizontalAlignment="Left"
+                        <local:MyButton x:Name="BtnIntroAddCart" MinWidth="125" Height="35" Text="加入下载队列" Padding="13,0" Margin="0,0,12,6" HorizontalAlignment="Left"
+                                        ToolTip="加入或移出批量下载队列，逛完列表后可一次性统一安装到指定实例。" />
+                        <local:MyButton x:Name="BtnIntroShareFriend" MinWidth="120" Height="35" Text="分享至好友 / 群组" Padding="13,0" Margin="0,0,0,6" HorizontalAlignment="Left"
                                         ToolTip="发送资源卡片给好友或群聊，对方点击即可直达并一键安装。" />
                     </WrapPanel>
                 </StackPanel>
@@ -33,7 +33,7 @@
                                               Text="仅显示最新资源"
                                               ToolTip="开启后每个 MC 版本卡片仅保留最新正式版（若无正式版则保留最新测试版）。可在「设置 → 下载选项」关闭或设为默认显示。" />
                             <local:MyCheckBox x:Name="CheckAutoDeps" Height="24" Margin="0,3,0,3"
-                                              Text="一键下载所有必需前置"
+                                              Text="自动安装必需依赖"
                                               ToolTip="开启后下载 Mod 时会自动检测并一并下载所有缺失的必需前置依赖库（已存在则跳过）。" />
                         </WrapPanel>
                     </StackPanel>

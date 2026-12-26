@@ -86,7 +86,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardMigration" Margin="0,0,0,15" Title="换机一键迁移包 (.pcllk-migrate.zip)" IsSwapped="True" CanSwap="True">
+            <local:MyCard x:Name="CardMigration" Margin="0,0,0,15" Title="配置迁移归档包 (.pcllk-migrate.zip)" IsSwapped="True" CanSwap="True">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock x:Name="LabMigrationStatus" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="将启动器设置、皮肤站预设、常用配置清单、全局快捷键、好友名单与通用 options.txt 模板一键打包导出，换电脑时安全导入恢复（默认自动脱敏登录令牌与密码）。" />

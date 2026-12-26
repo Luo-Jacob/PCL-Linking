@@ -1,4 +1,4 @@
-﻿<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
@@ -126,11 +126,6 @@
       <HintPath>Resources\Newtonsoft.Json.dll</HintPath>
       <Private>False</Private>
     </Reference>
-    <Reference Include="Ookii.Dialogs.Wpf, Version=1.0.0.0, Culture=neutral, PublicKeyToken=0c15020868fd6249, processorArchitecture=MSIL">
-      <SpecificVersion>False</SpecificVersion>
-      <HintPath>Resources\Ookii.Dialogs.Wpf.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
     <Reference Include="System.Configuration" />
     <Reference Include="System.Core" />
     <Reference Include="System.Drawing" />
@@ -185,35 +180,13 @@
     <Compile Include="Modules\Resource\DownloadHistoryCore.vb" />
     <Compile Include="Modules\Resource\DownloadCartCore.vb" />
     <Compile Include="Modules\Resource\ResourceLinkResolver.vb" />
-    <Compile Include="MitCore\ModNbt.vb" />
-    <Compile Include="MitCore\SlpProbeEngine.vb" />
-    <Compile Include="MitCore\FriendsCryptoProtocol.vb" />
-    <Compile Include="MitCore\EasyTierNetworkCore.vb" />
-    <Compile Include="MitCore\ZipSafetyCore.vb" />
-    <Compile Include="MitCore\SecurityAndWin32Core.vb" />
-    <Compile Include="MitCore\InstanceDiffCore.vb" />
-    <Compile Include="MitCore\ServerConfigAndPluginCore.vb" />
-    <Compile Include="MitCore\EasyTierSideChannelCore.vb" />
-    <Compile Include="MitCore\ScaffoldingProtocolCore.vb" />
-    <Compile Include="MitCore\CleanroomProfileCore.vb" />
-    <Compile Include="MitCore\LiveLogCore.vb" />
-    <Compile Include="MitCore\NetworkProxyCore.vb" />
     <Compile Include="MitCore\ModHardlinkPoolCore.vb" />
     <Compile Include="MitCore\ThirdPartyModpackCore.vb" />
-    <Compile Include="MitCore\OptionsKeybindCore.vb" />
-    <Compile Include="MitCore\GitHubReleaseCheckCore.vb" />
     <Compile Include="MitCore\LocalizationCore.vb" />
-    <Compile Include="MitCore\AppEventBusCore.vb" />
-    <Compile Include="MitCore\CloudStorageCore.vb" />
     <Compile Include="MitCore\ClientToServerPackCore.vb" />
-    <Compile Include="MitCore\OptionsTemplateCore.vb" />
-    <Compile Include="MitCore\ModConfigEditorCore.vb" />
-    <Compile Include="MitCore\LwjglPatchCore.vb" />
     <Compile Include="MitCore\LauncherMigrationCore.vb" />
     <Compile Include="MitCore\DiscordRpcCore.vb" />
     <Compile Include="MitCore\WikiAndCommunityCore.vb" />
-    <Compile Include="MitCore\McServerPingCore.vb" />
-    <Compile Include="MitCore\ResourceSearchCache.vb" />
     <Compile Include="MitCore\ResourceBatchUpdaterCore.vb" />
     <Compile Include="Modules\Base\LocalizationService.vb" />
     <Compile Include="Modules\Minecraft\ModSnapshot.vb" />
@@ -853,6 +826,7 @@
     <Compile Include="Modules\Extensions\IPcllkExtension.vb" />
     <Compile Include="Modules\Extensions\ExtensionManager.vb" />
     <Compile Include="Modules\ModMain.vb" />
+    <Compile Include="Modules\Base\LzmaDecoder.vb" />
     <Compile Include="Modules\Base\ModBase.vb" />
     <Compile Include="My Project\AssemblyInfo.vb">
       <SubType>Code</SubType>
@@ -900,7 +874,6 @@
     <Resource Include="Resources\Font.ttf" />
     <None Include="Resources\NAudio.dll" />
     <None Include="Resources\Newtonsoft.Json.dll" />
-    <None Include="Resources\Ookii.Dialogs.Wpf.dll" />
     <None Include="Resources\Imazen.WebP.dll" />
     <None Include="Resources\libwebp64.dll" />
     <None Include="Resources\ThrottleDebounce.dll" />
@@ -951,6 +924,10 @@
       <Name>PCLCS</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\PCLLK.Core\PCLLK.Core.vbproj">
+      <Name>PCLLK.Core</Name>
+      <Private>False</Private>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <None Include="..\PCLCS\bin\PCLCS.dll">
@@ -985,6 +962,7 @@
   <Target Name="PackCompressedResources" AfterTargets="ResolveProjectReferences" BeforeTargets="PrepareResources">
     <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\pack-resources.ps1&quot; -ProjectDir &quot;$(MSBuildProjectDirectory)&quot; -OutDir &quot;$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Compressed&quot;" />
     <ItemGroup>
+      <_CompressedPayloads Include="$(IntermediateOutputPath)Compressed\*.lzma" />
       <_CompressedPayloads Include="$(IntermediateOutputPath)Compressed\*.deflate" />
       <EmbeddedResource Include="@(_CompressedPayloads)">
         <LogicalName>PCL.Compressed.%(Filename)%(Extension)</LogicalName>

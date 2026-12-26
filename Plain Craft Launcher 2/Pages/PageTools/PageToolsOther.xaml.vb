@@ -11,7 +11,7 @@ Public Class PageToolsOther
 
     Private ReadOnly ToolEntries As (Key As String, CardFunc As Func(Of PageToolsOther, MyCard), Title As String, Keywords As String)() = {
         ("skin3d", Function(p) p.CardOtherSkin3D, "皮肤 3D 预览", "皮肤 3d 预览 披风 动作 模型 skin cape player 3d"),
-        ("resourcemerge", Function(p) p.CardOtherResourceMerge, "材质包合并", "材质包 资源包 合并 去重 冲突 打包 resourcepack merge zip"),
+        ("resourcemerge", Function(p) p.CardOtherResourceMerge, "资源包合并", "资源包 资源包 合并 去重 冲突 打包 resourcepack merge zip"),
         ("coord", Function(p) p.CardOtherCoord, "主世界 / 下界坐标与区块换算", "坐标 下界 主世界 区块 区域 coord nether chunk region"),
         ("distance", Function(p) p.CardOtherDistance, "两点坐标测距", "测距 距离 坐标 直线 曼哈顿 等效下界 distance"),
         ("storage", Function(p) p.CardOtherStorage, "方块与箱盒 / 潜影盒换算", "潜影盒 箱盒 大箱子 方块 组 换算 shulker box stack"),
@@ -19,7 +19,7 @@ Public Class PageToolsOther
         ("motd", Function(p) p.CardOtherMotd, "彩色文字 / MOTD / Hex 渐变生成", "motd 彩色 文字 hex 渐变 颜色 服务端 color gradient text"),
         ("uuid", Function(p) p.CardOtherUuid, "正版 / 离线 UUID 查询", "uuid 正版 离线 玩家 皮肤 查询 mojang offline uuid"),
         ("mapart", Function(p) p.CardOtherMapArt, "图片转地图画 / .litematic 投影", "地图画 投影 litematic litematica nbt 像素画 结构 mapart schematic"),
-        ("audiopack", Function(p) p.CardOtherAudioPack, "自定义音频转唱片材质包", "音频 唱片 音乐 材质包 ogg ffmpeg 资源包 music disc resourcepack audio")
+        ("audiopack", Function(p) p.CardOtherAudioPack, "自定义音频转唱片资源包", "音频 唱片 音乐 资源包 ogg ffmpeg 资源包 music disc resourcepack audio")
     }
 
     Private Sub PageToolsOther_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
@@ -165,7 +165,7 @@ Public Class PageToolsOther
         If FrmToolsCreative IsNot Nothing AndAlso PanHostAudioPack.Children.Count > 0 Then
             FrmToolsCreative.Refresh()
         End If
-        Hint("已刷新百宝箱「其他」工具状态", Log:=False)
+        Hint("已刷新实用工具集「其他」工具状态", Log:=False)
     End Sub
 
     Private Sub MountEmbeddedPage(HostPanel As StackPanel, SubPage As MyPageRight)

@@ -49,7 +49,7 @@ Public Class PageInstanceExport
     Private SubOptionBlackList As String() = {"Quark Programmer Art.zip", "+ EuphoriaPatches_", "PCL2 Skin.zip"}
 
     ''' <summary>
-    ''' 动态生成子文件夹下的选项，例如材质包、存档等。
+    ''' 动态生成子文件夹下的选项，例如资源包、存档等。
     ''' </summary>
     Private Sub ReloadAllSubOptions()
         ReloadSubOptions(PanOptionsResourcePacks, True, True, "resourcepacks", "texturepacks")
@@ -339,7 +339,7 @@ Public Class PageInstanceExport
             ConfigLines.Add("# 是否打包 PCL Linking 个性化内容，例如功能隐藏设置、主页、背景音乐和图片等。")
             ConfigLines.Add("IncludeLauncherCustom:" & CheckOptionsPclCustom.Checked)
             ConfigLines.Add("")
-            ConfigLines.Add("# 是否将 Mod、材质包、光影包的文件直接放入整合包中，这样在导入时就无需联网下载它们。")
+            ConfigLines.Add("# 是否将 Mod、资源包、光影包的文件直接放入整合包中，这样在导入时就无需联网下载它们。")
             ConfigLines.Add("# 建议仅在无法稳定连接 CurseForge 或 Modrinth 时才考虑启用。")
             ConfigLines.Add("# 二次分发可能违反使用协议，请尽量不要公开发布包含资源文件的整合包！")
             ConfigLines.Add("DontCheckHostedAssets:" & CheckAdvancedInclude.Checked)

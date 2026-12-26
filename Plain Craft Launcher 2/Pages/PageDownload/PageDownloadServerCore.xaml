@@ -7,7 +7,7 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
-            <local:MyCard Title="服务端核心一键下载" Margin="0,0,0,15">
+            <local:MyCard Title="服务端核心下载" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,20">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,14" Foreground="{DynamicResource ColorBrush2}"
                                Text="快速下载主流服务端核心或服务端安装器（Paper / Folia / Purpur / Leaf / Fabric / NeoForge / Arclight / Mohist / Banner / Velocity / Waterfall / BungeeCord），可自动生成 eula.txt 与启动脚本。" />
@@ -28,18 +28,18 @@
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="服务端核心" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <local:MyComboBox Grid.Row="0" Grid.Column="1" x:Name="ComboServerCore">
-                            <local:MyComboBoxItem Content="Paper（高性能插件服，推荐）" Tag="0" IsSelected="True" />
-                            <local:MyComboBoxItem Content="Folia（PaperMC 区域多线程分支）" Tag="5" />
-                            <local:MyComboBoxItem Content="Purpur（功能丰富的 Paper 分支）" Tag="1" />
-                            <local:MyComboBoxItem Content="Leaf（极致性能优化分支）" Tag="2" />
-                            <local:MyComboBoxItem Content="Fabric Server（原生生电 / Fabric 模组服）" Tag="3" />
-                            <local:MyComboBoxItem Content="NeoForge Server（NeoForge 模组服安装器）" Tag="4" />
-                            <local:MyComboBoxItem Content="Arclight（Forge / NeoForge / Fabric 混合端）" Tag="6" />
-                            <local:MyComboBoxItem Content="Mohist（Forge + Bukkit / Spigot 混合端）" Tag="7" />
-                            <local:MyComboBoxItem Content="Banner（Fabric + Bukkit / Spigot 混合端）" Tag="8" />
-                            <local:MyComboBoxItem Content="Velocity（现代高性能群组代理端，推荐）" Tag="9" />
-                            <local:MyComboBoxItem Content="Waterfall（经典 BungeeCord 优化代理端）" Tag="10" />
-                            <local:MyComboBoxItem Content="BungeeCord（官方经典群组代理端）" Tag="11" />
+                            <local:MyComboBoxItem Content="Paper" Tag="0" IsSelected="True" />
+                            <local:MyComboBoxItem Content="Folia" Tag="5" />
+                            <local:MyComboBoxItem Content="Purpur" Tag="1" />
+                            <local:MyComboBoxItem Content="Leaf" Tag="2" />
+                            <local:MyComboBoxItem Content="Fabric Server" Tag="3" />
+                            <local:MyComboBoxItem Content="NeoForge Server" Tag="4" />
+                            <local:MyComboBoxItem Content="Arclight" Tag="6" />
+                            <local:MyComboBoxItem Content="Mohist" Tag="7" />
+                            <local:MyComboBoxItem Content="Banner" Tag="8" />
+                            <local:MyComboBoxItem Content="Velocity" Tag="9" />
+                            <local:MyComboBoxItem Content="Waterfall" Tag="10" />
+                            <local:MyComboBoxItem Content="BungeeCord" Tag="11" />
                         </local:MyComboBox>
 
                         <TextBlock Grid.Row="0" Grid.Column="3" Text="MC 版本" VerticalAlignment="Center" Margin="0,0,14,0" />
@@ -66,7 +66,7 @@
                                       Text="将该目录设为「服务器管理」默认目录（之后下载插件/Mod 可直接装入此服务端）" />
 
                     <WrapPanel VerticalAlignment="Center">
-                        <local:MyButton x:Name="BtnDownloadCore" Text="一键下载服务端核心" MinWidth="170" Height="34" Padding="16,0" ColorType="Highlight" Margin="0,0,10,6" />
+                        <local:MyButton x:Name="BtnDownloadCore" Text="下载服务端核心" MinWidth="170" Height="34" Padding="16,0" ColorType="Highlight" Margin="0,0,10,6" />
                         <local:MyButton x:Name="BtnGoToServerMgr" Text="前往服务器管理开服 →" MinWidth="170" Height="34" Padding="14,0" Margin="0,0,12,6" />
                         <TextBlock x:Name="LabStatus" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" Text="" Margin="0,0,0,6" />
                     </WrapPanel>

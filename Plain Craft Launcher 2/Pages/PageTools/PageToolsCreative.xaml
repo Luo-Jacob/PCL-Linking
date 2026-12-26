@@ -49,7 +49,7 @@
                         <local:MyButton x:Name="BtnSaveMapPng" Text="保存像素预览图" Height="30" Padding="12,0" Margin="0,0,10,6" IsEnabled="False" />
                         <local:MyButton x:Name="BtnFindLitematica" Text="下载 Litematica 投影 Mod" Height="30" Padding="12,0" Margin="0,0,0,6" />
                     </WrapPanel>
-                    <TextBlock Text="提示：游戏内加载 .litematic 投影需要安装 Litematica 与前置 MaLiLib（点击右侧按钮可直接跳转并加入待装清单）。" FontSize="11.5" Foreground="{DynamicResource ColorBrush4}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                    <TextBlock Text="提示：游戏内加载 .litematic 投影需要安装 Litematica 与前置 MaLiLib（点击右侧按钮可直接跳转并加入下载队列）。" FontSize="11.5" Foreground="{DynamicResource ColorBrush4}" TextWrapping="Wrap" Margin="0,0,0,10" />
 
                     <Grid x:Name="GridMapPreview" Visibility="Collapsed">
                         <Grid.ColumnDefinitions>
@@ -69,14 +69,14 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard Title="自定义音频转唱片材质包 (.ogg / MP3 / WAV 转码打包)" CanSwap="True" Margin="0,0,0,0">
+            <local:MyCard Title="自定义音频转唱片资源包 (.ogg / MP3 / WAV 转码打包)" CanSwap="True" Margin="0,0,0,0">
                 <StackPanel x:Name="PanAudioPackBody" Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
-                               Text="直接导入 .ogg 音轨免依赖打包；若添加 MP3 / WAV / FLAC / M4A 等格式，会自动调用本机或便携目录下的 ffmpeg 转码为标准单/双声道 .ogg 并生成可即插即用的唱片材质包 .zip。" />
+                               Text="直接导入 .ogg 音轨免依赖打包；若添加 MP3 / WAV / FLAC / M4A 等格式，会自动调用本机或便携目录下的 ffmpeg 转码为标准单/双声道 .ogg 并生成可即插即用的唱片资源包 .zip。" />
 
                     <WrapPanel Margin="0,0,0,10" VerticalAlignment="Center">
                         <TextBlock x:Name="LabFfmpegStatus" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,14,4" Text="正在检测 ffmpeg…" />
-                        <local:MyButton x:Name="BtnDownloadFfmpeg" Text="一键下载精简 ffmpeg" Height="26" Padding="12,0" Margin="0,0,10,4" />
+                        <local:MyButton x:Name="BtnDownloadFfmpeg" Text="下载便携版 ffmpeg" Height="26" Padding="12,0" Margin="0,0,10,4" />
                         <local:MyButton x:Name="BtnAddAudioFile" Text="+ 添加音轨文件" Height="26" Padding="12,0" Margin="0,0,10,4" ColorType="Highlight" />
                         <local:MyButton x:Name="BtnClearAudioFiles" Text="清空音轨" Height="26" Padding="10,0" Margin="0,0,0,4" />
                     </WrapPanel>
@@ -91,7 +91,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="1.4*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="材质包名" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="0" Text="资源包名" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <local:MyTextBox Grid.Column="1" x:Name="TextAudioPackName" Text="我的自定义唱片包" />
                         <TextBlock Grid.Column="3" Text="描述" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <local:MyTextBox Grid.Column="4" x:Name="TextAudioPackDesc" Text="由 PCL Linking 音频打包器生成" />
@@ -99,7 +99,7 @@
 
                     <WrapPanel VerticalAlignment="Center">
                         <local:MyCheckBox x:Name="CheckInstallToInstance" Checked="True" Text="生成后顺便装入当前实例 resourcepacks\" Height="24" Margin="0,0,16,6" />
-                        <local:MyButton x:Name="BtnBuildAudioPack" Text="打包生成唱片材质包 .zip" Height="30" Padding="16,0" ColorType="Highlight" Margin="0,0,12,6" />
+                        <local:MyButton x:Name="BtnBuildAudioPack" Text="打包生成唱片资源包 .zip" Height="30" Padding="16,0" ColorType="Highlight" Margin="0,0,12,6" />
                         <TextBlock x:Name="LabAudioBuildStatus" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" Margin="0,0,0,6" />
                     </WrapPanel>
                 </StackPanel>

@@ -67,25 +67,33 @@ if not exist "MeloongCore\Shared\MeloongCore.csproj" (
     goto fail
 )
 
-echo [0/3] Cleaning stale caches...
+echo [0/4] Cleaning stale caches...
 if exist "Plain Craft Launcher 2\obj" rmdir /s /q "Plain Craft Launcher 2\obj"
 if exist "Plain Craft Launcher 2\bin" rmdir /s /q "Plain Craft Launcher 2\bin"
 if exist "PCLCS\obj" rmdir /s /q "PCLCS\obj"
+if exist "PCLLK.Core\obj" rmdir /s /q "PCLLK.Core\obj"
 echo.
 
-echo [1/3] Building PCLCS...
+echo [1/4] Building PCLCS...
 call :msbuild "PCLCS\PCLCS.csproj" /t:Restore /p:NuGetAudit=false
 if errorlevel 1 goto fail
 call :msbuild "PCLCS\PCLCS.csproj" /p:Configuration=Release /p:NuGetAudit=false
 if errorlevel 1 goto fail
 echo.
 
-echo [2/3] Building PCLLK...
+echo [2/4] Building PCLLK.Core...
+call :msbuild "PCLLK.Core\PCLLK.Core.vbproj" /t:Restore /p:NuGetAudit=false
+if errorlevel 1 goto fail
+call :msbuild "PCLLK.Core\PCLLK.Core.vbproj" /p:Configuration=Release /p:NuGetAudit=false
+if errorlevel 1 goto fail
+echo.
+
+echo [3/4] Building PCLLK...
 call :msbuild "Plain Craft Launcher 2\Plain Craft Launcher 2.vbproj" /p:Configuration=Release /p:NuGetAudit=false
 if errorlevel 1 goto fail
 echo.
 
-echo [3/3] Collecting output...
+echo [4/4] Collecting output...
 set "OUT="
 if exist "Plain Craft Launcher 2\bin\Release\PCLLK.exe" set "OUT=Plain Craft Launcher 2\bin\Release"
 if exist "Plain Craft Launcher 2\bin\PCLLK.exe" set "OUT=Plain Craft Launcher 2\bin"

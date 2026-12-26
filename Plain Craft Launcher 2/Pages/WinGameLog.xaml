@@ -58,7 +58,7 @@
         <WrapPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
             <CheckBox x:Name="ChkAutoScroll" IsChecked="True" Content="自动滚动到底部" VerticalAlignment="Center" Margin="0,0,14,4" />
             <CheckBox x:Name="ChkPauseStream" IsChecked="False" Content="暂停追加显示" VerticalAlignment="Center" Margin="0,0,14,4" />
-            <Button x:Name="BtnDiagnoseCrash" Content="一键智能诊断报错" Height="26" Padding="10,0" Margin="0,0,8,4"
+            <Button x:Name="BtnDiagnoseCrash" Content="诊断异常日志" Height="26" Padding="10,0" Margin="0,0,8,4"
                     FontWeight="SemiBold" Background="#FF0284C7" Foreground="White" BorderThickness="0" />
             <Button x:Name="BtnRefreshProcs" Content="刷新进程列表" Height="26" Padding="10,0" Margin="0,0,8,4" />
             <Button x:Name="BtnCopyLog" Content="复制全部过滤日志" Height="26" Padding="10,0" Margin="0,0,8,4" />

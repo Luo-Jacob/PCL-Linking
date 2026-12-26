@@ -230,7 +230,7 @@
         <!-- 底层独立阴影背板：绝不包裹任何文字控件，确保字体使用 ClearType 清晰渲染 -->
         <Border CornerRadius="12" Background="#FF0B1120" IsHitTestVisible="False">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.55" Color="Black" />
+                <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.55" Color="Black" RenderingBias="Performance" />
             </Border.Effect>
         </Border>
 
@@ -305,7 +305,7 @@
                     <StackPanel>
                         <TextBlock Text="收到联机房间邀请，可免切屏立即加入：" Foreground="#FFBAE6FD" FontSize="11.5" Margin="0,0,0,6" />
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="BtnOverlayJoinRoom" Content="一键加入房间" Height="27" Margin="0,0,8,0"
+                            <Button x:Name="BtnOverlayJoinRoom" Content="加入房间" Height="27" Margin="0,0,8,0"
                                     Style="{StaticResource OverlayPrimaryButtonStyle}" />
                             <Button x:Name="BtnOverlayJoinPlay" Content="进房并直连游戏" Height="27"
                                     Style="{StaticResource OverlayPillButtonStyle}" />

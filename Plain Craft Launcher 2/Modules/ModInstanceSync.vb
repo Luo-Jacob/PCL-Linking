@@ -753,7 +753,7 @@ Public Module ModInstanceSync
             If Not Directory.Exists(DestWorldDir) Then
                 Dim Orphan = Directory.GetDirectories(SavesDir, OrphanPrefix & "*").OrderByDescending(Function(p) p).FirstOrDefault()
                 If Not String.IsNullOrEmpty(Orphan) Then
-                    Logger.Warn($"检测到世界「{CleanWorld}」上次存档接力中断遗留目录，正在自动恢复：{Orphan}")
+                    Logger.Warn($"检测到世界「{CleanWorld}」上次世界存档移交中断遗留目录，正在自动恢复：{Orphan}")
                     Try
                         Directory.Move(Orphan, DestWorldDir)
                     Catch exRestore As Exception

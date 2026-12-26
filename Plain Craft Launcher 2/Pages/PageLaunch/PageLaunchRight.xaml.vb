@@ -16,7 +16,7 @@ Public Class PageLaunchRight
     Private Sub Init() Handles Me.Loaded
         PanBack.ScrollToHome()
         PanLog.Visibility = ModeDebug.ToVisibility
-        RefreshDashboardVisibility()
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, New Action(Sub() RefreshDashboardVisibility()))
     End Sub
 
 #Region "默认仪表盘与服务器展示"
@@ -120,11 +120,14 @@ Public Class PageLaunchRight
         Dim ShCnt = If(Directory.Exists(Path.Combine(Inst.PathIndie, "shaderpacks")), Directory.GetFiles(Path.Combine(Inst.PathIndie, "shaderpacks")).Length, 0)
         Dim RamGb = PageInstanceSetup.GetRam(Inst)
         Dim PlayRec = ModPlaytime.GetRecord(Inst)
+        Dim StartupHint = If(PlayRec IsNot Nothing AndAlso PlayRec.LastStartupSeconds > 0,
+            If(IsEn, $"  ·  Last boot {PlayRec.LastStartupSeconds:0.#}s", $"  ·  上次启动 {PlayRec.LastStartupSeconds:0.#}s"),
+            "")
         Dim PlayStr = If(PlayRec IsNot Nothing AndAlso PlayRec.SessionCount > 0,
             If(IsEn,
-                $"{ModPlaytime.FormatDuration(PlayRec.TotalSeconds)} ({PlayRec.SessionCount} runs, last: {ModPlaytime.FormatLastPlayed(PlayRec.LastPlayedUtc)})",
-                $"{ModPlaytime.FormatDuration(PlayRec.TotalSeconds)}（{PlayRec.SessionCount} 次，最近：{ModPlaytime.FormatLastPlayed(PlayRec.LastPlayedUtc)}）"),
-            If(IsEn, "Not played yet", "尚未游玩"))
+                $"{ModPlaytime.FormatDuration(PlayRec.TotalSeconds)} ({PlayRec.SessionCount} runs, last: {ModPlaytime.FormatLastPlayed(PlayRec.LastPlayedUtc)}){StartupHint}",
+                $"{ModPlaytime.FormatDuration(PlayRec.TotalSeconds)}（{PlayRec.SessionCount} 次，最近：{ModPlaytime.FormatLastPlayed(PlayRec.LastPlayedUtc)}）{StartupHint}"),
+            If(IsEn, "Not played yet", "尚未游玩") & StartupHint)
 
         Dim IsPinned = Settings.Get(Of Boolean)("VersionPinned", Instance:=Inst)
         Dim TagsRaw = If(Settings.Get(Of String)("VersionCustomTags", Instance:=Inst), "").Trim()
@@ -132,7 +135,7 @@ Public Class PageLaunchRight
         LabDashInstTitle.Text = If(IsPinned, "★ " & Inst.Name, Inst.Name)
         LabDashInstMeta.Text = If(IsEn,
             $"MC {Inst.Version.VanillaName}  ·  {LoaderDesc}  ·  RAM {RamGb:0.#} GB  ·  Mods {ModsCnt} / Packs {RpCnt} / Shaders {ShCnt}{vbCrLf}Playtime: {PlayStr}",
-            $"MC {Inst.Version.VanillaName}  ·  {LoaderDesc}  ·  内存 {RamGb:0.#} GB  ·  Mod {ModsCnt} / 材质 {RpCnt} / 光影 {ShCnt}{vbCrLf}游玩统计：{PlayStr}")
+            $"MC {Inst.Version.VanillaName}  ·  {LoaderDesc}  ·  内存 {RamGb:0.#} GB  ·  Mod {ModsCnt} / 资源包 {RpCnt} / 光影 {ShCnt}{vbCrLf}游玩统计：{PlayStr}")
         If Not String.IsNullOrWhiteSpace(TagsRaw) Then
             LabDashInstTags.Text = If(IsEn, $"Tags: {TagsRaw}", $"标签：{TagsRaw}")
             LabDashInstTags.Visibility = Visibility.Visible

@@ -248,11 +248,17 @@ Public Module LocalizationCore
         M = Regex.Match(Text, "^已完成分析（(.+)）。$")
         If M.Success Then Return $"Analysis complete ({M.Groups(1).Value})."
 
-        M = Regex.Match(Text, "^批量待装队列（(\d+)\s*项）$")
+        M = Regex.Match(Text, "^批量下载队列（(\d+)\s*项）$")
         If M.Success Then Return $"Batch Install Queue ({M.Groups(1).Value})"
 
-        M = Regex.Match(Text, "^批量待装清单：(\d+)\s*项$")
+        M = Regex.Match(Text, "^批量下载队列：(\d+)\s*项$")
         If M.Success Then Return $"Install Queue: {M.Groups(1).Value}"
+
+        M = Regex.Match(Text, "^批量下载队列：已加入\s*(\d+)\s*项资源（可直接批量装入同一实例并合并前置）$")
+        If M.Success Then Return $"Batch Download Queue: {M.Groups(1).Value} item(s) queued (batch-install into one instance with merged dependencies)"
+
+        M = Regex.Match(Text, "^将装入：(.+?)（MC\s*([^）]+)）$")
+        If M.Success Then Return $"Target: {M.Groups(1).Value} (MC {M.Groups(2).Value})"
 
         M = Regex.Match(Text, "^共\s*(\d+)\s*项说明$")
         If M.Success Then Return $"{M.Groups(1).Value} Topics"

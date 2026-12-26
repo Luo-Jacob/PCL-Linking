@@ -29,7 +29,7 @@
                     <WrapPanel Margin="0,0,0,14">
                         <local:MyCheckBox x:Name="ChkScopeMods" Checked="True" Text="mods（模组）" Margin="0,0,18,6" />
                         <local:MyCheckBox x:Name="ChkScopeConfig" Checked="True" Text="config / defaultconfigs（配置）" Margin="0,0,18,6" />
-                        <local:MyCheckBox x:Name="ChkScopeResourcePacks" Checked="True" Text="resourcepacks（材质包）" Margin="0,0,18,6" />
+                        <local:MyCheckBox x:Name="ChkScopeResourcePacks" Checked="True" Text="resourcepacks（资源包）" Margin="0,0,18,6" />
                         <local:MyCheckBox x:Name="ChkScopeShaderPacks" Checked="True" Text="shaderpacks（光影包）" Margin="0,0,18,6" />
                         <local:MyCheckBox x:Name="ChkScopeOptions" Checked="True" Text="options.txt / servers.dat（按键与服务器列表）" Margin="0,0,18,6" />
                         <local:MyCheckBox x:Name="ChkScopeSaves" Checked="False" Text="saves（世界存档，体积可能较大）" Margin="0,0,18,6" />

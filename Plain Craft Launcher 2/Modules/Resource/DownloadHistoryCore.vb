@@ -44,6 +44,7 @@ Public Module DownloadHistoryCore
         Public Property TestUrl As String = ""
         Public Property IsReachable As Boolean = False
         Public Property LatencyMs As Long = -1
+        Public Property ThroughputKbps As Double = 0
         Public Property StatusText As String = ""
     End Class
 
@@ -293,7 +294,8 @@ Public Module DownloadHistoryCore
             New SourceSpeedResult With {.Key = "curseforge", .Category = "mod", .DisplayName = "CurseForge 官方源", .TestUrl = "https://api.curseforge.com/"}
         }
 
-        Dim Handler As New HttpClientHandler With {.AutomaticDecompression = DecompressionMethods.GZip Or DecompressionMethods.Deflate}
+        Dim TurboOn As Boolean = ModNet.IsDownloadTurboEnabled
+        Dim Handler = ModNet.BuildConfiguredHandler(UseCookies:=False)
         Using Client As New HttpClient(Handler) With {.Timeout = TimeSpan.FromSeconds(Math.Max(2, TimeoutSeconds))}
             Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/" & VersionBaseName.Replace(" ", ""))
             Dim Threads As New List(Of Thread)
@@ -304,18 +306,39 @@ Public Module DownloadHistoryCore
                     Dim Sw = Stopwatch.StartNew()
                     Try
                         Using Req As New HttpRequestMessage(HttpMethod.Get, LocalProbe.TestUrl)
-                            Dim Resp = Client.SendAsync(Req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()
-                            Sw.Stop()
-                            Dim Code = CInt(Resp.StatusCode)
-                            If Code >= 200 AndAlso Code < 500 Then
-                                LocalProbe.IsReachable = True
-                                LocalProbe.LatencyMs = Sw.ElapsedMilliseconds
-                                LocalProbe.StatusText = $"{LocalProbe.LatencyMs} ms (HTTP {Code})"
-                            Else
-                                LocalProbe.IsReachable = False
-                                LocalProbe.LatencyMs = 99999
-                                LocalProbe.StatusText = $"异常 HTTP {Code}"
-                            End If
+                            If TurboOn Then Req.Headers.Range = New System.Net.Http.Headers.RangeHeaderValue(0, 262143)
+                            Using Resp = Client.SendAsync(Req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()
+                                Dim HeaderMs As Long = Sw.ElapsedMilliseconds
+                                Dim Code = CInt(Resp.StatusCode)
+                                If Code >= 200 AndAlso Code < 500 Then
+                                    LocalProbe.IsReachable = True
+                                    LocalProbe.LatencyMs = HeaderMs
+                                    If TurboOn AndAlso Code < 400 Then
+                                        Dim BytesRead As Long = 0
+                                        Dim Buf(16383) As Byte
+                                        Using Rs = Resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+                                            While BytesRead < 262144
+                                                Dim N = Rs.Read(Buf, 0, Math.Min(Buf.Length, CInt(262144 - BytesRead)))
+                                                If N <= 0 Then Exit While
+                                                BytesRead += N
+                                            End While
+                                        End Using
+                                        Sw.Stop()
+                                        Dim TotalSec = Math.Max(Sw.Elapsed.TotalSeconds, 0.01)
+                                        LocalProbe.ThroughputKbps = (BytesRead / 1024.0) / TotalSec
+                                        Dim SpeedTxt = If(LocalProbe.ThroughputKbps >= 1024, $"{LocalProbe.ThroughputKbps / 1024.0:F1} MB/s", $"{LocalProbe.ThroughputKbps:F0} KB/s")
+                                        LocalProbe.StatusText = $"{HeaderMs} ms · {SpeedTxt}"
+                                    Else
+                                        Sw.Stop()
+                                        LocalProbe.StatusText = $"{HeaderMs} ms (HTTP {Code})"
+                                    End If
+                                Else
+                                    Sw.Stop()
+                                    LocalProbe.IsReachable = False
+                                    LocalProbe.LatencyMs = 99999
+                                    LocalProbe.StatusText = $"异常 HTTP {Code}"
+                                End If
+                            End Using
                         End Using
                     Catch ex As Exception
                         Sw.Stop()
@@ -336,8 +359,13 @@ Public Module DownloadHistoryCore
     Public Function ApplyFastestDownloadSource(Results As IEnumerable(Of SourceSpeedResult)) As String
         If Results Is Nothing Then Return "无可用测速结果！"
         Dim ListRes = Results.ToList()
-        Dim GameBest = ListRes.Where(Function(r) r.Category = "game" AndAlso r.IsReachable).OrderBy(Function(r) r.LatencyMs).FirstOrDefault()
-        Dim ModBest = ListRes.Where(Function(r) r.Category = "mod" AndAlso r.IsReachable).OrderBy(Function(r) r.LatencyMs).FirstOrDefault()
+        Dim TurboOn As Boolean = ModNet.IsDownloadTurboEnabled
+        Dim GameBest = If(TurboOn,
+            ListRes.Where(Function(r) r.Category = "game" AndAlso r.IsReachable).OrderByDescending(Function(r) r.ThroughputKbps).ThenBy(Function(r) r.LatencyMs).FirstOrDefault(),
+            ListRes.Where(Function(r) r.Category = "game" AndAlso r.IsReachable).OrderBy(Function(r) r.LatencyMs).FirstOrDefault())
+        Dim ModBest = If(TurboOn,
+            ListRes.Where(Function(r) r.Category = "mod" AndAlso r.IsReachable).OrderByDescending(Function(r) r.ThroughputKbps).ThenBy(Function(r) r.LatencyMs).FirstOrDefault(),
+            ListRes.Where(Function(r) r.Category = "mod" AndAlso r.IsReachable).OrderBy(Function(r) r.LatencyMs).FirstOrDefault())
 
         Dim MsgParts As New List(Of String)
         If GameBest IsNot Nothing Then

@@ -17,8 +17,15 @@ Public Module ModWatcher
         Dim BecomeRunning As Boolean? = Nothing
         SyncLock WatcherListLock
             For Each Watcher In McWatcherList
-                If Watcher.State = Watcher.MinecraftState.Loading OrElse Watcher.State = Watcher.MinecraftState.Running OrElse
-                   (Watcher.State = Watcher.MinecraftState.Crashed AndAlso Watcher.GameProcess IsNot Nothing AndAlso Not Watcher.GameProcess.HasExited) Then
+                Dim IsProcAlive As Boolean = False
+                If Watcher.State = Watcher.MinecraftState.Crashed AndAlso Watcher.GameProcess IsNot Nothing Then
+                    Try
+                        IsProcAlive = Not Watcher.GameProcess.HasExited
+                    Catch
+                        IsProcAlive = False
+                    End Try
+                End If
+                If Watcher.State = Watcher.MinecraftState.Loading OrElse Watcher.State = Watcher.MinecraftState.Running OrElse IsProcAlive Then
                     IsRunning = True
                     Exit For
                 ElseIf Watcher.State = Watcher.MinecraftState.Crashed OrElse Watcher.State = Watcher.MinecraftState.Canceled Then
@@ -151,14 +158,16 @@ Public Module ModWatcher
                         State = MinecraftState.Canceled
                     End If
                     If State = MinecraftState.Crashed Then WatcherStateChanged()
-                    Try
-                        If GameProcess IsNot Nothing AndAlso GameProcess.HasExited Then
-                            GameProcess.Dispose()
+                    SyncLock WatcherListLock
+                        Try
+                            If GameProcess IsNot Nothing AndAlso GameProcess.HasExited Then
+                                GameProcess.Dispose()
+                                GameProcess = Nothing
+                            End If
+                        Catch
                             GameProcess = Nothing
-                        End If
-                    Catch
-                        GameProcess = Nothing
-                    End Try
+                        End Try
+                    End SyncLock
                     WatcherLog("Minecraft 日志监控已退出")
                 Catch ex As Exception
                     Logger.Error(ex, "Minecraft 日志监控主循环出错")
@@ -170,8 +179,10 @@ Public Module ModWatcher
         '会话统计与退出收尾
         Public ReadOnly SessionStartUtc As DateTime = DateTime.UtcNow
         Public ReadOnly SessionStopwatch As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
-        Private _SessionFinalized As Boolean = False
+        Private _SessionFinalized As Integer = 0
         Private _PlaytimeFlushed As Integer = 0
+        Private _StartupRecorded As Integer = 0
+        Private _DetectedModCount As Integer = 0
 
         '状态
         Private _State As MinecraftState = MinecraftState.Loading
@@ -269,6 +280,13 @@ Public Module ModWatcher
                 WatcherLog("日志 1/5：已出现日志输出")
                 LogProgress = 1
             End If '可能第一句就是后面需要判断的 Log（重现：启动 1.15.2 原版）
+            If _DetectedModCount = 0 AndAlso (Text.Contains("Loading ") OrElse Text.Contains("Found ")) Then
+                Dim M = System.Text.RegularExpressions.Regex.Match(Text, "(?:Loading|Found)\s+(\d+)\s+mod(?:s)?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                If M.Success Then
+                    Dim ParsedCnt As Integer = 0
+                    If Integer.TryParse(M.Groups(1).Value, ParsedCnt) AndAlso ParsedCnt > 0 Then _DetectedModCount = ParsedCnt
+                End If
+            End If
             If LogProgress < 2 AndAlso Text.Contains("Setting user:") Then
                 WatcherLog("日志 2/5：游戏用户已设置") '仅确保支持 Minecraft 1.7+
                 LogProgress = 2
@@ -319,6 +337,16 @@ Public Module ModWatcher
             If IsWindowAppeared OrElse LogProgress = 5 Then
                 CurrentProgress = 0.95
                 WatcherLog("Minecraft 加载已完成")
+                If Interlocked.CompareExchange(_StartupRecorded, 1, 0) = 0 Then
+                    Try
+                        Dim ElapsedSec = Math.Round(SessionStopwatch.Elapsed.TotalSeconds, 1)
+                        Dim Summary = $"上次启动 {ElapsedSec:0.#}s" & If(_DetectedModCount > 0, $"（{_DetectedModCount} 个 Mod）", "")
+                        ModPlaytime.RecordStartupProfile(Instance, ElapsedSec, Summary)
+                        WatcherLog($"启动耗时统计：{Summary}")
+                    Catch ex As Exception
+                        Logger.Warn(ex, "记录启动耗时失败")
+                    End Try
+                End If
                 State = MinecraftState.Running
             Else
                 CurrentProgress = Math.Min(LogProgress, 3) / 3 * 0.9
@@ -433,8 +461,7 @@ Public Module ModWatcher
         End Sub
 
         Private Sub FinalizeSession(EndState As MinecraftState)
-            If _SessionFinalized Then Return
-            _SessionFinalized = True
+            If Interlocked.CompareExchange(_SessionFinalized, 1, 0) <> 0 Then Return
 
             Win32BorderlessCore.ForgetWindow(WindowHandle)
 
@@ -489,7 +516,7 @@ Public Module ModWatcher
                         RunInUi(
                             Sub()
                                 If MyMsgBox($"检测到本次联机后实例「{InstForRelay.Name}」的存档有更新。{vbCrLf}是否立即选择变动存档加密上传给好友/群聊（轮值主机接力），方便队友下次随时接手开房？",
-                                            "联机存档接力提示", "打包上传接力", "暂不上传") = 1 Then
+                                            "联机世界存档移交提示", "打包上传接力", "暂不上传") = 1 Then
                                     PageFriends.PromptAndSendWorldSaveRelay(InstForRelay)
                                 End If
                             End Sub)

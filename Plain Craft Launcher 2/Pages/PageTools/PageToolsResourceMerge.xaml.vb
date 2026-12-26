@@ -118,7 +118,7 @@ Public Class PageToolsResourceMerge
         Next
         If Added > 0 Then
             RenderPackList()
-            Hint($"已添加 {Added} 个材质包", HintType.Green)
+            Hint($"已添加 {Added} 个资源包", HintType.Green)
         End If
     End Sub
 
@@ -144,13 +144,13 @@ Public Class PageToolsResourceMerge
     End Sub
 
     Private Sub BtnAddZipPack_Click() Handles BtnAddZipPack.Click
-        Dim Files = Dialogs.SelectFile("选择要合并的材质包 (.zip)", True, defaultDirectory:=GetDefaultResourcePacksDir(), filter:="材质包压缩文件 (*.zip)|*.zip")
+        Dim Files = Dialogs.SelectFile("选择要合并的资源包 (.zip)", True, defaultDirectory:=GetDefaultResourcePacksDir(), filter:="资源包压缩文件 (*.zip)|*.zip")
         If Files Is Nothing OrElse Not Files.Any() Then Return
         AddPaths(Files)
     End Sub
 
     Private Sub BtnAddFolderPack_Click() Handles BtnAddFolderPack.Click
-        Dim Folders = Dialogs.SelectFolder("选择材质包文件夹", True, defaultDirectory:=GetDefaultResourcePacksDir())
+        Dim Folders = Dialogs.SelectFolder("选择资源包文件夹", True, defaultDirectory:=GetDefaultResourcePacksDir())
         If Folders Is Nothing OrElse Not Folders.Any() Then Return
         AddPaths(Folders)
     End Sub
@@ -409,7 +409,7 @@ Public Class PageToolsResourceMerge
             Return
         End If
         If Packs.Count < 2 Then
-            Hint("至少需要添加 2 个材质包才能分析冲突。", Log:=False)
+            Hint("至少需要添加 2 个资源包才能分析冲突。", Log:=False)
             Return
         End If
         IsBusy = True
@@ -474,11 +474,11 @@ Public Class PageToolsResourceMerge
     Private Sub BtnMergeExport_Click() Handles BtnMergeExport.Click
         If IsBusy Then Return
         If Packs.Count < 1 Then
-            Hint("请至少添加 1 个材质包！", HintType.Red)
+            Hint("请至少添加 1 个资源包！", HintType.Red)
             Return
         End If
 
-        Dim OutPath = Dialogs.SaveFile("导出合并后的材质包", $"MergedPack-{DateTime.Now:yyyyMMdd}.zip", defaultDirectory:=GetDefaultResourcePacksDir(), filter:={("zip", "Minecraft 材质包 (*.zip)")})
+        Dim OutPath = Dialogs.SaveFile("导出合并后的资源包", $"MergedPack-{DateTime.Now:yyyyMMdd}.zip", defaultDirectory:=GetDefaultResourcePacksDir(), filter:={("zip", "Minecraft 资源包 (*.zip)")})
         If String.IsNullOrEmpty(OutPath) Then Return
 
         Dim Snapshot = Packs.ToList()
@@ -489,7 +489,7 @@ Public Class PageToolsResourceMerge
 
         IsBusy = True
         BtnMergeExport.IsEnabled = False
-        LabMergeStatus.Text = "正在合并打包材质包..."
+        LabMergeStatus.Text = "正在合并打包资源包..."
 
         RunInNewThread(
         Sub()
@@ -609,7 +609,7 @@ Public Class PageToolsResourceMerge
                         WrittenCount += 1
                     Next
 
-                    '3. 逐个源材质包批量流式写入文件
+                    '3. 逐个源资源包批量流式写入文件
                     For Each Pair In ByPack
                         Dim SrcPack = Snapshot(Pair.Key)
                         If SrcPack.IsDirectory Then
@@ -646,18 +646,18 @@ Public Class PageToolsResourceMerge
                 RunInUi(
                 Sub()
                     LabMergeStatus.Text = $"合并完成，共写入 {WrittenCount} 个文件"
-                    Hint($"材质包合并成功：{Path.GetFileName(OutPath)}", HintType.Green)
+                    Hint($"资源包合并成功：{Path.GetFileName(OutPath)}", HintType.Green)
                 End Sub)
             Catch ex As Exception
                 Try
                     If File.Exists(TempZip) Then File.Delete(TempZip)
                 Catch
                 End Try
-                Logger.Warn(ex, "合并材质包失败")
+                Logger.Warn(ex, "合并资源包失败")
                 RunInUi(
                 Sub()
                     LabMergeStatus.Text = $"合并失败：{ex.Message}"
-                    Hint($"合并材质包失败：{ex.Message}", HintType.Red)
+                    Hint($"合并资源包失败：{ex.Message}", HintType.Red)
                 End Sub)
             Finally
                 RunInUi(

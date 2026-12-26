@@ -7,15 +7,15 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40" AllowDrop="True">
 
-            <local:MyCard x:Name="CardPackList" Title="材质包列表" Margin="0,0,0,15">
+            <local:MyCard x:Name="CardPackList" Title="资源包列表" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <local:MyButton x:Name="BtnAddZipPack" Text="添加材质包 (.zip)" MinWidth="136" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,10,0" />
-                        <local:MyButton x:Name="BtnAddFolderPack" Text="添加材质包文件夹" MinWidth="136" Height="32" Padding="14,0" Margin="0,0,10,0" />
+                        <local:MyButton x:Name="BtnAddZipPack" Text="添加资源包 (.zip)" MinWidth="136" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,10,0" />
+                        <local:MyButton x:Name="BtnAddFolderPack" Text="添加资源包文件夹" MinWidth="136" Height="32" Padding="14,0" Margin="0,0,10,0" />
                         <local:MyButton x:Name="BtnClearPacks" Text="清空列表" MinWidth="92" Height="32" Padding="12,0" ColorType="Red" />
                     </StackPanel>
                     <local:MyHint x:Name="HintNoPacks" Visibility="Visible" Theme="Blue" Margin="0,0,0,2"
-                                  Text="暂无材质包" />
+                                  Text="暂无资源包" />
                     <StackPanel x:Name="PanPackList" />
                 </StackPanel>
             </local:MyCard>
@@ -46,7 +46,7 @@
                             <local:MyComboBoxItem Content="3 (MC 1.12.2)" Tag="3" />
                         </local:MyComboBox>
                     </Grid>
-                    <local:MyCheckBox x:Name="ChkIncludePackPng" Checked="True" Text="保留主材质包图标 (pack.png)" Margin="0,0,0,12" />
+                    <local:MyCheckBox x:Name="ChkIncludePackPng" Checked="True" Text="保留主资源包图标 (pack.png)" Margin="0,0,0,12" />
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <local:MyButton x:Name="BtnAnalyzeConflicts" Text="分析文件冲突" MinWidth="120" Height="32" Padding="14,0" Margin="0,0,10,0" />
                         <local:MyButton x:Name="BtnMergeExport" Text="合并并导出 (.zip)" MinWidth="148" Height="32" Padding="16,0" ColorType="Highlight" Margin="0,0,14,0" />
@@ -54,7 +54,7 @@
                     </StackPanel>
                     <TextBlock x:Name="LabConflictPreview" TextWrapping="Wrap" Foreground="{DynamicResource ColorBrush2}" FontSize="12" Text="" />
                     <StackPanel x:Name="PanConflictToolbar" Orientation="Horizontal" Margin="0,8,0,6" Visibility="Collapsed">
-                        <TextBlock x:Name="LabOverrideCount" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource ColorBrush3}" Margin="0,0,12,0" Text="可逐项点选冲突文件要保留的材质包：" />
+                        <TextBlock x:Name="LabOverrideCount" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource ColorBrush3}" Margin="0,0,12,0" Text="可逐项点选冲突文件要保留的资源包：" />
                         <local:MyButton x:Name="BtnResetOverrides" Text="全部按列表优先级" Height="26" Padding="10,0" />
                     </StackPanel>
                     <StackPanel x:Name="PanConflictResolver" Margin="0,2,0,0" />

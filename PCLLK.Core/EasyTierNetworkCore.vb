@@ -108,14 +108,19 @@ Public Module EasyTierNetworkCore
         Dim Results As New ConcurrentBag(Of (Peer As String, LatencyMs As Integer, Reachable As Boolean))
         Dim ListCandidates = If(Candidates, Array.Empty(Of String)()).Where(Function(c) Not String.IsNullOrWhiteSpace(c)).Distinct().ToList()
         If ListCandidates.Count = 0 Then Return New List(Of (Peer As String, LatencyMs As Integer, Reachable As Boolean))
-        Using Sem As New SemaphoreSlim(12, 12)
+        Dim Sem As New SemaphoreSlim(12, 12)
+        Dim OverallTimeoutMs = Math.Max(TimeoutMs * 3, 5000)
+        Using Cts As New CancellationTokenSource(OverallTimeoutMs)
             Dim ProbeTasks As New List(Of System.Threading.Tasks.Task)
             For Each PeerAddr In ListCandidates
                 Dim LocalPeer = PeerAddr
+                Dim Ct = Cts.Token
                 ProbeTasks.Add(System.Threading.Tasks.Task.Run(
                     Async Function()
-                        Await Sem.WaitAsync().ConfigureAwait(False)
+                        Dim Acquired As Boolean = False
                         Try
+                            Await Sem.WaitAsync(Ct).ConfigureAwait(False)
+                            Acquired = True
                             Dim Sw As Stopwatch = Stopwatch.StartNew()
                             Dim Ok As Boolean = False
                             Dim Elapsed As Integer = TimeoutMs
@@ -139,15 +144,29 @@ Public Module EasyTierNetworkCore
                                 Ok = False
                             End Try
                             Results.Add((LocalPeer, If(Ok, Elapsed, TimeoutMs), Ok))
+                        Catch exWait As OperationCanceledException
+                        Catch exDisp As ObjectDisposedException
                         Finally
-                            Sem.Release()
+                            If Acquired Then
+                                Try
+                                    Sem.Release()
+                                Catch
+                                End Try
+                            End If
                         End Try
                     End Function))
             Next
             Try
-                System.Threading.Tasks.Task.WaitAll(ProbeTasks.ToArray(), Math.Max(TimeoutMs * 3, 5000))
+                System.Threading.Tasks.Task.WaitAll(ProbeTasks.ToArray(), OverallTimeoutMs)
             Catch
             End Try
+            System.Threading.Tasks.Task.WhenAll(ProbeTasks.ToArray()).ContinueWith(
+                Sub(t)
+                    Try
+                        Sem.Dispose()
+                    Catch
+                    End Try
+                End Sub)
         End Using
         Return Results.OrderByDescending(Function(r) r.Reachable).ThenBy(Function(r) r.LatencyMs).ToList()
     End Function

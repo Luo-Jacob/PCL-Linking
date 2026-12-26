@@ -918,7 +918,7 @@ Public Class PageInstanceSaves
                          $"当前维度：{Target.Dimension}{vbCrLf}" &
                          $"当前坐标：({Target.PosX:F1}, {Target.PosY:F1}, {Target.PosZ:F1}) · 生命 {Target.Health:F1}{vbCrLf}{vbCrLf}" &
                          "操作会清空坠落速度、重置火焰状态并在同目录保留 _old 原文件备份。"
-        If MyMsgBox(ConfirmMsg, "卡服玩家安全回出生点救援", "确认传送回出生点", "取消", IsWarn:=True) <> 1 Then Return
+        If MyMsgBox(ConfirmMsg, "重置玩家坐标至出生点", "确认传送回出生点", "取消", IsWarn:=True) <> 1 Then Return
 
         Try
             Dim Res = ModNbt.RescueWorldPlayerToSpawn(Entry.FolderPath, Target.FilePath, Target.IsLevelDatPlayer)
@@ -1004,7 +1004,7 @@ Public Class PageInstanceSaves
         Dim DoBackup = ChkMcaAutoBackup.Checked
         If MyMsgBox($"确定要清理世界「{Entry.LevelName}」中停留时间 ≤ {Threshold} ticks 的区块吗？" & Environment.NewLine &
                     If(DoBackup, "清理前会自动将所有 region/*.mca 备份到实例 PCL Linking/RegionBackups。", "未勾选自动备份，清理将直接覆盖 .mca 文件！"),
-                    "确认区块清理瘦身", "开始清理", "取消", IsWarn:=True) <> 1 Then Return
+                    "确认未探索区块 (MCA) 裁剪", "开始清理", "取消", IsWarn:=True) <> 1 Then Return
 
         Dim TargetDir = Entry.FolderPath
         Dim WorldFolderName = Entry.FolderName
@@ -1051,7 +1051,7 @@ Public Class PageInstanceSaves
                     LoadWorldsAsync()
                 End Sub)
             Catch ex As Exception
-                Logger.Error(ex, "区块清理瘦身失败")
+                Logger.Error(ex, "未探索区块 (MCA) 裁剪失败")
                 RunInUi(
                 Sub()
                     LabMcaStatus.Text = $"清理失败：{ex.Message}"

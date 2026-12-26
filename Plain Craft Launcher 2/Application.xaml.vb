@@ -228,15 +228,20 @@ RetryCacheCheck:
 
     '动态 DLL 加载
     Private Sub New() '这里必须尽早调用，且不能使用任何库，否则加载 MeloongCore 就会导致崩溃
-        Static Prefixes As String() = {"NAudio", "Newtonsoft.Json", "Ookii.Dialogs.Wpf", "Imazen.WebP", "ThrottleDebounce", "Microsoft.Win32.Registry", "PCLCS", "MeloongCore.Wpf", "MeloongCore"}
+        Static Prefixes As String() = {"NAudio", "Newtonsoft.Json", "Imazen.WebP", "ThrottleDebounce", "Microsoft.Win32.Registry", "PCLCS", "PCLLK.Core", "MeloongCore.Wpf", "MeloongCore"}
         Static LoadedAssemblies As New ConcurrentDictionary(Of String, Lazy(Of Assembly))(StringComparer.Ordinal) '缓存
         AddHandler AppDomain.CurrentDomain.AssemblyResolve,
         Function(sender As Object, Args As ResolveEventArgs) As Assembly
-            Dim Prefix As String = Prefixes.FirstOrDefault(Function(p) Args.Name.StartsWith(p, StringComparison.Ordinal))
+            Dim CommaIdx = If(Args.Name, "").IndexOf(","c)
+            Dim SimpleName = If(CommaIdx >= 0, Args.Name.Substring(0, CommaIdx), If(Args.Name, "")).Trim()
+            Dim Prefix As String = Prefixes.FirstOrDefault(Function(p) String.Equals(SimpleName, p, StringComparison.OrdinalIgnoreCase))
             If Prefix Is Nothing Then Return Nothing
             Dim LazyAssembly = LoadedAssemblies.GetOrAdd(Prefix, Function(p) New Lazy(Of Assembly)(
             Function()
-                Dim LoadedAssembly = Assembly.Load(LoadEmbeddedPayload(p))
+                Dim LoadedAssembly As Assembly = TryLoadCachedBundleAssembly(p)
+                If LoadedAssembly Is Nothing Then
+                    LoadedAssembly = Assembly.Load(LoadEmbeddedPayload(p))
+                End If
                 If p = "Imazen.WebP" Then ExtractLibwebp() 'WebP 特判
                 Return LoadedAssembly
             End Function, LazyThreadSafetyMode.ExecutionAndPublication))
@@ -251,20 +256,126 @@ RetryCacheCheck:
     End Sub
     Private Shared ReadOnly SolidBundle As New Lazy(Of Dictionary(Of String, Byte()))(AddressOf LoadSolidBundle, LazyThreadSafetyMode.ExecutionAndPublication)
 
+    Private Shared ReadOnly BundleCacheDir As New Lazy(Of String)(
+        Function()
+            Try
+                Dim ExePath = Assembly.GetExecutingAssembly().Location
+                If String.IsNullOrEmpty(ExePath) OrElse Not File.Exists(ExePath) Then Return ""
+                Dim BaseDir = Path.GetDirectoryName(ExePath)
+                Dim Fi As New FileInfo(ExePath)
+                Dim Tag = $"{Fi.Length:X}_{Fi.LastWriteTimeUtc.Ticks:X}"
+                Return Path.Combine(BaseDir, "PCL Linking", "Runtime", "bundle_" & Tag)
+            Catch
+                Return ""
+            End Try
+        End Function, LazyThreadSafetyMode.ExecutionAndPublication)
+
+    Private Shared Function TryLoadCachedBundleAssembly(Key As String) As Assembly
+        If Key = "NAudio" OrElse Key = "Imazen.WebP" OrElse Key = "libwebp64" Then Return Nothing
+        Try
+            Dim Dir = BundleCacheDir.Value
+            If String.IsNullOrEmpty(Dir) Then Return Nothing
+            Dim ReadyFlag = Path.Combine(Dir, ".ready")
+            If Not File.Exists(ReadyFlag) Then Return Nothing
+            Dim DllPath = Path.Combine(Dir, Key & ".dll")
+            If File.Exists(DllPath) Then
+                Return Assembly.LoadFrom(DllPath)
+            Else
+                Try : File.Delete(ReadyFlag) : Catch : End Try
+            End If
+        Catch
+            Try
+                Dim Dir = BundleCacheDir.Value
+                If Not String.IsNullOrEmpty(Dir) Then
+                    Dim ReadyFlag = Path.Combine(Dir, ".ready")
+                    If File.Exists(ReadyFlag) Then File.Delete(ReadyFlag)
+                End If
+            Catch
+            End Try
+        End Try
+        Return Nothing
+    End Function
+
+    Private Shared _BundlePersistStarted As Integer = 0
+    Private Shared Sub PersistSolidBundleAsync(Dict As Dictionary(Of String, Byte()))
+        If Interlocked.CompareExchange(_BundlePersistStarted, 1, 0) <> 0 Then Return
+        Dim Snapshot = New Dictionary(Of String, Byte())(Dict, StringComparer.Ordinal)
+        Task.Run(
+            Sub()
+                Try
+                    Dim Dir = BundleCacheDir.Value
+                    If String.IsNullOrEmpty(Dir) Then Return
+                    Dim ReadyFlag = Path.Combine(Dir, ".ready")
+                    If File.Exists(ReadyFlag) Then Return
+                    Dim ParentDir = Path.GetDirectoryName(Dir)
+                    If Directory.Exists(ParentDir) Then
+                        For Each OldDir In Directory.GetDirectories(ParentDir, "bundle_*")
+                            If Not String.Equals(OldDir, Dir, StringComparison.OrdinalIgnoreCase) Then
+                                Try : Directory.Delete(OldDir, True) : Catch : End Try
+                            End If
+                        Next
+                    End If
+                    Directory.CreateDirectory(Dir)
+                    For Each Kv In Snapshot
+                        Dim OutName = If(Kv.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase), Kv.Key, Kv.Key & ".dll")
+                        Dim OutPath = Path.Combine(Dir, OutName)
+                        Dim TmpPath = OutPath & ".tmp"
+                        File.WriteAllBytes(TmpPath, Kv.Value)
+                        If File.Exists(OutPath) Then File.Delete(OutPath)
+                        File.Move(TmpPath, OutPath)
+                    Next
+                    File.WriteAllText(ReadyFlag, "ok")
+                Catch
+                End Try
+            End Sub)
+    End Sub
+
     Private Shared Function LoadSolidBundle() As Dictionary(Of String, Byte())
         Dim Dict As New Dictionary(Of String, Byte())(StringComparer.Ordinal)
-        Using S = Assembly.GetExecutingAssembly().GetManifestResourceStream("PCL.Compressed.Solid.deflate")
-            If S Is Nothing Then Return Dict
-            Using Ds As New DeflateStream(S, CompressionMode.Decompress), Br As New BinaryReader(Ds, System.Text.Encoding.UTF8)
-                Dim Count = Br.ReadInt32()
-                For i As Integer = 0 To Count - 1
-                    Dim KeyLen = Br.ReadInt32()
-                    Dim Key = System.Text.Encoding.UTF8.GetString(Br.ReadBytes(KeyLen))
-                    Dim DataLen = Br.ReadInt32()
-                    Dict(Key) = Br.ReadBytes(DataLen)
+        '启动加速：优先直接读取已按 EXE 指纹缓存的解压文件，跳过 LZMA 解压
+        Try
+            Dim CacheDir = BundleCacheDir.Value
+            If Not String.IsNullOrEmpty(CacheDir) AndAlso File.Exists(Path.Combine(CacheDir, ".ready")) Then
+                For Each Fp In Directory.GetFiles(CacheDir)
+                    Dim Fn = Path.GetFileName(Fp)
+                    If Fn = ".ready" OrElse Fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) Then Continue For
+                    Dim Key = If(Fn.EndsWith(".dll", StringComparison.OrdinalIgnoreCase), Fn.Substring(0, Fn.Length - 4), Fn)
+                    Dict(Key) = File.ReadAllBytes(Fp)
                 Next
-            End Using
+                If Dict.Count > 0 Then Return Dict
+            End If
+        Catch
+            Dict.Clear()
+        End Try
+        Dim Asm = Assembly.GetExecutingAssembly()
+        Dim RawBytes As Byte() = Nothing
+        Using S = Asm.GetManifestResourceStream("PCL.Compressed.Solid.lzma")
+            If S IsNot Nothing Then
+                Using Ms As New MemoryStream()
+                    S.CopyTo(Ms)
+                    RawBytes = LzmaDecoder.Decompress(Ms.ToArray())
+                End Using
+            End If
         End Using
+        If RawBytes Is Nothing Then
+            Using S = Asm.GetManifestResourceStream("PCL.Compressed.Solid.deflate")
+                If S Is Nothing Then Return Dict
+                Using Ds As New DeflateStream(S, CompressionMode.Decompress), Ms As New MemoryStream()
+                    Ds.CopyTo(Ms)
+                    RawBytes = Ms.ToArray()
+                End Using
+            End Using
+        End If
+        Using Ms As New MemoryStream(RawBytes), Br As New BinaryReader(Ms, System.Text.Encoding.UTF8)
+            Dim Count = Br.ReadInt32()
+            For i As Integer = 0 To Count - 1
+                Dim KeyLen = Br.ReadInt32()
+                Dim Key = System.Text.Encoding.UTF8.GetString(Br.ReadBytes(KeyLen))
+                Dim DataLen = Br.ReadInt32()
+                Dict(Key) = Br.ReadBytes(DataLen)
+            Next
+        End Using
+        If Dict.Count > 0 Then PersistSolidBundleAsync(Dict)
         Return Dict
     End Function
 
@@ -331,9 +442,17 @@ RetryCacheCheck:
         For Each Url In Urls
             Try
                 Dim Downloaded As Byte()
-                Using Wc As New System.Net.WebClient()
-                    Wc.Headers.Add("User-Agent", "PCL-Linking")
-                    Downloaded = Wc.DownloadData(Url)
+                Dim Req = CType(System.Net.WebRequest.Create(Url), System.Net.HttpWebRequest)
+                Req.UserAgent = "PCL-Linking"
+                Req.Timeout = 20000
+                Req.ReadWriteTimeout = 20000
+                Try
+                    If System.Net.WebRequest.DefaultWebProxy IsNot Nothing Then Req.Proxy = System.Net.WebRequest.DefaultWebProxy
+                Catch
+                End Try
+                Using Resp = Req.GetResponse(), Rs = Resp.GetResponseStream(), OutMs As New MemoryStream()
+                    Rs.CopyTo(OutMs)
+                    Downloaded = OutMs.ToArray()
                 End Using
                 Dim Extracted As Byte() = Downloaded
                 If IsZip AndAlso Url.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) Then
@@ -372,6 +491,34 @@ RetryCacheCheck:
         If SolidBundle.Value.TryGetValue(Key, BundleBytes) AndAlso BundleBytes IsNot Nothing Then
             Return BundleBytes
         End If
+        '若磁盘缓存损坏/缺少单个 DLL，删除 .ready 并直接从内嵌 Solid.lzma 还原
+        Try
+            Dim Dir = BundleCacheDir.Value
+            If Not String.IsNullOrEmpty(Dir) Then
+                Dim ReadyFlag = Path.Combine(Dir, ".ready")
+                If File.Exists(ReadyFlag) Then File.Delete(ReadyFlag)
+            End If
+            Using S = Assembly.GetExecutingAssembly().GetManifestResourceStream("PCL.Compressed.Solid.lzma")
+                If S IsNot Nothing Then
+                    Dim RawBytes As Byte()
+                    Using Ms As New MemoryStream()
+                        S.CopyTo(Ms)
+                        RawBytes = LzmaDecoder.Decompress(Ms.ToArray())
+                    End Using
+                    Using Ms As New MemoryStream(RawBytes), Br As New BinaryReader(Ms, System.Text.Encoding.UTF8)
+                        Dim Count = Br.ReadInt32()
+                        For i As Integer = 0 To Count - 1
+                            Dim KeyLen = Br.ReadInt32()
+                            Dim EntryKey = System.Text.Encoding.UTF8.GetString(Br.ReadBytes(KeyLen))
+                            Dim DataLen = Br.ReadInt32()
+                            Dim DataBytes = Br.ReadBytes(DataLen)
+                            If String.Equals(EntryKey, Key, StringComparison.Ordinal) Then Return DataBytes
+                        Next
+                    End Using
+                End If
+            End Using
+        Catch
+        End Try
         Dim ResName = "PCL.Compressed." & Key & ".deflate"
         Using S = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResName)
             If S IsNot Nothing Then

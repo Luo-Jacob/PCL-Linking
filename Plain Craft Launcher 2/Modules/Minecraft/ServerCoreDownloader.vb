@@ -4,7 +4,7 @@ Imports System.Text
 Imports Newtonsoft.Json.Linq
 
 ''' <summary>
-''' 服务端核心一键下载模块（Paper / Folia / Purpur / Leaf / Fabric / NeoForge / Arclight / Mohist / Banner / Velocity / Waterfall / BungeeCord）。
+''' 服务端核心下载模块（Paper / Folia / Purpur / Leaf / Fabric / NeoForge / Arclight / Mohist / Banner / Velocity / Waterfall / BungeeCord）。
 ''' </summary>
 Public Module ServerCoreDownloader
 

@@ -57,7 +57,7 @@ Public Class WinGameLog
         AddHandler MiCopySel.Click, Sub() CopySelectedLines()
         Dim MiSelectAll As New MenuItem With {.Header = "全选"}
         AddHandler MiSelectAll.Click, Sub() ListLogLines.SelectAll()
-        Dim MiDiag As New MenuItem With {.Header = "一键智能诊断报错"}
+        Dim MiDiag As New MenuItem With {.Header = "诊断异常日志"}
         AddHandler MiDiag.Click, Sub() BtnDiagnoseCrash_Click(Nothing, Nothing)
         Menu.Items.Add(MiCopySel)
         Menu.Items.Add(MiSelectAll)

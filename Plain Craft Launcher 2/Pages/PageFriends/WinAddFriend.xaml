@@ -96,10 +96,10 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="群聊名称" MinWidth="72" Margin="0,0,10,0" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush1}" />
-                <local:MyTextBox Grid.Column="1" x:Name="TextCreateGroupName" Height="30" MaxLength="32" HintText="例：周末开黑小队" />
+                <local:MyTextBox Grid.Column="1" x:Name="TextCreateGroupName" Height="30" MaxLength="32" HintText="例：联机群组" />
             </Grid>
             <TextBlock TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="{DynamicResource ColorBrushGray2}" Margin="0,4,0,0"
-                       Text="系统将自动生成唯一 9 位群号（G 开头）与 24 位端到端加密群密钥；创建后可直接复制群名片或点击「拉好友」邀请好友一键入群。" />
+                       Text="系统将自动生成唯一 9 位群号（G 开头）与 24 位端到端加密群密钥；创建后可直接复制群名片或点击「邀请成员」邀请好友一键入群。" />
         </StackPanel>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">

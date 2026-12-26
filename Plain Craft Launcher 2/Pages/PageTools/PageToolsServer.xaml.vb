@@ -692,12 +692,12 @@ Public Class PageToolsServer
         If Not File.Exists(PropFile) Then Return
         IsUpdatingUi = True
         Try
-            For Each Raw In File.ReadAllLines(PropFile, Encoding.UTF8)
+            For Each Raw In ServerConfigAndPluginCore.ReadPropertiesLinesDetectEncoding(PropFile)
                 Dim Line = Raw.Trim()
                 If Line = "" OrElse Line.StartsWith("#") OrElse Not Line.Contains("=") Then Continue For
                 Dim Eq = Line.IndexOf("="c)
                 Dim Key = Line.Substring(0, Eq).Trim().ToLowerInvariant()
-                Dim Val = Line.Substring(Eq + 1).Trim()
+                Dim Val = ServerConfigAndPluginCore.UnescapeJavaPropertiesValue(Line.Substring(Eq + 1).Trim())
                 Select Case Key
                     Case "server-port" : TextPropPort.Text = Val
                     Case "max-players" : TextPropMaxPlayers.Text = Val
@@ -790,11 +790,11 @@ Public Class PageToolsServer
             {"online-mode", If(ChkPropOnlineMode.Checked, "true", "false")},
             {"pvp", If(ChkPropPvp.Checked, "true", "false")},
             {"white-list", If(ChkPropWhitelist.Checked, "true", "false")},
-            {"motd", SafeMotd}
+            {"motd", ServerConfigAndPluginCore.EscapeJavaPropertiesValue(SafeMotd)}
         }
         Dim WrittenKeys As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         If File.Exists(PropPath) Then
-            For Each Raw In File.ReadAllLines(PropPath, Encoding.UTF8)
+            For Each Raw In ServerConfigAndPluginCore.ReadPropertiesLinesDetectEncoding(PropPath)
                 Dim Eq = Raw.IndexOf("="c)
                 If Eq > 0 AndAlso Not Raw.TrimStart().StartsWith("#") Then
                     Dim Key = Raw.Substring(0, Eq).Trim()
@@ -813,7 +813,7 @@ Public Class PageToolsServer
             If Not WrittenKeys.Contains(Kv.Key) Then Existing.Add($"{Kv.Key}={Kv.Value}")
         Next
         Dim TmpPath = PropPath & ".tmp." & Guid.NewGuid().ToString("N").Substring(0, 8)
-        File.WriteAllLines(TmpPath, Existing, New UTF8Encoding(False))
+        File.WriteAllLines(TmpPath, Existing, Encoding.GetEncoding(28591))
         SafeReplaceFile(TmpPath, PropPath)
     End Sub
 
@@ -1235,7 +1235,7 @@ Public Class PageToolsServer
 
         Dim ServerDir = TextServerDir.Text.Trim()
         If Not Directory.Exists(ServerDir) Then
-            Hint("服务端目录不存在，请先一键生成服务端或选择已有服务端目录！", HintType.Red)
+            Hint("服务端目录不存在，请先生成服务端或选择已有服务端目录！", HintType.Red)
             Return
         End If
 
@@ -1289,11 +1289,11 @@ Public Class PageToolsServer
                 .StandardErrorEncoding = Encoding.UTF8,
                 .CreateNoWindow = True
             }
-            Proc = New Process With {.StartInfo = Psi, .EnableRaisingEvents = True}
-            AddHandler Proc.OutputDataReceived, Sub(s, e) If e.Data IsNot Nothing Then AppendConsole(e.Data)
-            AddHandler Proc.ErrorDataReceived, Sub(s, e) If e.Data IsNot Nothing Then AppendConsole("[ERR] " & e.Data)
-            AddHandler Proc.Exited,
-            Sub(s, e)
+            Proc = New Process With {.StartInfo = Psi, .EnableRaisingEvents = False}
+            Dim ExitedHandled As Integer = 0
+            Dim HandleServerExit As Action =
+            Sub()
+                If Interlocked.CompareExchange(ExitedHandled, 1, 0) <> 0 Then Return
                 Dim Code As Integer = -1
                 Try
                     Code = Proc.ExitCode
@@ -1304,11 +1304,11 @@ Public Class PageToolsServer
                         RunningServerProc = Nothing
                         RunningServerDir = ""
                     End If
+                    Try
+                        Proc.Dispose()
+                    Catch
+                    End Try
                 End SyncLock
-                Try
-                    Proc.Dispose()
-                Catch
-                End Try
                 If Not IsServerRunning() Then StopSharedAutoBackupTimer()
                 Dim ExpectedStop = IsIntentionalServerStop
                 AppendConsole($"=== 服务端进程已退出 (ExitCode={Code}) ===")
@@ -1338,6 +1338,9 @@ Public Class PageToolsServer
                     End If
                 End If
             End Sub
+            AddHandler Proc.OutputDataReceived, Sub(s, e) If e.Data IsNot Nothing Then AppendConsole(e.Data)
+            AddHandler Proc.ErrorDataReceived, Sub(s, e) If e.Data IsNot Nothing Then AppendConsole("[ERR] " & e.Data)
+            AddHandler Proc.Exited, Sub(s, e) HandleServerExit()
 
             Proc.Start()
             Dim StartedPid As Integer = Proc.Id
@@ -1347,11 +1350,20 @@ Public Class PageToolsServer
             End SyncLock
             Proc.BeginOutputReadLine()
             Proc.BeginErrorReadLine()
+            Proc.EnableRaisingEvents = True
             Dim StillAlive As Boolean = False
-            SyncLock ProcLock
-                StillAlive = (RunningServerProc Is Proc AndAlso Not Proc.HasExited)
-            End SyncLock
-            If StillAlive Then StartSharedAutoBackupTimer()
+            Try
+                SyncLock ProcLock
+                    StillAlive = (RunningServerProc Is Proc AndAlso Not Proc.HasExited)
+                End SyncLock
+            Catch
+                StillAlive = False
+            End Try
+            If Not StillAlive Then
+                HandleServerExit()
+            Else
+                StartSharedAutoBackupTimer()
+            End If
             LabServerStatus.Text = $"状态：服务端运行中 (PID {StartedPid})，地址 localhost:{If(String.IsNullOrWhiteSpace(TextPropPort.Text), "25565", TextPropPort.Text.Trim())}"
             RefreshProcessButtons()
             RefreshServerMonitorPanel()
@@ -1660,7 +1672,12 @@ Public Class PageToolsServer
                 End If
                 Dim BackupsDir = Path.Combine(ServerDir, "backups")
                 Directory.CreateDirectory(BackupsDir)
-                Dim ZipName = $"{WorldName}_{If(IsAuto, "auto_", "")}{DateTime.Now:yyyyMMdd_HHmmss}.zip"
+                Dim SafeWorldSlug = WorldName.Replace("/"c, "_"c).Replace("\"c, "_"c)
+                For Each InvalidCh In Path.GetInvalidFileNameChars()
+                    SafeWorldSlug = SafeWorldSlug.Replace(InvalidCh, "_"c)
+                Next
+                If String.IsNullOrWhiteSpace(SafeWorldSlug) Then SafeWorldSlug = "world"
+                Dim ZipName = $"{SafeWorldSlug}_{If(IsAuto, "auto_", "")}{DateTime.Now:yyyyMMdd_HHmmss}.zip"
                 Dim FinalPath = Path.Combine(BackupsDir, ZipName)
                 TempPath = FinalPath & ".tmp"
                 Dim FileCount As Integer = 0
@@ -1669,7 +1686,11 @@ Public Class PageToolsServer
                         For Each SrcFile In Directory.GetFiles(DimInfo.FullPath, "*", SearchOption.AllDirectories)
                             If Path.GetFileName(SrcFile).Equals("session.lock", StringComparison.OrdinalIgnoreCase) Then Continue For
                             Dim Rel = SrcFile.Substring(DimInfo.FullPath.TrimEnd("\"c).Length).TrimStart("\"c).Replace("\"c, "/"c)
-                            Archive.CreateEntryFromFile(SrcFile, DimInfo.FolderName & "/" & Rel, CompressionLevel.Optimal)
+                            Dim Entry = Archive.CreateEntry(DimInfo.FolderName & "/" & Rel, CompressionLevel.Optimal)
+                            Using SrcFs As New FileStream(SrcFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete),
+                                  DestStream = Entry.Open()
+                                SrcFs.CopyTo(DestStream)
+                            End Using
                             FileCount += 1
                         Next
                     Next
@@ -1679,7 +1700,7 @@ Public Class PageToolsServer
                 TempPath = ""
 
                 '仅保留本启动器生成的最近 10 份自动/手动备份，避免误删用户手动放入的压缩包
-                Dim BackupPattern = "^" & System.Text.RegularExpressions.Regex.Escape(WorldName) & "_(auto_)?\d{8}_\d{6}\.zip$"
+                Dim BackupPattern = "^" & System.Text.RegularExpressions.Regex.Escape(SafeWorldSlug) & "_(auto_)?\d{8}_\d{6}\.zip$"
                 For Each OldZip In New DirectoryInfo(BackupsDir).GetFiles("*.zip").
                     Where(Function(f) System.Text.RegularExpressions.Regex.IsMatch(f.Name, BackupPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase)).
                     OrderByDescending(Function(f) f.LastWriteTimeUtc).Skip(10)
@@ -2340,10 +2361,10 @@ Public Class PageToolsServer
         If Not Plugins.Any() Then
             Hint("plugins 目录中尚未安装任何插件！", HintType.Blue)
         ElseIf Not Missing.Any() Then
-            MyMsgBox($"已扫描 {Plugins.Where(Function(p) p.IsEnabled).Count()} 个已启用插件，所有 plugin.yml / paper-plugin.yml 声明的必需前置插件均已满足。", "服务端插件依赖体检通过", "太棒了")
+            MyMsgBox($"已扫描 {Plugins.Where(Function(p) p.IsEnabled).Count()} 个已启用插件，所有 plugin.yml / paper-plugin.yml 声明的必需前置插件均已满足。", "服务端插件依赖检测通过", "太棒了")
         Else
             MyMsgBox("检测到以下前置插件缺失（可能会导致相应插件无法加载）：" & vbCrLf & vbCrLf & String.Join(vbCrLf, Missing.Select(Function(s) "• " & s)),
-                     "服务端插件依赖体检", "我知道了", IsWarn:=True)
+                     "服务端插件依赖检测", "我知道了", IsWarn:=True)
         End If
     End Sub
 

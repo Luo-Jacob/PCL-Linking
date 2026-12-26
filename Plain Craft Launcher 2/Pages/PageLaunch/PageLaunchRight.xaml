@@ -50,7 +50,7 @@
                             <local:MyButton x:Name="BtnDashOpenMods" Text="打开 mods" Height="30" Padding="12,0" Margin="0,0,8,6" />
                             <local:MyButton x:Name="BtnDashOpenSaves" Text="打开 saves" Height="30" Padding="12,0" Margin="0,0,8,6" />
                             <local:MyButton x:Name="BtnDashInstanceSetup" Text="实例设置" Height="30" Padding="12,0" Margin="0,0,8,6" />
-                            <local:MyButton x:Name="BtnDashSnapshot" Text="一键快照备份" Height="30" Padding="12,0" Margin="0,0,8,6" />
+                            <local:MyButton x:Name="BtnDashSnapshot" Text="创建快照备份" Height="30" Padding="12,0" Margin="0,0,8,6" />
                             <local:MyButton x:Name="BtnDashBatchUpdate" Text="批量更新检测" Height="30" Padding="12,0" Margin="0,0,8,6" ColorType="Highlight" />
                             <local:MyButton x:Name="BtnDashScreenshots" Text="截图相册" Height="30" Padding="12,0" Margin="0,0,0,6" />
                         </WrapPanel>

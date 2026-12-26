@@ -79,23 +79,10 @@
             </local:MyCard>
             <local:MyCard x:Name="CardAtmosphere" Margin="0,0,0,15" Title="动态氛围与天气特效">
                 <StackPanel Margin="25,40,25,18">
-                    <Border x:Name="BorderAtmospherePreview" Height="132" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,12">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#1E3A5F" Offset="0" />
-                                <GradientStop Color="#2B5B84" Offset="0.55" />
-                                <GradientStop Color="#172A45" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <Grid>
-                            <Canvas x:Name="CanvasAtmospherePreview" IsHitTestVisible="False" ClipToBounds="True" />
-                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Padding="9,3" CornerRadius="10" Background="#66000000">
-                                <TextBlock x:Name="LabAtmospherePreviewState" Text="实时预览 · 无特效" Foreground="White" FontSize="11.5" FontWeight="SemiBold" />
-                            </Border>
-                            <local:MyButton x:Name="BtnNextWeather" Text="切换天气" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10" Height="26" Padding="12,0" />
-                        </Grid>
-                    </Border>
-                    <local:MyCheckBox x:Name="CheckAtmosphereWeatherCycle" local:SettingService.Key="UiAtmosphereWeatherCycle" Text="开启天气更替（自动轮换特效并随天气微调界面色调）" Margin="-1,0,0,10" Height="22" />
+                    <WrapPanel Margin="-1,0,0,10" VerticalAlignment="Center">
+                        <local:MyCheckBox x:Name="CheckAtmosphereWeatherCycle" local:SettingService.Key="UiAtmosphereWeatherCycle" Text="开启天气更替（自动轮换特效并随天气微调界面色调）" Margin="0,0,12,0" Height="22" VerticalAlignment="Center" />
+                        <local:MyButton x:Name="BtnNextWeather" Text="切换天气" Visibility="Collapsed" Height="26" Padding="12,0" VerticalAlignment="Center" />
+                    </WrapPanel>
                     <Grid Height="28" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="AtmoName" />
@@ -163,7 +150,7 @@
                             <local:MyComboBoxItem local:SettingService.Value="0" Content="92%（小）" />
                             <local:MyComboBoxItem local:SettingService.Value="1" Content="100%（标准）" />
                             <local:MyComboBoxItem local:SettingService.Value="2" Content="108%（大）" />
-                            <local:MyComboBoxItem local:SettingService.Value="3" Content="116%（护眼）" />
+                            <local:MyComboBoxItem local:SettingService.Value="3" Content="116%（特大）" />
                         </local:MyComboBox>
                     </Grid>
                     <local:MyCheckBox local:SettingService.Key="UiCompactMode" Text="启用紧凑信息密度模式" Margin="-1,0,0,10" Height="22" />

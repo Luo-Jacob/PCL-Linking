@@ -121,26 +121,28 @@ Retry:
             Optional Headers As String(,) = Nothing, Optional RequireJson As Boolean = False, Optional Timeout As Integer = 25000,
             Optional Encoding As Encoding = Nothing, Optional SimulateBrowserHeaders As Boolean = False) As String
         Dim Threads As New List(Of Thread)
-        Dim RequestResult = Nothing
+        Dim RequestResult As String = Nothing
         Dim RequestEx As Exception = Nothing
         Dim FailCount As Integer = 0
         For i = 1 To ThreadCount
             Dim th As New Thread(
             Sub()
                 Try
-                    RequestResult = NetRequestByClient(Url, Method, Content, ContentType, Accept, Timeout, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
+                    Dim Res = NetRequestByClient(Url, Method, Content, ContentType, Accept, Timeout, Headers, RequireJson, Encoding, SimulateBrowserHeaders)
+                    Interlocked.CompareExchange(RequestResult, Res, Nothing)
                 Catch ex As Exception
-                    FailCount += 1
-                    RequestEx = ex
+                    Interlocked.CompareExchange(RequestEx, ex, Nothing)
+                    Interlocked.Increment(FailCount)
                 End Try
             End Sub)
             th.Start()
             Threads.Add(th)
             Thread.Sleep(i * 250)
-            If RequestResult IsNot Nothing Then GoTo RequestFinished
+            If Volatile.Read(RequestResult) IsNot Nothing Then GoTo RequestFinished
         Next
         Do While True
-            If RequestResult IsNot Nothing Then
+            Dim CurrentResult = Volatile.Read(RequestResult)
+            If CurrentResult IsNot Nothing Then
 RequestFinished:
                 Try
                     For Each th In Threads
@@ -148,15 +150,17 @@ RequestFinished:
                     Next
                 Catch
                 End Try
-                Return RequestResult
-            ElseIf FailCount = ThreadCount Then
+                Return Volatile.Read(RequestResult)
+            ElseIf Volatile.Read(FailCount) >= ThreadCount Then
                 Try
                     For Each th In Threads
                         If th.IsAlive Then th.Interrupt()
                     Next
                 Catch
                 End Try
-                Throw RequestEx
+                Dim ExToThrow = Volatile.Read(RequestEx)
+                If ExToThrow IsNot Nothing Then Throw ExToThrow
+                Throw New Exception($"所有并发网络请求均失败：{Url}")
             End If
             Thread.Sleep(20)
         Loop
@@ -321,7 +325,7 @@ Retry:
     Private ThreadClient As HttpClient = Nothing
     Private ReadOnly RequestClientLock As New Object
 
-    Private Function BuildConfiguredHandler(UseCookies As Boolean) As HttpClientHandler
+    Friend Function BuildConfiguredHandler(UseCookies As Boolean) As HttpClientHandler
         Try
             Dim Mode = CType(Settings.Get(Of Integer)("ToolNetProxyMode"), NetworkProxyCore.ProxyMode)
             Dim Host = Settings.Get(Of String)("ToolNetProxyHost")
@@ -378,6 +382,96 @@ Retry:
 #End Region
 
 #Region "多线程下载引擎"
+
+    ''' <summary>
+    ''' 是否启用智能下载加速（快速切源、镜像熔断、多源竞速、增强分片与带宽测速）。
+    ''' </summary>
+    Friend ReadOnly Property IsDownloadTurboEnabled As Boolean
+        Get
+            Try
+                Return Settings.Get(Of Boolean)("ToolDownloadTurbo")
+            Catch
+                Return True
+            End Try
+        End Get
+    End Property
+
+    '优化 B：镜像域名级失败熔断器
+    Private Class HostHealthRecord
+        Public FailCount As Integer
+        Public LastFailUtc As DateTime
+        Public TrippedUntilUtc As DateTime
+    End Class
+    Private ReadOnly HostHealthMap As New ConcurrentDictionary(Of String, HostHealthRecord)(StringComparer.OrdinalIgnoreCase)
+    Private _BmclBackoffUntilTick As Long = 0
+
+    Private Function ExtractHost(Url As String) As String
+        If String.IsNullOrWhiteSpace(Url) Then Return ""
+        Try
+            Dim U As Uri = Nothing
+            If Uri.TryCreate(Url, UriKind.Absolute, U) Then Return U.Host
+        Catch
+        End Try
+        Return ""
+    End Function
+
+    Private Function IsMirrorHost(Host As String) As Boolean
+        If String.IsNullOrEmpty(Host) Then Return False
+        If Host.IndexOf("bmclapi", StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+           Host.IndexOf("mcimirror", StringComparison.OrdinalIgnoreCase) >= 0 Then
+            Return True
+        End If
+        Try
+            Dim Custom = GetModMirrorHost()
+            If Not String.IsNullOrEmpty(Custom) AndAlso Host.Equals(Custom, StringComparison.OrdinalIgnoreCase) Then Return True
+        Catch
+        End Try
+        Return False
+    End Function
+
+    Friend Sub ReportHostFailure(Url As String)
+        If Not IsDownloadTurboEnabled Then Return
+        Dim Host = ExtractHost(Url)
+        If Not IsMirrorHost(Host) Then Return
+        Dim NowUtc = DateTime.UtcNow
+        HostHealthMap.AddOrUpdate(
+            Host,
+            Function(k) New HostHealthRecord With {.FailCount = 1, .LastFailUtc = NowUtc, .TrippedUntilUtc = DateTime.MinValue},
+            Function(k, rec)
+                SyncLock rec
+                    If (NowUtc - rec.LastFailUtc).TotalSeconds <= 60 Then
+                        rec.FailCount += 1
+                    Else
+                        rec.FailCount = 1
+                    End If
+                    rec.LastFailUtc = NowUtc
+                    If rec.FailCount >= 2 Then
+                        rec.TrippedUntilUtc = NowUtc.AddMinutes(5)
+                    End If
+                    Return rec
+                End SyncLock
+            End Function)
+    End Sub
+
+    Friend Sub ReportHostSuccess(Url As String)
+        Dim Host = ExtractHost(Url)
+        If String.IsNullOrEmpty(Host) Then Return
+        Dim Removed As HostHealthRecord = Nothing
+        HostHealthMap.TryRemove(Host, Removed)
+    End Sub
+
+    Friend Function IsHostTripped(Url As String) As Boolean
+        If Not IsDownloadTurboEnabled Then Return False
+        Dim Host = ExtractHost(Url)
+        If String.IsNullOrEmpty(Host) Then Return False
+        Dim Rec As HostHealthRecord = Nothing
+        If HostHealthMap.TryGetValue(Host, Rec) Then
+            SyncLock Rec
+                Return DateTime.UtcNow < Rec.TrippedUntilUtc
+            End SyncLock
+        End If
+        Return False
+    End Function
 
     ''' <summary>
     ''' 最大线程数。
@@ -861,10 +955,14 @@ Retry:
         ''' </summary>
         ''' <param name="LocalPath">包含文件名的本地地址。</param>
         Public Sub New(Urls As IEnumerable(Of String), LocalPath As String, Optional Checker As FileChecker = Nothing, Optional SimulateBrowserHeaders As Boolean = False)
+            Dim RawUrls = Urls.Distinct().ToList()
+            If IsDownloadTurboEnabled AndAlso RawUrls.Count > 1 Then
+                '优化 B：将当前已熔断的镜像源稳定后置，避免每个文件都白等超时
+                RawUrls = RawUrls.OrderBy(Function(u) If(IsHostTripped(u), 1, 0)).ToList()
+            End If
             Dim Sources As New List(Of NetSource)
             Dim Count As Integer = 0
-            Urls = Urls.Distinct.ToArray
-            For Each Source As String In Urls
+            For Each Source As String In RawUrls
                 Sources.Add(New NetSource With {.FailCount = 0, .Url = SecretCdnSign(Source.ReplaceLineEndings("").Trim), .Id = Count, .IsFailed = False, .Ex = Nothing})
                 Count += 1
             Next
@@ -874,6 +972,18 @@ Retry:
             Me.SimulateBrowserHeaders = SimulateBrowserHeaders
             Me.LocalName = PathUtils.GetLastPart(LocalPath)
         End Sub
+
+        Private Function GetAlternateSource(Current As NetSource) As NetSource
+            Dim CurHost = ExtractHost(Current?.Url)
+            SyncLock LockSource
+                For Each S In Sources
+                    If S Is Current OrElse S.IsFailed Then Continue For
+                    Dim H = ExtractHost(S.Url)
+                    If Not String.Equals(CurHost, H, StringComparison.OrdinalIgnoreCase) Then Return S
+                Next
+                Return Sources.FirstOrDefault(Function(s) s IsNot Current AndAlso Not s.IsFailed)
+            End SyncLock
+        End Function
 
         ''' <summary>
         ''' 尝试开始一个新的下载线程。
@@ -942,7 +1052,10 @@ StartThread:
                     '构建线程
                     Dim ThreadUuid As Integer = GetUuid()
                     If Not Tasks.Any() Then Return Nothing '由于中断，已没有可用任务
-                    Th = New Thread(AddressOf Thread) With {.Name = $"下载 {Tasks(0).Uuid}/{Uuid}/{ThreadUuid}#", .Priority = ThreadPriority.BelowNormal}
+                    Th = New Thread(AddressOf Thread) With {
+                        .Name = $"下载 {Tasks(0).Uuid}/{Uuid}/{ThreadUuid}#",
+                        .Priority = If(IsDownloadTurboEnabled, ThreadPriority.Normal, ThreadPriority.BelowNormal)
+                    }
                     ThreadInfo = New NetThread With {.Uuid = ThreadUuid, .DownloadStart = StartPosition, .Thread = Th, .Source = StartSource, .Task = Me, .State = NetState.WaitingToDownload}
                     '链表处理
                     If ThreadInfo.IsFirstThread OrElse Threads Is Nothing Then
@@ -958,11 +1071,19 @@ StartThread:
 
                 End SyncLock
                 '开始线程
-                Interlocked.Increment(NetTaskThreadCount)
                 SyncLock LockSource
-                    If Not HasAvailableSource(False) Then SourcesOnce.First.SingleThread = ThreadInfo
+                    If Not HasAvailableSource(False) Then
+                        If Not SourcesOnce.Any() Then Return Nothing
+                        SourcesOnce.First.SingleThread = ThreadInfo
+                    End If
                 End SyncLock
-                Th.Start(ThreadInfo)
+                Interlocked.Increment(NetTaskThreadCount)
+                Try
+                    Th.Start(ThreadInfo)
+                Catch
+                    Interlocked.Decrement(NetTaskThreadCount)
+                    Throw
+                End Try
                 Return ThreadInfo
 
             Catch ex As Exception
@@ -980,7 +1101,12 @@ StartThread:
                 CancelToken As CancellationTokenSource = Nothing
             '部分下载源真的特别慢，并且只需要一个请求，例如 Ping 为 20s，如果增长太慢，就会造成类似 2.5s 5s 7.5s 10s 12.5s... 的极大延迟
             '延迟过长会导致某些特别慢的链接迟迟不被掐死
-            Dim Timeout As Integer = Math.Min(Math.Max(ConnectAverage, 15000) * (1 + Th.Source.FailCount), 30000)
+            '优化 A：启用下载加速且存在备用源时，将首连超时下限从 15s 降至 7s，避免死等失效镜像
+            Dim TurboOn As Boolean = IsDownloadTurboEnabled
+            Dim HasAltSource As Boolean = (Sources.Count > 1 AndAlso GetAlternateSource(Th.Source) IsNot Nothing)
+            Dim Timeout As Integer = If(TurboOn AndAlso HasAltSource,
+                                        Math.Min(Math.Max(ConnectAverage, 7000) * (1 + Th.Source.FailCount), 22000),
+                                        Math.Min(Math.Max(ConnectAverage, 15000) * (1 + Th.Source.FailCount), 30000))
             Th.State = NetState.Connecting
             Try
                 Dim HttpDataCount As Integer = 0
@@ -990,10 +1116,86 @@ StartThread:
                 CancelToken = New CancellationTokenSource(Timeout)
                 If Not Th.IsFirstThread Then HttpRequest.Headers.Range = New Headers.RangeHeaderValue(Th.DownloadStart, Nothing)
                 Dim ContentLength As Long = 0
-                Response = GetThreadClient().SendAsync(HttpRequest, HttpCompletionOption.ResponseHeadersRead, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+
+                '优化 C：多源竞速（Hedged Request）——首源 2.5s 未返回响应头且存在异主机备用源时并行发起竞速
+                Dim AltSource As NetSource = If(TurboOn AndAlso Th.IsFirstThread AndAlso Sources.Count > 1, GetAlternateSource(Th.Source), Nothing)
+                If AltSource IsNot Nothing AndAlso Not String.Equals(ExtractHost(AltSource.Url), ExtractHost(Th.Source.Url), StringComparison.OrdinalIgnoreCase) Then
+                    Dim PrimaryCts = CancellationTokenSource.CreateLinkedTokenSource(CancelToken.Token)
+                    Dim PrimaryTask = GetThreadClient().SendAsync(HttpRequest, HttpCompletionOption.ResponseHeadersRead, PrimaryCts.Token)
+                    Dim WaitFirst = Task.WhenAny(PrimaryTask, Task.Delay(2500, CancelToken.Token)).GetAwaiter().GetResult()
+                    If WaitFirst Is PrimaryTask AndAlso Not PrimaryTask.IsFaulted AndAlso Not PrimaryTask.IsCanceled Then
+                        Response = PrimaryTask.GetAwaiter().GetResult()
+                        PrimaryCts.Dispose()
+                    ElseIf Not CancelToken.IsCancellationRequested AndAlso State <> NetState.Canceled Then
+                        Dim HedgeReq As New HttpRequestMessage(HttpMethod.Get, AltSource.Url)
+                        SecretHeadersSign(AltSource.Url, HedgeReq, SimulateBrowserHeaders)
+                        Dim HedgeCts = CancellationTokenSource.CreateLinkedTokenSource(CancelToken.Token)
+                        Dim HedgeTask = GetThreadClient().SendAsync(HedgeReq, HttpCompletionOption.ResponseHeadersRead, HedgeCts.Token)
+                        Dim Winner = Task.WhenAny(PrimaryTask, HedgeTask).GetAwaiter().GetResult()
+                        Dim WinnerResp As HttpResponseMessage = Nothing
+                        Dim HedgeWon As Boolean = False
+                        Try
+                            If Winner.Status = TaskStatus.RanToCompletion AndAlso Winner.Result.IsSuccessStatusCode Then
+                                WinnerResp = Winner.Result
+                                HedgeWon = (Winner Is HedgeTask)
+                            Else
+                                Dim Other = If(Winner Is PrimaryTask, HedgeTask, PrimaryTask)
+                                If Winner.Status = TaskStatus.RanToCompletion Then Winner.Result.Dispose()
+                                WinnerResp = Other.GetResultWithTimeout(CancelToken, Timeout)
+                                HedgeWon = (Other Is HedgeTask)
+                            End If
+                        Catch
+                            PrimaryCts.Cancel() : HedgeCts.Cancel()
+                            PrimaryTask.ContinueWith(Sub(t)
+                                                         Dim _e = t.Exception
+                                                         If t.Status = TaskStatus.RanToCompletion Then t.Result.Dispose()
+                                                         PrimaryCts.Dispose()
+                                                     End Sub)
+                            HedgeTask.ContinueWith(Sub(t)
+                                                       Dim _e = t.Exception
+                                                       If t.Status = TaskStatus.RanToCompletion Then t.Result.Dispose()
+                                                       HedgeReq.Dispose()
+                                                       HedgeCts.Dispose()
+                                                   End Sub)
+                            Throw
+                        End Try
+                        If HedgeWon Then
+                            PrimaryCts.Cancel()
+                            PrimaryTask.ContinueWith(Sub(t)
+                                                         Dim _e = t.Exception
+                                                         If t.Status = TaskStatus.RanToCompletion Then t.Result.Dispose()
+                                                         PrimaryCts.Dispose()
+                                                     End Sub)
+                            HttpRequest.Dispose()
+                            HttpRequest = HedgeReq
+                            Th.Source = AltSource
+                            HedgeCts.Dispose()
+                            Logger.Info($"{LocalName}：多源竞速命中备用源 {AltSource.Url}")
+                        Else
+                            HedgeCts.Cancel()
+                            HedgeTask.ContinueWith(Sub(t)
+                                                       Dim _e = t.Exception
+                                                       If t.Status = TaskStatus.RanToCompletion Then t.Result.Dispose()
+                                                       HedgeReq.Dispose()
+                                                       HedgeCts.Dispose()
+                                                   End Sub)
+                            PrimaryCts.Dispose()
+                        End If
+                        Response = WinnerResp
+                    Else
+                        Try
+                            Response = PrimaryTask.GetResultWithTimeout(CancelToken, Timeout)
+                        Finally
+                            PrimaryCts.Dispose()
+                        End Try
+                    End If
+                Else
+                    Response = GetThreadClient().SendAsync(HttpRequest, HttpCompletionOption.ResponseHeadersRead, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+                End If
                 If Not Response.IsSuccessStatusCode Then '状态码检查
                     Throw New HttpRequestCodeException($"错误码 {Response.StatusCode} ({CInt(Response.StatusCode)})，{Th.Source.Url}", Response.StatusCode, Nothing)
                 End If
+                ReportHostSuccess(Th.Source.Url)
                 If State = NetState.Canceled Then GoTo SourceBreak '快速中断
                 If Response.RequestMessage.RequestUri.ToString <> Th.Source.Url Then Logger.Trace(Function() $"{LocalName}：重定向至 {Response.RequestMessage.RequestUri}")
                 '文件大小校验
@@ -1064,6 +1266,8 @@ NotSupportRange:
                 If Settings.Get(Of Boolean)("SystemDebugDelay") Then Threading.Thread.Sleep(RandomInteger(50, 3000))
                 Dim ResponseBytes As Byte() = New Byte(65536) {}
                 HttpDataCount = ResponseStream.ReadAsync(ResponseBytes, 0, 65536, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
+                Dim SlowWinStartMs As Long = GetTimeMs()
+                Dim SlowWinBytes As Long = 0
                 While (IsUnknownSize OrElse Th.DownloadUndone > 0) AndAlso '判断是否下载完成
                             HttpDataCount > 0 AndAlso Not IsProgramEnding AndAlso State < NetState.Merging AndAlso (Not Th.Source.IsFailed OrElse Th.Source.SingleThread = Th)
                     '限速
@@ -1092,15 +1296,25 @@ NotSupportRange:
                         Interlocked.Add(NetManager.DownloadDone, RealDataCount)
                         Interlocked.Add(DownloadDone, RealDataCount)
                         Th.DownloadDone += RealDataCount
+                        SlowWinBytes += RealDataCount
                         ResultStream.Write(ResponseBytes, 0, RealDataCount)
                         '已完成
                         If Th.DownloadUndone = 0 AndAlso Not IsUnknownSize Then Exit While
                         '检查速度是否过慢
-                        If Th.LastReceiveTime > 0 AndAlso DeltaTime > 5000 AndAlso DeltaTime > RealDataCount AndAlso '数据包间隔大于 5s，且速度小于 1K/s
+                        Dim NowMs As Long = GetTimeMs()
+                        Dim WinElapsed As Long = NowMs - SlowWinStartMs
+                        If TurboOn AndAlso Th.Source.SingleThread Is Nothing AndAlso WinElapsed >= 4000 AndAlso GetAlternateSource(Th.Source) IsNot Nothing Then
+                            Dim AvgBps As Double = SlowWinBytes / (WinElapsed / 1000.0)
+                            If AvgBps < 50 * 1024 Then
+                                Throw New TimeoutException($"下载速度过慢（{StringUtils.FormatByteSize(CLng(AvgBps))}/s），自动切换更快下载源。")
+                            End If
+                            SlowWinStartMs = NowMs
+                            SlowWinBytes = 0
+                        ElseIf Th.LastReceiveTime > 0 AndAlso DeltaTime > 5000 AndAlso DeltaTime > RealDataCount AndAlso '数据包间隔大于 5s，且速度小于 1K/s
                                     Th.Source.SingleThread Is Nothing Then '且并非单线程下载
                             Throw New TimeoutException("由于速度过慢断开链接，下载 " & RealDataCount & " B，消耗 " & DeltaTime & " ms。")
                         End If
-                        Th.LastReceiveTime = GetTimeMs()
+                        Th.LastReceiveTime = NowMs
                     ElseIf Th.LastReceiveTime > 0 AndAlso DeltaTime > Timeout Then
                         '无数据，且已超时
                         Throw New TimeoutException("操作超时，无数据。")
@@ -1108,13 +1322,17 @@ NotSupportRange:
                     HttpDataCount = ResponseStream.ReadAsync(ResponseBytes, 0, 65536, CancelToken.Token).GetResultWithTimeout(CancelToken, Timeout)
                 End While
 SourceBreak:
-                If State = NetState.Canceled OrElse (Th.Source.IsFailed AndAlso Th.Source.SingleThread <> Th) OrElse (Th.DownloadUndone > 0 AndAlso Not IsUnknownSize) Then
+                If State = NetState.Canceled OrElse (Th.Source.IsFailed AndAlso Th.Source.SingleThread <> Th) Then
                     '被外部中断
                     Th.State = NetState.Canceled
                     Logger.Info($"{LocalName}：中断")
                 ElseIf HttpDataCount = 0 AndAlso Th.DownloadUndone > 0 AndAlso Not IsUnknownSize Then
-                    '服务器无返回数据
+                    '服务器无返回数据或提前断开连接
                     Throw New Exception($"返回的 ContentLength 过多：ContentLength 为 {ContentLength}，但获取到的总数据量仅为 {Th.DownloadDone}（全文件总数据量 {DownloadDone}）")
+                ElseIf Th.DownloadUndone > 0 AndAlso Not IsUnknownSize Then
+                    '未完成但非 EOF 分支
+                    Th.State = NetState.Canceled
+                    Logger.Info($"{LocalName}：中断（剩余 {Th.DownloadUndone} B）")
                 Else
                     '本线程完成
                     Th.State = NetState.Finished
@@ -1149,6 +1367,12 @@ SourceBreak:
             Next
             Th.State = NetState.Canceled
             Th.Source.Ex = ex
+            '优化 B & E：记录镜像失败并触发熔断；BMCLAPI 遇到 429/503 时启用短期退避
+            ReportHostFailure(Th.Source.Url)
+            If Th.Source.Url.Contains("bmclapi") AndAlso ex IsNot Nothing AndAlso
+               (ex.Message.Contains("(429)") OrElse ex.Message.Contains("TooManyRequests") OrElse ex.Message.Contains("(503)")) Then
+                Interlocked.Exchange(_BmclBackoffUntilTick, GetTimeMs() + 3000)
+            End If
             '根据情况判断，是否在多线程下禁用下载源（连续错误过多，或不支持断点续传）
             Dim IsRangeNotSupported As Boolean = TypeOf ex Is RangeNotSupportedException OrElse ex.Message.Contains("(416)")
             If IsMergeFailure OrElse IsRangeNotSupported OrElse
@@ -1519,9 +1743,11 @@ FinishExCatch:
                         If File.Check IsNot Nothing Then
                             FilesToCheck.Add(File)
                         Else '没有校验信息，直接开始下载
-                            SyncLock LockState
-                                File.State = NetState.WaitingToDownload
-                                File.IsCopy = False
+                            SyncLock File.LockState
+                                If File.State < NetState.WaitingToDownload AndAlso State < LoadState.Finished Then
+                                    File.State = NetState.WaitingToDownload
+                                    File.IsCopy = False
+                                End If
                             End SyncLock
                         End If
                     Next
@@ -1577,7 +1803,8 @@ FinishExCatch:
                         End Try
                     End If
                     '回退到下载
-                    SyncLock LockState
+                    SyncLock File.LockState
+                        If File.State >= NetState.WaitingToDownload OrElse State >= LoadState.Finished Then Continue For
                         File.State = NetState.WaitingToDownload
                         File.IsCopy = False
                     End SyncLock
@@ -1586,6 +1813,98 @@ FinishExCatch:
                 OnFail(New List(Of Exception) From {New Exception("下载已存在文件查找失败", ex)})
             End Try
         End Sub
+        Private Class CachedFileHashEntry
+            Public Property Length As Long
+            Public Property MtimeTicks As Long
+            Public Property Sha1 As String
+        End Class
+        Private Shared _Sha1CacheLoaded As Integer = 0
+        Private Shared _Sha1CacheDirty As Integer = 0
+        Private Shared _Sha1SaveScheduled As Integer = 0
+        Private Shared ReadOnly Sha1CacheLock As New Object()
+        Private Shared ReadOnly LocalSha1Cache As New ConcurrentDictionary(Of String, CachedFileHashEntry)(StringComparer.OrdinalIgnoreCase)
+
+        Private Shared Function GetSha1CachePath() As String
+            Return GetPortableDataPath("Cache\LocalSha1Index.json")
+        End Function
+
+        Private Shared Sub EnsureSha1CacheLoaded()
+            If Volatile.Read(_Sha1CacheLoaded) <> 0 Then Return
+            SyncLock Sha1CacheLock
+                If _Sha1CacheLoaded <> 0 Then Return
+                Try
+                    Dim P = GetSha1CachePath()
+                    If File.Exists(P) Then
+                        Dim Raw = File.ReadAllText(P, Encoding.UTF8)
+                        Dim Dict = JsonConvert.DeserializeObject(Of Dictionary(Of String, CachedFileHashEntry))(Raw)
+                        If Dict IsNot Nothing Then
+                            For Each Kv In Dict
+                                If Kv.Value IsNot Nothing AndAlso Not String.IsNullOrEmpty(Kv.Value.Sha1) Then
+                                    LocalSha1Cache(Kv.Key) = Kv.Value
+                                End If
+                            Next
+                        End If
+                    End If
+                Catch
+                Finally
+                    Volatile.Write(_Sha1CacheLoaded, 1)
+                End Try
+            End SyncLock
+        End Sub
+
+        Private Shared Sub ScheduleSha1CacheSave()
+            If Interlocked.CompareExchange(_Sha1SaveScheduled, 1, 0) <> 0 Then Return
+            Task.Run(
+                Sub()
+                    Try
+                        Thread.Sleep(3000)
+                        Interlocked.Exchange(_Sha1SaveScheduled, 0)
+                        If Interlocked.Exchange(_Sha1CacheDirty, 0) = 0 Then Return
+                        SyncLock Sha1CacheLock
+                            Dim P = GetSha1CachePath()
+                            Dim Dir = Path.GetDirectoryName(P)
+                            If Not String.IsNullOrEmpty(Dir) AndAlso Not Directory.Exists(Dir) Then Directory.CreateDirectory(Dir)
+                            Dim Snapshot = LocalSha1Cache.Take(20000).ToDictionary(Function(kv) kv.Key, Function(kv) kv.Value, StringComparer.OrdinalIgnoreCase)
+                            Dim Tmp = P & ".tmp"
+                            File.WriteAllText(Tmp, JsonConvert.SerializeObject(Snapshot), New UTF8Encoding(False))
+                            SafeReplaceFile(Tmp, P)
+                        End SyncLock
+                    Catch
+                    End Try
+                End Sub)
+        End Sub
+
+        Private Shared Function CheckCandidateWithSha1Cache(Candidate As String, Length As Long, Checker As FileChecker) As Boolean
+            If Checker Is Nothing OrElse Checker.IsJson OrElse String.IsNullOrEmpty(Checker.Hash) OrElse Checker.Hash.Length <> 40 Then
+                Return Checker.Check(Candidate) Is Nothing
+            End If
+            EnsureSha1CacheLoaded()
+            Dim MtimeTicks As Long = 0
+            Try
+                MtimeTicks = New FileInfo(Candidate).LastWriteTimeUtc.Ticks
+            Catch
+                Return Checker.Check(Candidate) Is Nothing
+            End Try
+            Dim Cached As CachedFileHashEntry = Nothing
+            If LocalSha1Cache.TryGetValue(Candidate, Cached) AndAlso Cached.Length = Length AndAlso Cached.MtimeTicks = MtimeTicks Then
+                Return String.Equals(Cached.Sha1, Checker.Hash, StringComparison.OrdinalIgnoreCase)
+            End If
+            Dim Computed As String
+            Try
+                Using Sha = Security.Cryptography.SHA1.Create(), Fs = New FileStream(Candidate, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)
+                    Computed = BitConverter.ToString(Sha.ComputeHash(Fs)).Replace("-", "").ToLowerInvariant()
+                End Using
+            Catch
+                Return Checker.Check(Candidate) Is Nothing
+            End Try
+            If LocalSha1Cache.Count < 20000 Then
+                LocalSha1Cache(Candidate) = New CachedFileHashEntry With {.Length = Length, .MtimeTicks = MtimeTicks, .Sha1 = Computed}
+                Interlocked.Exchange(_Sha1CacheDirty, 1)
+                ScheduleSha1CacheSave()
+            End If
+            Return String.Equals(Computed, Checker.Hash, StringComparison.OrdinalIgnoreCase)
+        End Function
+
         Private Function CheckExistingFile(FolderList As List(Of String), VersionFolders As List(Of String), File As NetFile) As String
             '目标文件已存在
             If File.Check.Check(File.LocalPath) Is Nothing Then Return File.LocalPath
@@ -1613,8 +1932,8 @@ FinishExCatch:
                 '快速进行大小校验
                 Dim Length = Sizes.GetOrAdd(Candidate, Function(c) If(FileUtils.Exists(c), FileUtils.GetInfo(c).Length, -1))
                 If Checker.ActualSize <> Length Then Return False
-                '进一步进行 Hash 校验
-                Return Checker.Check(Candidate) Is Nothing
+                '进一步进行 Hash 校验（优先命中本地持久化 SHA-1 缓存）
+                Return CheckCandidateWithSha1Cache(Candidate, Length, Checker)
             End Function
             Select Case Type
                 Case "assets\", "libraries\"
@@ -1802,10 +2121,9 @@ FinishExCatch:
         ''' <summary>
         ''' 启动监控线程，用于新增下载线程。
         ''' </summary>
+        Private _ManagerStarted As Integer = 0
         Private Sub StartManager()
-            Static IsStarted As Boolean = False
-            If IsStarted Then Return
-            IsStarted = True
+            If Interlocked.CompareExchange(_ManagerStarted, 1, 0) <> 0 Then Return
             Dim ThreadStarter =
             Sub(Id As Integer) '0 或 1
                 Try
@@ -1830,13 +2148,21 @@ FinishExCatch:
                         Next
                         HadWaiting = WaitingFiles.Any()
                         '为等待中的文件开始线程
+                        Dim TurboNow As Boolean = IsDownloadTurboEnabled
                         For Each File As NetFile In WaitingFiles
                             If NetTaskThreadCount >= NetTaskThreadLimit Then Continue While '最大线程数检查
                             Dim NewThread = File.TryBeginThread()
-                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then Thread.Sleep(25) '适度平滑 BMCLAPI 请求频率
+                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then
+                                If Not TurboNow Then
+                                    Thread.Sleep(25) '传统模式：适度平滑 BMCLAPI 请求频率
+                                ElseIf GetTimeMs() < Volatile.Read(_BmclBackoffUntilTick) Then
+                                    Thread.Sleep(30) '加速模式：仅在触发 429/503 限流后短期退避
+                                End If
+                            End If
                         Next
                         '为进行中的文件追加线程
                         Dim SplitBoostOnly As Boolean = (Speed >= NetTaskSpeedLimitLow)
+                        Dim MaxSplit As Integer = If(TurboNow, 8, 4)
                         For Each File As NetFile In OngoingFiles
                             If NetTaskThreadCount >= NetTaskThreadLimit Then Continue While '最大线程数检查
                             If SplitBoostOnly AndAlso (File.IsNoSplit OrElse File.FileSize < 2 * 1024 * 1024L) Then Continue For
@@ -1852,10 +2178,16 @@ FinishExCatch:
                                 Next
                             End If
                             '新增线程
-                            If SplitBoostOnly AndAlso (PreparingCount + DownloadingCount) >= 4 Then Continue For
+                            If SplitBoostOnly AndAlso (PreparingCount + DownloadingCount) >= MaxSplit Then Continue For
                             If PreparingCount > DownloadingCount Then Continue For '准备中的线程已多于下载中的线程，不再新增
                             Dim NewThread = File.TryBeginThread()
-                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then Thread.Sleep(25) '适度平滑 BMCLAPI 请求频率
+                            If NewThread IsNot Nothing AndAlso NewThread.Source.Url.Contains("bmclapi") Then
+                                If Not TurboNow Then
+                                    Thread.Sleep(25) '传统模式：适度平滑 BMCLAPI 请求频率
+                                ElseIf GetTimeMs() < Volatile.Read(_BmclBackoffUntilTick) Then
+                                    Thread.Sleep(30) '加速模式：仅在触发 429/503 限流后短期退避
+                                End If
+                            End If
                         Next
                     End While
                 Catch ex As Exception

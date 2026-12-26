@@ -91,12 +91,12 @@ namespace PCLLK.Tests
             {
                 LocalizationCore.LoadTranslationsFromJson(rawJson);
                 LocalizationCore.CurrentLanguage = LocalizationCore.LauncherLanguage.ChineseSimplified;
-                Assert.AreEqual("百宝箱", LocalizationCore.TranslateText("百宝箱"));
+                Assert.AreEqual("实用工具集", LocalizationCore.TranslateText("实用工具集"));
 
                 LocalizationCore.CurrentLanguage = LocalizationCore.LauncherLanguage.English;
                 Assert.AreEqual("Mods", LocalizationCore.TranslateText("Mod 相关"));
                 Assert.AreEqual("Friends (3)", LocalizationCore.TranslateText("好友 (3)"));
-                Assert.AreEqual("Resource Pack", LocalizationCore.TranslateText("材质包"));
+                Assert.AreEqual("Resource Pack", LocalizationCore.TranslateText("资源包"));
                 Assert.AreEqual("Instance Settings - 1.21.1", LocalizationCore.TranslateText("实例设置 - 1.21.1"));
                 Assert.AreEqual("Expand All", LocalizationCore.TranslateText("全部展开"));
                 Assert.AreEqual("Collapse All", LocalizationCore.TranslateText("全部收起"));

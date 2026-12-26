@@ -217,7 +217,7 @@ Friend Module ModSecret
                 .UseShellExecute = True
             }
             Diagnostics.Process.Start(Info)
-            Hint($"已打开官方 PCL（{IO.Path.GetFileName(TargetPath)}），请在其中完成正版登录并启动游戏；PCL Linking 将继续为你提供联机、好友与百宝箱！", HintType.Green)
+            Hint($"已打开官方 PCL（{IO.Path.GetFileName(TargetPath)}），请在其中完成正版登录并启动游戏；PCL Linking 将继续为你提供联机、好友与实用工具集！", HintType.Green)
             Logger.Info($"已拉起官方 PCL 协同验证：{TargetPath}")
             Return True
         Catch ex As Exception
@@ -269,7 +269,7 @@ Friend Module ModSecret
         Dim Choice As Integer = MyMsgBox(
             Prefix & vbCrLf & vbCrLf &
             "你可以选择以下任一方式继续：" & vbCrLf &
-            "1. 官方 PCL 代验证：一键打开本地官方 PCL 完成正版验证并启动游戏（PCL Linking 可继续在后台为你提供 EasyTier 联机、好友与百宝箱）。" & vbCrLf &
+            "1. 官方 PCL 代验证：一键打开本地官方 PCL 完成正版验证并启动游戏（PCL Linking 可继续在后台为你提供 EasyTier 联机、好友与实用工具集）。" & vbCrLf &
             "2. 配置微软 Client ID：填入已通过 Mojang 审核的微软应用 Client ID，之后由 PCL Linking 直接完成登录。",
             "正版登录方式引导", "官方 PCL 代启动", "配置 Client ID", "取消")
         Select Case Choice

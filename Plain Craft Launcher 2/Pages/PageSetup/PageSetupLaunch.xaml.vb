@@ -182,6 +182,7 @@ Public Class PageSetupLaunch
         End If
     End Sub
     Private Sub RefreshRam() Handles SliderRamCustom.Change, RadioRamType0.Check, RadioRamType1.Check
+        UpdateRamType()
         RefreshRam(True)
     End Sub
 

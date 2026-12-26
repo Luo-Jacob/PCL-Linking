@@ -169,7 +169,7 @@ Public Module ModLaunch
                 Dim ArgIndex = Loaders.FindIndex(Function(l) l.Name = "获取启动参数")
                 If ArgIndex >= 0 Then Loaders.Insert(ArgIndex, New LoaderTask(Of Integer, Integer)("检查 Mod 冲突与依赖", AddressOf McLaunchStaticModPrecheck) With {.ProgressWeight = 2, .Block = True})
             End If
-            '启动前自动检查并更新已知材质包/光影
+            '启动前自动检查并更新已知资源包/光影
             If Not IsSavingBatch AndAlso Settings.Get(Of Boolean)("VersionAdvanceAutoAssetUpdate", Instance:=McInstanceSelected) Then
                 Dim ArgIndex = Loaders.FindIndex(Function(l) l.Name = "获取启动参数")
                 If ArgIndex >= 0 Then Loaders.Insert(ArgIndex, New LoaderTask(Of Integer, Integer)("自动检查并更新材质与光影", AddressOf McLaunchAutoUpdateAssets) With {.ProgressWeight = 4, .Block = True})
@@ -1994,7 +1994,7 @@ NextInstance:
             Hint("此 Minecraft 版本尚不支持 Alex 皮肤，你的皮肤可能会显示为 Steve！", HintType.Red)
         End If
 
-        '离线皮肤材质包
+        '离线皮肤资源包
         Try
             Dim ZipFileAddress As String = McInstanceSelected.PathIndie & "resourcepacks\PCL2 Skin.zip"
             Dim NewTypeSetup As Boolean = McInstanceSelected.Version.Vanilla.Major >= 13 OrElse McInstanceSelected.Version.Vanilla.Major < 6
@@ -2006,7 +2006,7 @@ NextInstance:
                     GoTo IgnoreCustomSkin
                 End If
                 Dim PackVersionJToken As JToken = McInstanceSelected.JsonVersion?("pack_version")
-                If TypeOf PackVersionJToken Is JObject Then PackVersionJToken = DirectCast(PackVersionJToken, JObject)("resource") '从 1.17 开始，可以从 pack_version.resource 获取材质包版本
+                If TypeOf PackVersionJToken Is JObject Then PackVersionJToken = DirectCast(PackVersionJToken, JObject)("resource") '从 1.17 开始，可以从 pack_version.resource 获取资源包版本
                 Dim PackVersion As Integer = Val(PackVersionJToken?.ToString)
                 If PackVersion <= 0 Then '没有对应字段的老版本 MC，或兜底
                     Select Case McInstanceSelected.Version.Vanilla.Major
@@ -2026,15 +2026,15 @@ NextInstance:
                             PackVersion = 7
                         Case 18
                             PackVersion = 8
-                        Case Else '旧版快照可能没有可用的材质包格式声明
+                        Case Else '旧版快照可能没有可用的资源包格式声明
                             PackVersion = 17
                     End Select
                 End If
-                McLaunchLog($"正在构建自定义皮肤材质包，版本号 {PackVersion}，MC 版本 {McInstanceSelected.Version.Vanilla}")
+                McLaunchLog($"正在构建自定义皮肤资源包，版本号 {PackVersion}，MC 版本 {McInstanceSelected.Version.Vanilla}")
                 '准备文件
                 Dim Bit As New MyBitmap(PathImage & "Heads/Logo.png")
                 Bit.Save(PackPicAddress)
-                FileUtils.Write(MetaFileAddress, "{""pack"":{""pack_format"":" & PackVersion & ",""description"":""PCL Linking 自定义离线皮肤材质包""}}")
+                FileUtils.Write(MetaFileAddress, "{""pack"":{""pack_format"":" & PackVersion & ",""description"":""PCL Linking 自定义离线皮肤资源包""}}")
                 Dim Skin As New MyBitmap(GetPortableDataPath("CustomSkin.png"))
                 If (McInstanceSelected.Version.Vanilla.Major = 6 OrElse McInstanceSelected.Version.Vanilla.Major = 7) AndAlso Skin.Pic.Height = 64 Then
                     McLaunchLog("该 Minecraft 版本不支持双层皮肤，已进行裁剪")
@@ -2083,7 +2083,7 @@ NextInstance:
                 End If
 IgnoreCustomSkin:
             ElseIf FileUtils.Exists(ZipFileAddress) Then
-                McLaunchLog("正在清空自定义皮肤材质包")
+                McLaunchLog("正在清空自定义皮肤资源包")
                 '删除压缩文件
                 FileUtils.Delete(ZipFileAddress)
                 '更改设置文件
@@ -2103,7 +2103,7 @@ IgnoreCustomSkin:
                 End If
             End If
         Catch ex As Exception
-            Logger.Error(ex, "离线皮肤材质包设置失败", LogBehavior.Toast)
+            Logger.Error(ex, "离线皮肤资源包设置失败", LogBehavior.Toast)
         End Try
 
     End Sub
@@ -2361,8 +2361,18 @@ IgnoreCustomSkin:
             End If
             Dim SyncLoader As New LoaderTask(Of (ModList As List(Of LocalResourceFile), Cache As JObject, Target As McVersion), Integer)(
                 "启动前检测 Mod 更新", AddressOf LocalResourceOnlineLoad)
-            Using Cts As New CancellationTokenSource(30000)
-                SyncLoader.WaitForExit(Input:=(Scan.ModList, Scan.Cache, TargetInstance.Version), c:=Cts.Token)
+            Using Cts As New CancellationTokenSource(30000), PollCts = CancellationTokenSource.CreateLinkedTokenSource(Cts.Token)
+                Dim AbortWatch = Task.Run(Sub()
+                                              While Not PollCts.IsCancellationRequested
+                                                  If Loader.IsCanceled Then
+                                                      PollCts.Cancel()
+                                                      Exit While
+                                                  End If
+                                                  Thread.Sleep(150)
+                                              End While
+                                          End Sub)
+                SyncLoader.WaitForExit(Input:=(Scan.ModList, Scan.Cache, TargetInstance.Version), c:=PollCts.Token)
+                PollCts.Cancel()
             End Using
             If Loader.IsCanceled Then Return
 
@@ -2377,7 +2387,24 @@ IgnoreCustomSkin:
             Dim FileList = PageInstanceMod.BuildModUpdateFiles(ToUpdate, TargetInstance, FileCopyList)
             If FileList.Any() Then
                 Dim DlLoader As New LoaderDownload("下载新版 Mod", FileList)
-                DlLoader.WaitForExit()
+                Using DlCts As New CancellationTokenSource()
+                    Dim DlAbortWatch = Task.Run(Sub()
+                                                    While Not DlCts.IsCancellationRequested
+                                                        If Loader.IsCanceled Then
+                                                            DlLoader.Cancel()
+                                                            DlCts.Cancel()
+                                                            Exit While
+                                                        End If
+                                                        Thread.Sleep(150)
+                                                    End While
+                                                End Sub)
+                    Try
+                        DlLoader.WaitForExit(c:=DlCts.Token)
+                    Finally
+                        DlCts.Cancel()
+                        If Loader.IsCanceled AndAlso DlLoader.State < LoadState.Finished Then DlLoader.Cancel()
+                    End Try
+                End Using
                 If DlLoader.State = LoadState.Finished AndAlso Not Loader.IsCanceled Then
                     Dim UpdatedNames As New List(Of String)
                     PageInstanceMod.ApplyDownloadedModUpdates(ToUpdate, FileCopyList, UpdatedNames)
@@ -2396,7 +2423,7 @@ IgnoreCustomSkin:
             If Loader.IsCanceled Then Return
             Dim TargetInstance = McInstanceSelected
             If TargetInstance Is Nothing Then Return
-            McLaunchLog("开始启动前自动检查已知材质包与光影更新...")
+            McLaunchLog("开始启动前自动检查已知资源包与光影更新...")
             Dim ToUpdate = PageInstanceAssets.ScanAndCheckAssetUpdates(TargetInstance, OnlyEnabled:=True)
             If Loader.IsCanceled Then Return
             If Not ToUpdate.Any() Then

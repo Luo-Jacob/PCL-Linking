@@ -56,6 +56,31 @@ Public Module ModpackUpdater
         End Try
     End Sub
 
+    Public Sub AppendManagedFiles(VersionFolder As String, ExtraFiles As IEnumerable(Of String))
+        Try
+            If String.IsNullOrWhiteSpace(VersionFolder) OrElse ExtraFiles Is Nothing Then Return
+            Dim P = Path.Combine(VersionFolder, "PCL Linking", "modpack_meta.json")
+            If Not File.Exists(P) Then Return
+            Dim Obj = JObject.Parse(File.ReadAllText(P, Encoding.UTF8))
+            Dim List As New List(Of String)
+            Dim Arr = TryCast(Obj("ManagedFiles"), JArray)
+            If Arr IsNot Nothing Then
+                For Each T In Arr
+                    Dim S = If(T?.ToString(), "").Replace("\"c, "/"c).TrimStart("/"c)
+                    If Not String.IsNullOrWhiteSpace(S) Then List.Add(S)
+                Next
+            End If
+            For Each F In ExtraFiles
+                Dim S = If(F, "").Replace("\"c, "/"c).TrimStart("/"c)
+                If Not String.IsNullOrWhiteSpace(S) Then List.Add(S)
+            Next
+            Obj("ManagedFiles") = New JArray(List.Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+            File.WriteAllText(P, Obj.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
+        Catch ex As Exception
+            Logger.Warn(ex, "补充整合包受管文件清单失败")
+        End Try
+    End Sub
+
     Public Function LoadModpackMeta(Instance As McInstance) As ModpackMeta
         If Instance Is Nothing Then Return Nothing
         Try
@@ -289,7 +314,7 @@ Public Module ModpackUpdater
                 Summary.AppendLine($"• 变更/升级：{Diff.Updated.Count} 项")
                 Summary.AppendLine($"• 将移除旧版：{Diff.Removed.Count} 项")
                 Summary.AppendLine($"• 无需变动：{Diff.UnchangedCount} 项")
-                Summary.AppendLine($"• 自动保留玩家自装 Mod：{Diff.PreservedLocalMods.Count} 个（及所有 saves 存档/光影/材质包）")
+                Summary.AppendLine($"• 自动保留玩家自装 Mod：{Diff.PreservedLocalMods.Count} 个（及所有 saves 存档/光影/资源包）")
                 If Not String.IsNullOrWhiteSpace(Meta.GameVersion) AndAlso Not String.IsNullOrWhiteSpace(Diff.TargetMcVersion) AndAlso
                    Not Meta.GameVersion.Equals(Diff.TargetMcVersion, StringComparison.OrdinalIgnoreCase) Then
                     Summary.AppendLine().AppendLine($"注意：新版 MC 版本为 {Diff.TargetMcVersion}（当前 {Meta.GameVersion}），若加载器核心大版本升级，更新后建议检查加载器版本。")

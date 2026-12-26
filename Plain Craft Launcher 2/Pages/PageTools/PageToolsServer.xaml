@@ -38,7 +38,7 @@
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="服务端核心" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <local:MyComboBox Grid.Row="0" Grid.Column="1" x:Name="ComboServerType">
-                            <local:MyComboBoxItem Content="Paper (推荐)" Tag="Paper" IsSelected="True" />
+                            <local:MyComboBoxItem Content="Paper" Tag="Paper" IsSelected="True" />
                             <local:MyComboBoxItem Content="Purpur" Tag="Purpur" />
                             <local:MyComboBoxItem Content="Vanilla (原版)" Tag="Vanilla" />
                             <local:MyComboBoxItem Content="Fabric" Tag="Fabric" />
@@ -164,12 +164,12 @@
                     </WrapPanel>
 
                     <WrapPanel>
-                        <local:MyButton x:Name="BtnGenerateServer" Text="一键生成服务端" MinWidth="148" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,10,6" />
+                        <local:MyButton x:Name="BtnGenerateServer" Text="生成服务端" MinWidth="148" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,10,6" />
                         <local:MyButton x:Name="BtnStartServer" Text="启动服务端" MinWidth="108" Height="32" Padding="14,0" Margin="0,0,10,6" />
                         <local:MyButton x:Name="BtnSaveServerProps" Text="保存配置" MinWidth="92" Height="32" Padding="12,0" Margin="0,0,10,6" />
                         <local:MyButton x:Name="BtnStopServer" Text="安全停服" MinWidth="96" Height="32" Padding="12,0" IsEnabled="False" Margin="0,0,10,6" />
                         <local:MyButton x:Name="BtnKillServer" Text="强制结束进程" MinWidth="112" Height="32" Padding="12,0" ColorType="Red" IsEnabled="False" Margin="0,0,10,6" />
-                        <local:MyButton x:Name="BtnShareServerToLink" Text="一键共享到联机房间" MinWidth="148" Height="32" Padding="14,0" Margin="0,0,10,6"
+                        <local:MyButton x:Name="BtnShareServerToLink" Text="共享至联机房间" MinWidth="148" Height="32" Padding="14,0" Margin="0,0,10,6"
                                         ToolTip="使用当前服务端端口一键创建 EasyTier 联机房间，并可发给好友" />
                     </WrapPanel>
                     <TextBlock x:Name="LabServerStatus" Margin="0,6,0,0" FontSize="12.5" Foreground="{DynamicResource ColorBrush2}" Text="就绪" />
@@ -233,11 +233,11 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardServerPlugins" Title="服务端插件管理与一键更新" Margin="0,0,0,15" CanSwap="True" IsSwapped="True">
+            <local:MyCard x:Name="CardServerPlugins" Title="服务端插件管理与更新" Margin="0,0,0,15" CanSwap="True" IsSwapped="True">
                 <StackPanel Margin="25,40,25,18">
                     <WrapPanel Margin="0,0,0,10">
                         <local:MyButton x:Name="BtnRefreshServerPlugins" Text="刷新列表" Height="28" Padding="12,0" Margin="0,0,8,6" />
-                        <local:MyButton x:Name="BtnCheckPluginDeps" Text="依赖体检" Height="28" Padding="12,0" Margin="0,0,8,6" />
+                        <local:MyButton x:Name="BtnCheckPluginDeps" Text="依赖检测" Height="28" Padding="12,0" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnCheckPluginUpdates" Text="检查插件更新" Height="28" Padding="12,0" ColorType="Highlight" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnInstallMorePlugins" Text="下载新插件" Height="28" Padding="12,0" Margin="0,0,0,6" />
                     </WrapPanel>

@@ -218,11 +218,20 @@ Public Class FormMain
                         If IsProgramEnding Then Return
                         RunInUi(AddressOf RefreshFriendsUnreadBadge)
                     End Sub
-                ModFriends.GetData()
-                ModInstanceSync.Init()
-                RunInUi(AddressOf RefreshFriendsUnreadBadge)
-                ModFriends.StartPolling()
-                ModInstanceSync.RunStartupAutoSyncAsync()
+                RunInNewThread(
+                    Sub()
+                        Thread.Sleep(600)
+                        If IsProgramEnding Then Return
+                        Try
+                            ModFriends.GetData()
+                            ModInstanceSync.Init()
+                            RunInUi(AddressOf RefreshFriendsUnreadBadge)
+                            ModFriends.StartPolling()
+                            ModInstanceSync.RunStartupAutoSyncAsync()
+                        Catch ex As Exception
+                            Logger.Warn(ex, "分步初始化好友系统失败")
+                        End Try
+                    End Sub, "Staged Friends & Sync Init")
             Catch ex As Exception
                 Logger.Warn(ex, "分步初始化好友系统失败")
             End Try
@@ -238,10 +247,10 @@ Public Class FormMain
             End Try
         End Sub))
 
-        '阶段 2：后台低优先级加载音乐、协议检查、Java 搜索与在线清单
+        '阶段 2：后台低优先级加载音乐、协议检查、Java 搜索与在线清单（错峰 500ms 避免抢占首帧）
         RunInNewThread(
         Sub()
-            Thread.Sleep(150)
+            Thread.Sleep(500)
             RunInUi(Sub()
                         Try
                             MusicRefreshPlay(False, True)
@@ -546,16 +555,16 @@ Public Class FormMain
             New CmdPaletteEntry With {.Category = "下载", .Title = "Mod 模组下载", .Keywords = "mod 模组 下载 curseforge modrinth", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadMod)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "整合包下载 (CurseForge / Modrinth / FTB / ATLauncher / Technic)", .Keywords = "整合包 modpack ftb atlauncher technic", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPack)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "数据包下载 (含 Smithed)", .Keywords = "数据包 datapack smithed", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadDataPack)},
-            New CmdPaletteEntry With {.Category = "下载", .Title = "材质包与 CFPA 模组汉化包", .Keywords = "材质包 资源包 汉化 cfpa 字体 声音 resourcepack", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadResourcePack)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "资源包与 CFPA 模组汉化包", .Keywords = "资源包 资源包 汉化 cfpa 字体 声音 resourcepack", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadResourcePack)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "光影包下载", .Keywords = "光影 shader iris optifine", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadShader)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "服务端插件 (Modrinth / CurseForge / BukkitDev / Hangar / Spigot / Polymart)", .Keywords = "插件 plugin spigot bukkit paper hangar polymart", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPlugin)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "地图存档下载", .Keywords = "地图 map world pmc", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadMap)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "服务端核心 (Paper / Folia / Purpur / Leaf / Arclight / Mohist / Velocity...)", .Keywords = "服务端 核心 开服 paper folia purpur velocity bungeecord arclight mohist", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadServerCore)},
             New CmdPaletteEntry With {.Category = "下载", .Title = "常用配置清单与一键装配", .Keywords = "常用配置 清单 preset", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadPresets)},
-            New CmdPaletteEntry With {.Category = "下载", .Title = "下载管理、测速与待装清单", .Keywords = "下载管理 待装清单 测速 cas 去重 历史", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadManage)},
+            New CmdPaletteEntry With {.Category = "下载", .Title = "下载管理、测速与下载队列", .Keywords = "下载管理 下载队列 测速 cas 去重 历史", .Action = Sub() PageChange(PageType.Download, PageSubType.DownloadManage)},
             New CmdPaletteEntry With {.Category = "社交", .Title = "联机大厅 (EasyTier P2P)", .Keywords = "联机 多人 房间 邀请码 easytier link", .Action = Sub() PageChange(PageType.Link)},
-            New CmdPaletteEntry With {.Category = "社交", .Title = "好友与加密文件传输", .Keywords = "好友 聊天 传输 存档接力 friends", .Action = Sub() PageChange(PageType.Friends)},
-            New CmdPaletteEntry With {.Category = "更多", .Title = "百宝箱 · 崩溃分析 / 常用工具", .Keywords = "百宝箱 更多 崩溃 分析 工具 toolbox crash", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsToolbox)},
+            New CmdPaletteEntry With {.Category = "社交", .Title = "好友与加密文件传输", .Keywords = "好友 聊天 传输 世界存档移交 friends", .Action = Sub() PageChange(PageType.Friends)},
+            New CmdPaletteEntry With {.Category = "更多", .Title = "实用工具集 · 崩溃分析 / 常用工具", .Keywords = "实用工具集 更多 崩溃 分析 工具 toolbox crash", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsToolbox)},
             New CmdPaletteEntry With {.Category = "更多", .Title = "Java 运行环境管理与下载", .Keywords = "java jdk runtime", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsJava)},
             New CmdPaletteEntry With {.Category = "更多", .Title = "本地服务器生成与管理", .Keywords = "本地 开服 服务器 server", .Action = Sub() PageChange(PageType.Tools, PageSubType.ToolsServer)},
             New CmdPaletteEntry With {.Category = "更多", .Title = "皮肤 3D 预览与在线皮肤库", .Keywords = "皮肤 3d 披风 littleskin namemc skin", .Action = Sub() OpenOtherToolByKey("skin3d")},
@@ -573,9 +582,20 @@ Public Class FormMain
         For Each Inst In McInstanceList.Values.SelectMany(Function(l) l).Distinct().Take(30)
             Dim LocalInst = Inst
             Items.Add(New CmdPaletteEntry With {
+                .Category = "快速启动",
+                .Title = $"启动实例：{LocalInst.Name} ({LocalInst.Version.VanillaName})",
+                .Keywords = $"启动 launch play 实例 {LocalInst.Name} {LocalInst.Version.VanillaName}",
+                .Action = Sub()
+                              McInstanceSelected = LocalInst
+                              FrmLaunchLeft?.RefreshButtonsUI()
+                              FrmLaunchLeft?.RefreshPage(False, False)
+                              McLaunchStart(New McLaunchOptions With {.Instance = LocalInst})
+                          End Sub
+            })
+            Items.Add(New CmdPaletteEntry With {
                 .Category = "实例切换",
                 .Title = $"切换到实例：{LocalInst.Name} ({LocalInst.Version.VanillaName})",
-                .Keywords = $"实例 {LocalInst.Name} {LocalInst.Version.VanillaName}",
+                .Keywords = $"实例 切换 {LocalInst.Name} {LocalInst.Version.VanillaName}",
                 .Action = Sub()
                               McInstanceSelected = LocalInst
                               FrmLaunchLeft?.RefreshButtonsUI()
@@ -586,6 +606,29 @@ Public Class FormMain
                           End Sub
             })
         Next
+        Try
+            Dim Servers = McServerPingCore.ParseServerConfigList(Settings.Get(Of String)("UiHomeServers"))
+            If Servers IsNot Nothing Then
+                For Each Srv In Servers.Take(20)
+                    Dim LocalSrv = Srv
+                    If String.IsNullOrWhiteSpace(LocalSrv.Address) Then Continue For
+                    Dim Label = If(String.IsNullOrWhiteSpace(LocalSrv.Name), LocalSrv.Address, $"{LocalSrv.Name} ({LocalSrv.Address})")
+                    Items.Add(New CmdPaletteEntry With {
+                        .Category = "快速进服",
+                        .Title = $"直连服务器：{Label}",
+                        .Keywords = $"服务器 直连 进服 server join {LocalSrv.Name} {LocalSrv.Address}",
+                        .Action = Sub()
+                                      If McInstanceSelected Is Nothing Then
+                                          Hint("请先选择一个游戏实例后再直连服务器！", HintType.Red)
+                                          Return
+                                      End If
+                                      McLaunchStart(New McLaunchOptions With {.Instance = McInstanceSelected, .ServerIp = LocalSrv.Address})
+                                  End Sub
+                    })
+                Next
+            End If
+        Catch
+        End Try
         Return Items
     End Function
 
@@ -625,7 +668,25 @@ Public Class FormMain
         PanCmdResults.Children.Clear()
         Dim Tokens = If(Query, "").Trim().ToLowerInvariant().Split({" "c, "　"c}, StringSplitOptions.RemoveEmptyEntries)
         Dim All = BuildCommandPaletteItems()
+        Dim Trimmed = If(Query, "").Trim()
         CmdCurrentMatches = All.Where(Function(it) Tokens.Length = 0 OrElse Tokens.All(Function(t) ($"{it.Category} {it.Title} {it.Keywords}").ToLowerInvariant().Contains(t))).Take(12).ToList()
+        If Trimmed.Length >= 2 Then
+            Dim SearchWord = Trimmed
+            CmdCurrentMatches.Add(New CmdPaletteEntry With {
+                .Category = "社区搜索",
+                .Title = $"在社区资源中搜索「{SearchWord}」",
+                .Keywords = SearchWord,
+                .Action = Sub()
+                              PageChange(PageType.Download, PageSubType.DownloadMod)
+                              RunInUi(Sub()
+                                          If FrmDownloadMod?.Content IsNot Nothing Then
+                                              FrmDownloadMod.Content.TextSearchName.Text = SearchWord
+                                              FrmDownloadMod.Content.StartNewSearch()
+                                          End If
+                                      End Sub)
+                          End Sub
+            })
+        End If
         CmdSelectedIndex = 0
         RenderCommandPaletteList()
     End Sub
@@ -1089,34 +1150,143 @@ Public Class FormMain
             Logger.Error(ex, "接取拖拽事件失败")
         End Try
     End Sub
+    Private Function PickTargetInstanceForDrag(TypeDisplay As String) As McInstance
+        Dim AllInst = McInstanceList.Values.SelectMany(Function(l) l).Distinct().OrderBy(Function(i) If(McInstanceSelected IsNot Nothing AndAlso i = McInstanceSelected, 0, 1)).ThenBy(Function(i) i.Name).ToList()
+        If Not AllInst.Any() Then
+            Hint("当前没有可用的游戏实例，请先下载或导入一个游戏实例！", HintType.Red)
+            Return Nothing
+        End If
+        Dim SelIdx As Integer? = Nothing
+        RunInUiWait(
+            Sub()
+                Dim Choices As New List(Of IMyRadio)
+                For i As Integer = 0 To AllInst.Count - 1
+                    Dim Inst = AllInst(i)
+                    Dim IsCur = (McInstanceSelected IsNot Nothing AndAlso Inst = McInstanceSelected)
+                    Dim Item As New MyListItem With {
+                        .Title = Inst.Name & If(IsCur, "（当前选中）", ""),
+                        .Info = $"MC {Inst.Version.VanillaName} · {Inst.Version.ModLoaders}",
+                        .Type = MyListItem.CheckType.RadioBox,
+                        .Checked = (i = 0)
+                    }
+                    Choices.Add(Item)
+                Next
+                SelIdx = MyMsgBoxSelect(Choices, $"选择目标实例（安装{TypeDisplay}）", "安装到此实例", "取消")
+            End Sub)
+        If Not SelIdx.HasValue OrElse SelIdx.Value < 0 OrElse SelIdx.Value >= AllInst.Count Then Return Nothing
+        Dim Chosen = AllInst(SelIdx.Value)
+        If Not Chosen.IsLoaded Then Chosen.Load()
+        Return Chosen
+    End Function
+
+    Private Function SniffZipDropKind(ZipPath As String, ByRef OutWorldTopFolder As String) As String
+        OutWorldTopFolder = ""
+        Try
+            Using Zip = IO.Compression.ZipFile.OpenRead(ZipPath)
+                Dim HasPackMcmeta As Boolean = False
+                Dim HasDataDir As Boolean = False
+                Dim HasAssetsDir As Boolean = False
+                Dim HasShadersDir As Boolean = False
+                Dim RootLevelDat As Boolean = False
+                Dim SubLevelDatFolder As String = Nothing
+                For Each Entry In Zip.Entries
+                    Dim Fn = Entry.FullName.Replace("\"c, "/"c).TrimStart("/"c)
+                    If String.IsNullOrEmpty(Fn) Then Continue For
+                    Dim Lower = Fn.ToLowerInvariant()
+                    If Lower = "modrinth.index.json" OrElse Lower = "manifest.json" OrElse Lower = "mcbbs.packmeta" OrElse Lower = "mmc-pack.json" OrElse
+                       Lower.EndsWith("/modrinth.index.json") OrElse Lower.EndsWith("/manifest.json") Then
+                        Return "modpack"
+                    End If
+                    If Lower = "level.dat" Then RootLevelDat = True
+                    If SubLevelDatFolder Is Nothing AndAlso Lower.EndsWith("/level.dat") Then
+                        Dim Parts = Fn.Split("/"c)
+                        If Parts.Length = 2 Then SubLevelDatFolder = Parts(0)
+                    End If
+                    If Lower = "pack.mcmeta" Then HasPackMcmeta = True
+                    If Lower.StartsWith("data/") Then HasDataDir = True
+                    If Lower.StartsWith("assets/") Then HasAssetsDir = True
+                    If Lower.StartsWith("shaders/") AndAlso (Lower.EndsWith(".vsh") OrElse Lower.EndsWith(".fsh") OrElse Lower.EndsWith(".glsl") OrElse Lower.EndsWith("shaders.properties")) Then
+                        HasShadersDir = True
+                    End If
+                Next
+                If RootLevelDat Then Return "save"
+                If SubLevelDatFolder IsNot Nothing Then
+                    OutWorldTopFolder = SubLevelDatFolder
+                    Return "save"
+                End If
+                If HasShadersDir Then Return "shader"
+                If HasPackMcmeta AndAlso HasDataDir AndAlso Not HasAssetsDir Then Return "datapack"
+                If HasPackMcmeta Then Return "resourcepack"
+            End Using
+        Catch
+        End Try
+        Return "unknown"
+    End Function
+
+    Private Sub CopyDraggedFilesToSubfolder(Files As IEnumerable(Of String), TargetInst As McInstance, SubFolder As String, TypeDisplay As String)
+        Dim DestDir = Path.Combine(TargetInst.PathIndie, SubFolder)
+        Directory.CreateDirectory(DestDir)
+        Dim Copied As Integer = 0
+        Dim Skipped As Integer = 0
+        For Each Src In Files
+            Try
+                Dim Fn = Path.GetFileName(Src)
+                Dim DestPath = Path.Combine(DestDir, Fn)
+                If String.Equals(Path.GetFullPath(Src), Path.GetFullPath(DestPath), StringComparison.OrdinalIgnoreCase) Then
+                    Skipped += 1
+                    Continue For
+                End If
+                If File.Exists(DestPath) Then
+                    Dim Over = MyMsgBox($"实例「{TargetInst.Name}」的 {SubFolder} 中已存在同名文件：{Fn}{vbCrLf}是否覆盖？", "覆盖确认", "覆盖", "跳过")
+                    If Over <> 1 Then
+                        Skipped += 1
+                        Continue For
+                    End If
+                End If
+                File.Copy(Src, DestPath, True)
+                Copied += 1
+            Catch exFile As Exception
+                Logger.Warn(exFile, $"拖拽复制文件失败：{Src}")
+                Skipped += 1
+                Hint($"复制 {Path.GetFileName(Src)} 失败：{exFile.Message}", HintType.Red)
+            End Try
+        Next
+        If Copied > 0 OrElse Skipped > 0 Then
+            Hint($"已向实例「{TargetInst.Name}」安装 {Copied} 个{TypeDisplay}" & If(Skipped > 0, $"（跳过 {Skipped} 个）", "") & "！", If(Copied > 0, HintType.Green, HintType.Blue))
+        End If
+    End Sub
+
     Private Sub FileDrag(FilePathList As IEnumerable(Of String))
         Dim Snapshot = If(FilePathList?.ToList(), New List(Of String))
         If Not Snapshot.Any() Then Return
         RunInNewThread(
         Sub()
-            Dim FilePath As String = Snapshot.First()
-            Logger.Warn($"接受文件拖拽：{FilePath}{If(Snapshot.Count > 1, $" 等 {Snapshot.Count} 个文件", "")}")
-            '基础检查
-            If DirectoryUtils.Exists(FilePath) AndAlso Not FileUtils.Exists(FilePath) Then
-                Hint("请拖入一个文件，而非文件夹！", HintType.Red)
-                Return
-            ElseIf Not FileUtils.Exists(FilePath) Then
-                Hint("拖入的文件不存在：" & FilePath, HintType.Red)
-                Return
-            End If
-            '多文件拖拽
-            Dim PathList As List(Of String) = Snapshot
-            If PathList.Count > 1 Then
-                '必须要求全部为 jar 文件
-                For Each File In PathList
-                    If Not {"jar", "litemod", "disabled", "old"}.Contains(PathUtils.GetExtension(File)) Then
-                        Hint("一次请只拖入一个文件！", HintType.Red)
+            Try
+                Dim FilePath As String = Snapshot.First()
+                Logger.Warn($"接受文件拖拽：{FilePath}{If(Snapshot.Count > 1, $" 等 {Snapshot.Count} 个文件", "")}")
+                '基础检查（逐项校验多文件）
+                For Each ItemPath In Snapshot
+                    If DirectoryUtils.Exists(ItemPath) AndAlso Not FileUtils.Exists(ItemPath) Then
+                        Hint("请拖入文件，而非文件夹！", HintType.Red)
+                        Return
+                    ElseIf Not FileUtils.Exists(ItemPath) Then
+                        Hint("拖入的文件不存在：" & ItemPath, HintType.Red)
                         Return
                     End If
                 Next
+            Dim ModExts = {"jar", "litemod", "disabled", "old"}
+            Dim SchemExts = {"litematic", "schem", "schematic"}
+            Dim PathList As List(Of String) = Snapshot
+            If PathList.Count > 1 Then
+                Dim AllMods = PathList.All(Function(f) ModExts.Contains(PathUtils.GetExtension(f)))
+                Dim AllSchems = PathList.All(Function(f) SchemExts.Contains(PathUtils.GetExtension(f)))
+                If Not AllMods AndAlso Not AllSchems Then
+                    Hint("批量拖入请仅包含同类型文件（Mod 或投影蓝图）！", HintType.Red)
+                    Return
+                End If
             End If
-            '主页
             Dim Extension As String = PathUtils.GetExtension(FilePath)
+            '主页
             If Extension = "xaml" Then
                 Logger.Info("文件后缀为 XAML，作为主页加载")
                 If FileUtils.Exists(Paths.Base & "PCL Linking\Custom.xaml") Then
@@ -1133,10 +1303,103 @@ Public Class FormMain
                 End Sub)
                 Return
             End If
-            '安装 Mod
-            If PageInstanceMod.InstallMods(PathList) Then Return
-            '安装整合包
-            If {"zip", "rar", "mrpack"}.Any(Function(t) t = Extension) Then '部分压缩包是 zip 格式但后缀为 rar，总之试一试
+            '安装 Mod（始终弹窗选择目标实例）
+            If ModExts.Contains(Extension) Then
+                Dim TargetInst = PickTargetInstanceForDrag("Mod 模组")
+                If TargetInst Is Nothing Then Return
+                CopyDraggedFilesToSubfolder(PathList, TargetInst, "mods", "Mod")
+                RunInUi(Sub()
+                            If PageCurrent = PageType.InstanceSetup AndAlso PageInstanceLeft.Instance = TargetInst Then
+                                FrmInstanceMod?.ReloadModList()
+                            End If
+                        End Sub)
+                Return
+            End If
+            '安装投影蓝图（始终弹窗选择目标实例）
+            If SchemExts.Contains(Extension) Then
+                Dim TargetInst = PickTargetInstanceForDrag("投影蓝图")
+                If TargetInst Is Nothing Then Return
+                CopyDraggedFilesToSubfolder(PathList, TargetInst, "schematics", "投影蓝图")
+                Return
+            End If
+            '压缩包智能识别：整合包直接独立安装；存档/光影/数据包/资源包均弹窗选择目标实例
+            If {"zip", "rar", "mrpack"}.Any(Function(t) t = Extension) Then
+                If Extension = "rar" Then
+                    Hint("PCL Linking 无法处理 rar 格式的压缩包，请在解压后重新压缩为 zip 格式再试！", HintType.Red)
+                    Return
+                End If
+                If Extension = "mrpack" Then
+                    Hint("正在读取整合包……")
+                    Try
+                        ModpackInstall(FilePath)
+                        RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.TaskManager))
+                    Catch ex As Exception
+                        If Not ex.IsCanceled Then Hint($"安装整合包失败：{ex.Message}", HintType.Red)
+                    End Try
+                    Return
+                End If
+                Dim WorldTopFolder As String = ""
+                Dim ZipKind = SniffZipDropKind(FilePath, WorldTopFolder)
+                Select Case ZipKind
+                    Case "modpack"
+                        Hint("正在读取整合包……")
+                        Try
+                            ModpackInstall(FilePath)
+                            RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.TaskManager))
+                            Return
+                        Catch ex As Exception
+                            If ex.IsCanceled Then Return
+                        End Try
+                    Case "save"
+                        Dim TargetInst = PickTargetInstanceForDrag("世界存档")
+                        If TargetInst Is Nothing Then Return
+                        Dim WorldName = If(String.IsNullOrWhiteSpace(WorldTopFolder), Path.GetFileNameWithoutExtension(FilePath), WorldTopFolder)
+                        Dim SavesDir = Path.Combine(TargetInst.PathIndie, "saves")
+                        Dim DestWorld = Path.Combine(SavesDir, WorldName)
+                        If Directory.Exists(DestWorld) Then
+                            If MyMsgBox($"实例「{TargetInst.Name}」已存在同名存档「{WorldName}」，是否覆盖？", "覆盖确认", "覆盖", "取消", IsWarn:=True) <> 1 Then Return
+                            Directory.Delete(DestWorld, True)
+                        End If
+                        If String.IsNullOrWhiteSpace(WorldTopFolder) Then
+                            ZipSafetyCore.ExtractZipFileSafely(FilePath, DestWorld, 20000, 2L * 1024 * 1024 * 1024)
+                        Else
+                            ZipSafetyCore.ExtractZipFileSafely(FilePath, SavesDir, 20000, 2L * 1024 * 1024 * 1024)
+                        End If
+                        Hint($"已将存档「{WorldName}」导入至实例「{TargetInst.Name}」！", HintType.Green)
+                        Return
+                    Case "shader"
+                        Dim TargetInst = PickTargetInstanceForDrag("光影包")
+                        If TargetInst Is Nothing Then Return
+                        CopyDraggedFilesToSubfolder({FilePath}, TargetInst, "shaderpacks", "光影包")
+                        Return
+                    Case "datapack"
+                        Dim TargetInst = PickTargetInstanceForDrag("数据包")
+                        If TargetInst Is Nothing Then Return
+                        Dim SavesDir = Path.Combine(TargetInst.PathIndie, "saves")
+                        Dim Worlds = If(Directory.Exists(SavesDir), Directory.GetDirectories(SavesDir).Select(Function(d) Path.GetFileName(d)).OrderBy(Function(n) n).ToList(), New List(Of String))
+                        If Not Worlds.Any() Then
+                            Hint($"实例「{TargetInst.Name}」下还没有任何世界存档，请先进入游戏创建世界后再安装数据包！", HintType.Red)
+                            Return
+                        End If
+                        Dim WorldIdx As Integer? = Nothing
+                        RunInUiWait(
+                            Sub()
+                                Dim Choices = Worlds.Select(Function(w, idx) CType(New MyListItem With {.Title = w, .Type = MyListItem.CheckType.RadioBox, .Checked = (idx = 0)}, IMyRadio)).ToList()
+                                WorldIdx = MyMsgBoxSelect(Choices, $"选择目标存档（实例：{TargetInst.Name}）", "安装到此存档", "取消")
+                            End Sub)
+                        If Not WorldIdx.HasValue OrElse WorldIdx.Value < 0 OrElse WorldIdx.Value >= Worlds.Count Then Return
+                        Dim DpDir = Path.Combine(SavesDir, Worlds(WorldIdx.Value), "datapacks")
+                        Directory.CreateDirectory(DpDir)
+                        File.Copy(FilePath, Path.Combine(DpDir, Path.GetFileName(FilePath)), True)
+                        Hint($"已将数据包安装至「{TargetInst.Name} / {Worlds(WorldIdx.Value)}」！", HintType.Green)
+                        Return
+                    Case "resourcepack"
+                        Dim TargetInst = PickTargetInstanceForDrag("资源包")
+                        If TargetInst Is Nothing Then Return
+                        CopyDraggedFilesToSubfolder({FilePath}, TargetInst, "resourcepacks", "资源包")
+                        Return
+                End Select
+                '未知 zip 继续尝试作为整合包安装
                 Hint("正在读取压缩包……")
                 Try
                     Logger.Info("文件为压缩包，尝试作为整合包安装")
@@ -1145,13 +1408,7 @@ Public Class FormMain
                     Return
                 Catch ex As Exception
                     If ex.IsCanceled Then Return
-                    '安装失败，继续往后尝试
                 End Try
-            End If
-            'RAR 处理
-            If Extension = "rar" Then
-                Hint("PCL Linking 无法处理 rar 格式的压缩包，请在解压后重新压缩为 zip 格式再试！", HintType.Red)
-                Return
             End If
             '错误报告分析
             Try
@@ -1167,6 +1424,10 @@ Public Class FormMain
             End Try
             '未知操作
             Hint("PCL Linking 无法确定适合的操作……", HintType.Red)
+            Catch exDrag As Exception
+                Logger.Warn(exDrag, "文件拖拽处理失败")
+                Hint($"拖拽安装失败：{exDrag.Message}", HintType.Red)
+            End Try
         End Sub, "文件拖拽")
     End Sub
 
@@ -1268,11 +1529,11 @@ Public Class FormMain
         ''' </summary>
         Friends = 4
         ''' <summary>
-        ''' 百宝箱。
+        ''' 实用工具集。
         ''' </summary>
         Tools = 5
         ''' <summary>
-        ''' 使用帮助与功能指南（已并入百宝箱，保留枚举值以兼容旧入口）。
+        ''' 使用帮助与功能指南（已并入实用工具集，保留枚举值以兼容旧入口）。
         ''' </summary>
         Help = 6
         ''' <summary>
@@ -1563,7 +1824,7 @@ Public Class FormMain
                 Case PageType.Friends '好友与私信
                     If FrmFriends Is Nothing Then FrmFriends = New PageFriends
                     PageChangeAnim(New MyPageLeft, FrmFriends)
-                Case PageType.Tools '百宝箱
+                Case PageType.Tools '实用工具集
                     If FrmToolsLeft Is Nothing Then FrmToolsLeft = New PageToolsLeft
                     PageChangeAnim(FrmToolsLeft, FrmToolsLeft.PageGet(SubType))
                 Case PageType.Help '使用帮助（独立顶部栏页面）
@@ -1848,9 +2109,6 @@ Public Class FormMain
                                                   If CurrentActiveWeather <> ActiveMode Then
                                                       CurrentActiveWeather = ActiveMode
                                                       ThemeRefresh()
-                                                  End If
-                                                  If FrmSetupUI IsNot Nothing Then
-                                                      FrmSetupUI.SyncPreviewWithActiveWeather(ActiveMode, Label)
                                                   End If
                                               End Sub
                 }

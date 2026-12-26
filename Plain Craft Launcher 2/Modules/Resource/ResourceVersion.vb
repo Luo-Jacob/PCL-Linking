@@ -540,7 +540,7 @@ Public Class ResourceVersion
                         .ResourceType = ResourceTypes.DataPack,
                         .Id = $"smithed:{DocId}@{VerName}",
                         .Version = VerName,
-                        .Display = $"{TargetProject.RawName} {VerName}" & If(Not String.IsNullOrWhiteSpace(RpUrl), " [附带配套材质包]", ""),
+                        .Display = $"{TargetProject.RawName} {VerName}" & If(Not String.IsNullOrWhiteSpace(RpUrl), " [附带配套资源包]", ""),
                         .FileName = SanitizeFileName($"{TargetProject.Slug}-{VerName}.zip"),
                         .ReleaseDate = TargetProject.LastUpdate,
                         .ReleaseType = RelType,

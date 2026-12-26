@@ -62,7 +62,7 @@ Public Module OptionsTemplateCore
     End Function
 
     ''' <summary>
-    ''' 将模板键值安全合并到目标实例的 options.txt 内容中（保留实例原有的材质包与服务器等独有字段）。
+    ''' 将模板键值安全合并到目标实例的 options.txt 内容中（保留实例原有的资源包与服务器等独有字段）。
     ''' </summary>
     Public Function MergeTemplateIntoOptionsText(ExistingContent As String, TemplateContent As String) As (MergedText As String, UpdatedCount As Integer)
         Dim TemplateMap As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)

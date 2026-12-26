@@ -60,7 +60,7 @@ Public Module ResourceBatchUpdaterCore
 
         Dim Buckets As (Category As String, DirPath As String, Exts As String(), LoadersFilter As String())() = {
             ("Mod", Path.Combine(Instance.PathIndie, "mods"), {".jar"}, Loaders),
-            ("材质包", Path.Combine(Instance.PathIndie, "resourcepacks"), {".zip"}, {"minecraft"}),
+            ("资源包", Path.Combine(Instance.PathIndie, "resourcepacks"), {".zip"}, {"minecraft"}),
             ("光影包", Path.Combine(Instance.PathIndie, "shaderpacks"), {".zip"}, {"iris", "optifine", "minecraft"})
         }
 
@@ -68,7 +68,7 @@ Public Module ResourceBatchUpdaterCore
         Dim LastNetworkErrorMsg As String = ""
         Dim HashReadErrorCount As Integer = 0
         Dim CheckedFileCount As Integer = 0
-        Using Client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(18)}
+        Using Client As New HttpClient(ModNet.BuildConfiguredHandler(UseCookies:=False)) With {.Timeout = TimeSpan.FromSeconds(18)}
             Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/1.3 (UpdateChecker)")
             For Each Bucket In Buckets
                 If Not Directory.Exists(Bucket.DirPath) Then Continue For
@@ -99,14 +99,16 @@ Public Module ResourceBatchUpdaterCore
                             {"loaders", New JArray(Bucket.LoadersFilter)},
                             {"game_versions", New JArray(New String() {McVer})}
                         }
-                        Dim Content As New StringContent(PayloadObj.ToString(Formatting.None), Encoding.UTF8, "application/json")
-                        Dim Resp = Client.PostAsync("https://api.modrinth.com/v2/version_files/update", Content).GetAwaiter().GetResult()
-                        If Not Resp.IsSuccessStatusCode Then
-                            HadNetworkError = True
-                            LastNetworkErrorMsg = $"HTTP {CInt(Resp.StatusCode)} ({Resp.ReasonPhrase})"
-                            Continue For
-                        End If
-                        Dim Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        Dim Body As String
+                        Using Content As New StringContent(PayloadObj.ToString(Formatting.None), Encoding.UTF8, "application/json"),
+                              Resp = Client.PostAsync("https://api.modrinth.com/v2/version_files/update", Content).GetAwaiter().GetResult()
+                            If Not Resp.IsSuccessStatusCode Then
+                                HadNetworkError = True
+                                LastNetworkErrorMsg = $"HTTP {CInt(Resp.StatusCode)} ({Resp.ReasonPhrase})"
+                                Continue For
+                            End If
+                            Body = Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        End Using
                         Dim Root = JObject.Parse(Body)
                         Dim MatchProjectIds As New List(Of String)
                         Dim RawMatches As New List(Of (OldHash As String, LocalPath As String, VerObj As JObject))
@@ -185,7 +187,7 @@ Public Module ResourceBatchUpdaterCore
         Dim Updated As Integer = 0
         Dim Failed As New List(Of String)
         If Candidates Is Nothing Then Return (0, Failed)
-        Using Client As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(45)}
+        Using Client As New HttpClient(ModNet.BuildConfiguredHandler(UseCookies:=False)) With {.Timeout = TimeSpan.FromSeconds(120)}
             Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/1.3 (BatchUpdater)")
             For Each C In Candidates
                 If C Is Nothing OrElse String.IsNullOrWhiteSpace(C.DownloadUrl) OrElse String.IsNullOrWhiteSpace(C.LocalFilePath) Then Continue For
@@ -198,18 +200,40 @@ Public Module ResourceBatchUpdaterCore
                 Dim MovedDestToBak As Boolean = False
                 Try
                     Directory.CreateDirectory(Dir)
-                    Dim Bytes = Client.GetByteArrayAsync(DlSourceModGet(C.DownloadUrl)).GetAwaiter().GetResult()
-                    If Bytes Is Nothing OrElse Bytes.Length < 128 Then Throw New InvalidDataException("下载的文件为空或损坏")
+                    Dim MirrorUrl = DlSourceModGet(C.DownloadUrl)
+                    Dim CandidateUrls = New List(Of String) From {MirrorUrl}
+                    If Not String.Equals(MirrorUrl, C.DownloadUrl, StringComparison.OrdinalIgnoreCase) Then
+                        CandidateUrls.Add(C.DownloadUrl)
+                    End If
+                    Dim DownloadedOk As Boolean = False
+                    Dim LastDlEx As Exception = Nothing
+                    Dim ActualSize As Long = 0
+                    For Each DlUrl In CandidateUrls
+                        Try
+                            Using Resp = Client.GetAsync(DlUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult()
+                                Resp.EnsureSuccessStatusCode()
+                                Using Rs = Resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult(),
+                                      Fs As New FileStream(TempPath, FileMode.Create, FileAccess.Write, FileShare.None)
+                                    Rs.CopyTo(Fs)
+                                    ActualSize = Fs.Length
+                                End Using
+                            End Using
+                            DownloadedOk = True
+                            Exit For
+                        Catch dlEx As Exception
+                            LastDlEx = dlEx
+                            Try : If File.Exists(TempPath) Then File.Delete(TempPath)
+                            Catch : End Try
+                        End Try
+                    Next
+                    If Not DownloadedOk Then Throw If(LastDlEx, New IOException("下载失败"))
+                    If ActualSize < 128 Then Throw New InvalidDataException("下载的文件为空或损坏")
                     If Not String.IsNullOrWhiteSpace(C.ExpectedSha1) Then
-                        Dim ActualSha1 As String
-                        Using Sha = SHA1.Create()
-                            ActualSha1 = BitConverter.ToString(Sha.ComputeHash(Bytes)).Replace("-", "").ToLowerInvariant()
-                        End Using
+                        Dim ActualSha1 = ComputeFileSha1Lower(TempPath)
                         If Not String.Equals(ActualSha1, C.ExpectedSha1.Trim(), StringComparison.OrdinalIgnoreCase) Then
                             Throw New InvalidDataException("下载文件 SHA-1 校验不匹配，已拒绝覆盖原文件")
                         End If
                     End If
-                    File.WriteAllBytes(TempPath, Bytes)
                     If File.Exists(C.LocalFilePath) Then
                         If File.Exists(BakPath) Then File.Delete(BakPath)
                         File.Move(C.LocalFilePath, BakPath)
@@ -282,7 +306,7 @@ Public Module ResourceBatchUpdaterCore
                     Panel.Children.Add(ScrollHost)
                     Dim Confirmed As Boolean = False
                     Dim Dlg As New Window With {
-                        .Title = "Mod / 材质包批量更新检测中心",
+                        .Title = "Mod / 资源包批量更新检测中心",
                         .Width = 560,
                         .SizeToContent = SizeToContent.Height,
                         .WindowStartupLocation = WindowStartupLocation.CenterOwner,

@@ -127,7 +127,7 @@ Public Class PageDownloadResourceDetail
             Case ResourceTypes.Any
                 Results = Results.Where(Function(r) r.ResourceType <> ResourceTypes.Plugin).ToList
             Case ResourceTypes.Shader, ResourceTypes.ResourcePack
-                '不筛选光影和材质包，否则原版光影会因为是材质包格式而被过滤（#6473）
+                '不筛选光影和资源包，否则原版光影会因为是资源包格式而被过滤（#6473）
             Case Else
                 Results = Results.Where(Function(r) r.ResourceType.HasFlagF(TargetResourceType)).ToList
         End Select
@@ -342,7 +342,7 @@ GroupDone:
         Dim EnableAutoDepMode = Settings.Get(Of Boolean)("ToolDownloadAutoDeps")
         If (EnableAutoDepMode AndAlso (Dependences.Any() OrElse OptionalDeps.Any())) OrElse (Not EnableAutoDepMode AndAlso Dependences.Any()) Then
             If Not EnableAutoDepMode Then
-                '默认保持原版 PCL 简洁前置展示（仅当在设置中开启自动前置/一键下载前置时才展示增强操作栏）
+                '默认保持原版 PCL 简洁前置展示（仅当在设置中开启自动前置/自动安装依赖时才展示增强操作栏）
                 Stack.Children.Add(New TextBlock With {.Text = LocalizationCore.TranslateText("前置 Mod"), .FontSize = 14, .HorizontalAlignment = HorizontalAlignment.Left, .Margin = New Thickness(6, 2, 0, 5)})
                 For Each Dep In Dependences
                     Stack.Children.Add(ResourceProject.Cache(Dep).ToResourceItem(False, False))
@@ -512,7 +512,7 @@ GroupDone:
             Return
         End If
         Dim InCart = DownloadCartCore.Contains(Project)
-        BtnIntroAddCart.Text = LocalizationCore.TranslateText(If(InCart, "已在待装清单", "加入待装清单"))
+        BtnIntroAddCart.Text = LocalizationCore.TranslateText(If(InCart, "已在下载队列", "加入下载队列"))
         BtnIntroAddCart.Visibility = If(TargetResourceType = ResourceTypes.Mod OrElse TargetResourceType = ResourceTypes.ResourcePack OrElse
                                         TargetResourceType = ResourceTypes.Shader OrElse TargetResourceType = ResourceTypes.DataPack OrElse
                                         TargetResourceType = ResourceTypes.Any, Visibility.Visible, Visibility.Collapsed)
@@ -1037,7 +1037,7 @@ GroupDone:
                 Select Case File.ResourceType
                     Case ResourceTypes.ModPack : Desc = "整合包"
                     Case ResourceTypes.Mod : Desc = "Mod "
-                    Case ResourceTypes.ResourcePack : Desc = "材质包"
+                    Case ResourceTypes.ResourcePack : Desc = "资源包"
                     Case ResourceTypes.Shader : Desc = "光影包"
                     Case ResourceTypes.DataPack : Desc = "数据包"
                     Case ResourceTypes.Plugin : Desc = "服务端插件"
@@ -1312,7 +1312,7 @@ GroupDone:
         If Project Is Nothing Then Return
         Dim Added = DownloadCartCore.ToggleItem(Project, If(TargetResourceType = ResourceTypes.Any, Project.Types, TargetResourceType))
         RefreshIntroCartButton()
-        Hint(If(Added, $"已将「{Project.TranslatedName}」加入批量待装清单！", $"已将「{Project.TranslatedName}」移出待装清单"), If(Added, HintType.Green, HintType.Blue))
+        Hint(If(Added, $"已将「{Project.TranslatedName}」加入批量下载队列！", $"已将「{Project.TranslatedName}」移出下载队列"), If(Added, HintType.Green, HintType.Blue))
     End Sub
 
     Private Sub BtnIntroShareFriend_Click(sender As Object, e As EventArgs) Handles BtnIntroShareFriend.Click

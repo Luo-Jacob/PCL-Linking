@@ -52,10 +52,11 @@ Public Class PageInstanceOverall
         Dim IsPinned = Settings.Get(Of Boolean)("VersionPinned", Instance:=PageInstanceLeft.Instance)
         If BtnDisplayPin IsNot Nothing Then BtnDisplayPin.Text = LocalizationCore.TranslateText(If(IsPinned, "已置顶 ★", "置顶收藏"))
         Dim TagSuffix = If(String.IsNullOrEmpty(TagsRaw), "", $"  ·  标签：{TagsRaw}")
+        Dim StartupSuffix = If(PtRec IsNot Nothing AndAlso PtRec.LastStartupSeconds > 0, $"  ·  上次启动：{PtRec.LastStartupSeconds:0.#}s", "")
         If PtRec Is Nothing Then
-            LabPlaytimeSummary.Text = "累计游玩：0 分钟  ·  有效启动：0 次  ·  最近：尚未游玩" & TagSuffix
+            LabPlaytimeSummary.Text = "累计游玩：0 分钟  ·  有效启动：0 次  ·  最近：尚未游玩" & StartupSuffix & TagSuffix
         Else
-            LabPlaytimeSummary.Text = $"累计游玩：{ModPlaytime.FormatDuration(PtRec.TotalSeconds)}  ·  有效启动：{PtRec.SessionCount} 次  ·  最近：{ModPlaytime.FormatLastPlayed(PtRec.LastPlayedUtc)}{TagSuffix}"
+            LabPlaytimeSummary.Text = $"累计游玩：{ModPlaytime.FormatDuration(PtRec.TotalSeconds)}  ·  有效启动：{PtRec.SessionCount} 次  ·  最近：{ModPlaytime.FormatLastPlayed(PtRec.LastPlayedUtc)}{StartupSuffix}{TagSuffix}"
         End If
 
         AniControlEnabled -= 1
@@ -386,7 +387,7 @@ Public Class PageInstanceOverall
         End Sub, "Instance Diff")
     End Sub
 
-    '一键瘦身清理
+    '清理缓存与冗余文件
     Private Sub BtnManageInstanceSlim_Click() Handles BtnManageInstanceSlim.Click
         Dim CurInst = PageInstanceLeft.Instance
         If CurInst Is Nothing Then Return
@@ -440,7 +441,7 @@ Public Class PageInstanceOverall
                         Dim CatBytes = Cat.Files.Sum(Function(f) f.Length)
                         Sb.AppendLine($"• {Cat.Label}：{Cat.Files.Count} 个文件（{StringUtils.FormatByteSize(CatBytes)}）")
                     Next
-                    If MyMsgBox(Sb.ToString().TrimEnd(), "确认一键瘦身清理", "立即清理释放空间", "取消") <> 1 Then Return
+                    If MyMsgBox(Sb.ToString().TrimEnd(), "确认清理缓存与冗余文件", "立即清理释放空间", "取消") <> 1 Then Return
 
                     Dim DeletedFiles As Integer = 0
                     Dim FreedBytes As Long = 0
@@ -458,7 +459,7 @@ Public Class PageInstanceOverall
                     Hint($"清理完成：已删除 {DeletedFiles} 个冗余文件，释放 {StringUtils.FormatByteSize(FreedBytes)}！", HintType.Green)
                 End Sub)
             Catch ex As Exception
-                Logger.Warn(ex, "实例一键瘦身清理失败")
+                Logger.Warn(ex, "实例清理缓存与冗余文件失败")
                 RunInUi(
                 Sub()
                     BtnManageInstanceSlim.IsEnabled = True
@@ -545,7 +546,7 @@ Public Class PageInstanceOverall
             Dim SavesFolder = DirectoryUtils.GetInfo(PageInstanceLeft.Instance.PathIndie & "saves\")
             Dim SaveEntries = If(IsHintIndie AndAlso SavesFolder.Exists, SavesFolder.EnumerateDirectories.OrderByDescending(Function(Save) Save.LastWriteTime).Select(Function(Save) $"{Save.Name}（上次修改：{StringUtils.FormatTimeSpan(Save.LastWriteTime - Date.Now, False)}）").ToList, New List(Of String))
             Select Case MyMsgBox($"你确定要{If(IsShiftPressed, "永久", "")}删除实例 {PageInstanceLeft.Instance.Name} 吗？" &
-                        If(IsHintIndie, vbCrLf & "该实例对应的存档、材质包、Mod 等文件也将被一并删除！" &
+                        If(IsHintIndie, vbCrLf & "该实例对应的存档、资源包、Mod 等文件也将被一并删除！" &
                             If(SaveEntries.Any, vbCrLf & vbCrLf & "这会删除以下存档：" & vbCrLf & "· " & SaveEntries.Join(vbCrLf & "· "), ""), ""),
                         "实例删除确认", , "取消",, IsHintIndie OrElse IsShiftPressed)
                 Case 1
@@ -678,6 +679,181 @@ Public Class PageInstanceOverall
         Catch ex As Exception
             Logger.Warn(ex, $"检测实例按键冲突失败（{PageInstanceLeft.Instance?.Name}）")
             Hint($"按键冲突检测失败：{ex.Message}", HintType.Red)
+        End Try
+    End Sub
+
+    '跨实例迁移组件（支持跨版本/跨加载器通过 Modrinth 自动匹配下载对应新版 Mod）
+    Private Sub BtnManageMigrateAssets_Click() Handles BtnManageMigrateAssets.Click
+        Try
+            Dim TargetInst = PageInstanceLeft.Instance
+            If TargetInst Is Nothing Then Return
+            If Not TargetInst.IsLoaded Then TargetInst.Load()
+            Dim Others = McInstanceList.Values.SelectMany(Function(l) l).Distinct().
+                Where(Function(i) i <> TargetInst).OrderBy(Function(i) i.Name).ToList()
+            If Not Others.Any() Then
+                Hint("当前没有其他可作为迁移来源的游戏实例！", HintType.Blue)
+                Return
+            End If
+            Dim SrcChoices = Others.Select(Function(i, idx) CType(New MyListItem With {
+                .Title = i.Name,
+                .Info = $"MC {i.Version.VanillaName} · {i.Version.ModLoaders}",
+                .Type = MyListItem.CheckType.RadioBox,
+                .Checked = (idx = 0)
+            }, IMyRadio)).ToList()
+            Dim SrcIdx = MyMsgBoxSelect(SrcChoices, $"选择迁移来源实例（目标：{TargetInst.Name}）", "下一步", "取消")
+            If Not SrcIdx.HasValue OrElse SrcIdx.Value < 0 OrElse SrcIdx.Value >= Others.Count Then Return
+            Dim SourceInst = Others(SrcIdx.Value)
+            If Not SourceInst.IsLoaded Then SourceInst.Load()
+
+            Dim CatChoices As New List(Of IMyRadio) From {
+                New MyListItem With {.Title = "全部（Mod + 资源包 + 光影包）", .Type = MyListItem.CheckType.RadioBox, .Checked = True},
+                New MyListItem With {.Title = "仅 Mod 模组", .Type = MyListItem.CheckType.RadioBox},
+                New MyListItem With {.Title = "仅资源包与光影包", .Type = MyListItem.CheckType.RadioBox}
+            }
+            Dim CatIdx = MyMsgBoxSelect(CatChoices, "选择要迁移的组件类别", "开始迁移", "取消")
+            If Not CatIdx.HasValue Then Return
+            Dim DoMods = (CatIdx.Value = 0 OrElse CatIdx.Value = 1)
+            Dim DoPacks = (CatIdx.Value = 0 OrElse CatIdx.Value = 2)
+
+            Dim SameEnv = String.Equals(SourceInst.Version.VanillaName, TargetInst.Version.VanillaName, StringComparison.OrdinalIgnoreCase) AndAlso
+                          (SourceInst.Version.ModLoaders = TargetInst.Version.ModLoaders)
+            Hint($"正在从「{SourceInst.Name}」迁移组件至「{TargetInst.Name}」…", HintType.Blue)
+
+            RunInNewThread(
+            Sub()
+                Dim CopiedPacks As Integer = 0
+                Dim CopiedMods As Integer = 0
+                Dim UnmatchedMods As Integer = 0
+                Dim DownloadFiles As New List(Of NetFile)
+                Try
+                    If DoPacks Then
+                        For Each SubName In {"resourcepacks", "shaderpacks"}
+                            Dim SrcDir = IO.Path.Combine(SourceInst.PathIndie, SubName)
+                            Dim DstDir = IO.Path.Combine(TargetInst.PathIndie, SubName)
+                            If Not IO.Directory.Exists(SrcDir) Then Continue For
+                            IO.Directory.CreateDirectory(DstDir)
+                            For Each Fp In IO.Directory.GetFiles(SrcDir)
+                                Dim DstPath = IO.Path.Combine(DstDir, IO.Path.GetFileName(Fp))
+                                If IO.File.Exists(DstPath) Then Continue For
+                                IO.File.Copy(Fp, DstPath, False)
+                                CopiedPacks += 1
+                            Next
+                        Next
+                    End If
+
+                    If DoMods Then
+                        Dim SrcModsDir = IO.Path.Combine(SourceInst.PathIndie, "mods")
+                        Dim DstModsDir = IO.Path.Combine(TargetInst.PathIndie, "mods")
+                        If IO.Directory.Exists(SrcModsDir) Then
+                            IO.Directory.CreateDirectory(DstModsDir)
+                            Dim SrcJars = IO.Directory.GetFiles(SrcModsDir, "*.jar")
+                            If SameEnv Then
+                                Dim UseCas = Settings.Get(Of Boolean)("ToolModCasPool")
+                                For Each Fp In SrcJars
+                                    Dim DstPath = IO.Path.Combine(DstModsDir, IO.Path.GetFileName(Fp))
+                                    If IO.File.Exists(DstPath) Then Continue For
+                                    If UseCas Then
+                                        Try
+                                            ModHardlinkPoolCore.InstallModFromLibrary(Fp, DstModsDir, True, IO.Path.Combine(McFolderSelected, "PCL Linking", "ModPool"))
+                                        Catch
+                                            IO.File.Copy(Fp, DstPath, False)
+                                        End Try
+                                    Else
+                                        IO.File.Copy(Fp, DstPath, False)
+                                    End If
+                                    CopiedMods += 1
+                                Next
+                            Else
+                                '跨版本/跨加载器：通过 Modrinth SHA-1 批量接口匹配目标版本兼容 Mod
+                                Dim LoaderNames As New List(Of String)
+                                If TargetInst.Version.ModLoaders.HasFlagF(ModLoaders.NeoForge) Then LoaderNames.Add("neoforge")
+                                If TargetInst.Version.ModLoaders.HasFlagF(ModLoaders.Fabric) Then LoaderNames.Add("fabric")
+                                If TargetInst.Version.ModLoaders.HasFlagF(ModLoaders.Quilt) Then LoaderNames.Add("quilt")
+                                If TargetInst.Version.ModLoaders.HasFlagF(ModLoaders.Forge) Then LoaderNames.Add("forge")
+                                If Not LoaderNames.Any() Then LoaderNames.Add("fabric")
+
+                                Dim HashToName As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+                                Using Sha = Security.Cryptography.SHA1.Create()
+                                    For Each Fp In SrcJars
+                                        Try
+                                            Using Fs = New IO.FileStream(Fp, IO.FileMode.Open, IO.FileAccess.Read, IO.FileShare.ReadWrite)
+                                                Dim H = BitConverter.ToString(Sha.ComputeHash(Fs)).Replace("-", "").ToLowerInvariant()
+                                                If Not HashToName.ContainsKey(H) Then HashToName(H) = IO.Path.GetFileName(Fp)
+                                            End Using
+                                        Catch
+                                        End Try
+                                    Next
+                                End Using
+
+                                Dim MatchedHashes As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                                Using Client As New Net.Http.HttpClient(ModNet.BuildConfiguredHandler(UseCookies:=False)) With {.Timeout = TimeSpan.FromSeconds(20)}
+                                    Client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "PCL-Linking/1.4 (CrossInstanceMigrate)")
+                                    Dim AllHashes = HashToName.Keys.ToList()
+                                    For Offset As Integer = 0 To AllHashes.Count - 1 Step 100
+                                        Try
+                                            Dim Batch = AllHashes.Skip(Offset).Take(100).ToArray()
+                                            Dim PayloadObj As New JObject From {
+                                                {"hashes", New JArray(Batch)},
+                                                {"algorithm", "sha1"},
+                                                {"loaders", New JArray(LoaderNames)},
+                                                {"game_versions", New JArray(New String() {TargetInst.Version.VanillaName})}
+                                            }
+                                            Using Content As New Net.Http.StringContent(PayloadObj.ToString(Newtonsoft.Json.Formatting.None), Text.Encoding.UTF8, "application/json"),
+                                                  Resp = Client.PostAsync("https://api.modrinth.com/v2/version_files/update", Content).GetAwaiter().GetResult()
+                                                If Not Resp.IsSuccessStatusCode Then Continue For
+                                                Dim Root = JObject.Parse(Resp.Content.ReadAsStringAsync().GetAwaiter().GetResult())
+                                                For Each Prop In Root.Properties()
+                                                    Dim VerObj = TryCast(Prop.Value, JObject)
+                                                    Dim FilesArr = TryCast(VerObj?("files"), JArray)
+                                                    Dim Primary = If(FilesArr?.OfType(Of JObject)().FirstOrDefault(Function(x) If(x("primary")?.ToObject(Of Boolean)(), False)),
+                                                                     FilesArr?.OfType(Of JObject)().FirstOrDefault())
+                                                    If Primary Is Nothing Then Continue For
+                                                    Dim OfficialUrl = If(Primary("url")?.ToString(), "")
+                                                    Dim NewFileName = IO.Path.GetFileName(If(Primary("filename")?.ToString(), ""))
+                                                    If String.IsNullOrWhiteSpace(OfficialUrl) OrElse String.IsNullOrWhiteSpace(NewFileName) Then Continue For
+                                                    Dim DstPath = IO.Path.Combine(DstModsDir, NewFileName)
+                                                    MatchedHashes.Add(Prop.Name)
+                                                    If IO.File.Exists(DstPath) Then Continue For
+                                                    Dim Urls = DlOrderModFileUrls({OfficialUrl}, {DlSourceModGet(OfficialUrl)})
+                                                    Dim ExpectedSha1 = If(Primary("hashes")?("sha1")?.ToString(), "")
+                                                    Dim Checker = If(String.IsNullOrEmpty(ExpectedSha1), Nothing, New FileChecker With {.Hash = ExpectedSha1})
+                                                    DownloadFiles.Add(New NetFile(Urls, DstPath, Checker))
+                                                Next
+                                            End Using
+                                        Catch exBatch As Exception
+                                            Logger.Warn(exBatch, $"跨版本迁移 Mod 批次查询失败（offset={Offset}）")
+                                        End Try
+                                    Next
+                                End Using
+                                UnmatchedMods = Math.Max(0, HashToName.Count - MatchedHashes.Count)
+                            End If
+                        End If
+                    End If
+
+                    If DownloadFiles.Any() Then
+                        RunInUi(Sub()
+                                    Dim DlLoader As New LoaderDownload($"跨版本迁移 Mod（{TargetInst.Name}）", DownloadFiles)
+                                    Dim Combo As New LoaderCombo(Of Integer)($"跨版本迁移 Mod（{TargetInst.Name}）", New List(Of LoaderBase) From {DlLoader})
+                                    Combo.Start()
+                                    LoaderTaskbarAdd(Combo)
+                                    FrmMain.BtnExtraDownload?.ShowRefresh()
+                                    FrmMain.PageChange(FormMain.PageType.TaskManager)
+                                End Sub)
+                    End If
+
+                    Dim Summary = $"迁移完成（{SourceInst.Name} → {TargetInst.Name}）：" & vbCrLf &
+                                  If(DoPacks, $"• 复制资源包/光影包：{CopiedPacks} 个" & vbCrLf, "") &
+                                  If(DoMods AndAlso SameEnv, $"• 直接复制兼容 Mod：{CopiedMods} 个" & vbCrLf, "") &
+                                  If(DoMods AndAlso Not SameEnv, $"• 匹配并加入下载队列的新版 Mod：{DownloadFiles.Count} 个" & vbCrLf & $"• Modrinth 暂无对应版本/加载器（已跳过）：{UnmatchedMods} 个" & vbCrLf, "")
+                    RunInUi(Sub() MyMsgBox(Summary.TrimEnd(), "跨实例迁移组件", "确定"))
+                Catch ex As Exception
+                    Logger.Warn(ex, "跨实例迁移组件失败")
+                    RunInUi(Sub() Hint($"迁移组件失败：{ex.Message}", HintType.Red))
+                End Try
+            End Sub, "Cross-Instance Asset Migration")
+        Catch ex As Exception
+            Logger.Warn(ex, "初始化跨实例迁移组件失败")
+            Hint($"迁移失败：{ex.Message}", HintType.Red)
         End Try
     End Sub
 

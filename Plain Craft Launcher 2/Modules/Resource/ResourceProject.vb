@@ -262,7 +262,7 @@ Public Class ResourceProject
                         Case 4480 : Tags.Add("基于地图")
                         Case 4481 : Tags.Add("轻量")
                         Case 4482 : Tags.Add("大型")
-                            '材质包
+                            '资源包
                         Case 403 : Tags.Add("原版风")
                         Case 400 : Tags.Add("写实风")
                         Case 401 : Tags.Add("现代风")
@@ -277,7 +277,7 @@ Public Class ResourceProject
                         Case 396 : Tags.Add("128x")
                         Case 397 : Tags.Add("256x")
                         Case 398 : Tags.Add("超高清")
-                        Case 5193 : Tags.Add("数据包") '有这个 Tag 的项会从材质包请求中被移除
+                        Case 5193 : Tags.Add("数据包") '有这个 Tag 的项会从资源包请求中被移除
                             '光影包
                         Case 6553 : Tags.Add("写实风")
                         Case 6554 : Tags.Add("幻想风")
@@ -1112,7 +1112,7 @@ Public Class ResourceProject
                         Case "quests" : Tags.Add("任务")
                         Case "kitchen-sink" : Tags.Add("水槽包")
                         Case "lightweight" : Tags.Add("轻量")
-                            '材质包
+                            '资源包
                         Case "simplistic" : Tags.Add("简洁")
                         Case "combat" : Tags.Add("战斗")
                         Case "tweaks" : Tags.Add("改良")

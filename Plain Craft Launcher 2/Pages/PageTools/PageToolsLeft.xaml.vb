@@ -44,7 +44,7 @@ Public Class PageToolsLeft
             PageChangeRun(PageGet(ID))
             PageID = ID
         Catch ex As Exception
-            Logger.Error(ex, $"切换百宝箱分页面失败（ID {ID}）")
+            Logger.Error(ex, $"切换实用工具集分页面失败（ID {ID}）")
         Finally
             AniControlEnabled -= 1
         End Try

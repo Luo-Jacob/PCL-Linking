@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Plain Craft Launcher 2\Plain Craft Launcher 2.vbproj" />
+    <ProjectReference Include="..\PCLLK.Core\PCLLK.Core.vbproj" />
     <ProjectReference Include="..\PCLCS\PCLCS.csproj" />
     <ProjectReference Include="..\MeloongCore\Shared\MeloongCore.csproj" />
     <ProjectReference Include="..\MeloongCore\Wpf\MeloongCore.Wpf.csproj" />

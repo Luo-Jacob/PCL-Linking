@@ -10,7 +10,7 @@
             <local:MyCard Title="常用配置清单管理" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource ColorBrush2}"
-                               Text="建立多个独立的常用方案，绑定你常用的 Mod、材质包、光影包与数据包。选择目标 Minecraft 版本与加载器后，即可自动校验兼容版本并一键完成游戏与全部资源装配。" />
+                               Text="建立多个独立的常用方案，绑定你常用的 Mod、资源包、光影包与数据包。选择目标 Minecraft 版本与加载器后，即可自动校验兼容版本并一键完成游戏与全部资源装配。" />
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -29,7 +29,7 @@
                         <local:MyButton x:Name="BtnImportPreset" Text="导入清单 (分享码/JSON)" Height="28" Padding="12,0" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnExtractInstancePreset" Text="提取当前实例的配置为清单" Height="28" Padding="12,0" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnExportShareCode" Text="复制分享码" Height="28" Padding="12,0" Margin="0,0,8,4" />
-                        <local:MyButton x:Name="BtnSharePresetFriend" Text="发给好友/群" Height="28" Padding="12,0" Margin="0,0,8,4" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnSharePresetFriend" Text="分享至好友 / 群组" Height="28" Padding="12,0" Margin="0,0,8,4" ColorType="Highlight" />
                         <local:MyButton x:Name="BtnExportJsonFile" Text="导出 JSON 文件" Height="28" Padding="12,0" Margin="0,0,8,4" />
                     </WrapPanel>
                     <local:MyHint x:Name="HintNoPreset" Visibility="Collapsed" Theme="Blue"
@@ -37,7 +37,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardDeploy" Title="选定版本并一键下载配置" Margin="0,0,0,15">
+            <local:MyCard x:Name="CardDeploy" Title="选择版本并部署配置" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -78,7 +78,7 @@
                     <local:MyCheckBox x:Name="CheckAutoFabricApi" Checked="True" Text="使用 Fabric 时自动安装对应版本 Fabric API（推荐）" Margin="0,2,0,10" />
                     <local:MyHint x:Name="HintLoaderCompat" Visibility="Collapsed" Theme="Yellow" Margin="0,0,0,10" />
                     <StackPanel Orientation="Horizontal">
-                        <local:MyButton x:Name="BtnDeployStart" Text="检测兼容性并一键下载装配" MinWidth="200" Height="34" Padding="16,0" ColorType="Highlight" Margin="0,0,14,0" />
+                        <local:MyButton x:Name="BtnDeployStart" Text="校验兼容性并部署" MinWidth="200" Height="34" Padding="16,0" ColorType="Highlight" Margin="0,0,14,0" />
                         <TextBlock x:Name="LabDeployStatus" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" Text="" />
                     </StackPanel>
                 </StackPanel>
@@ -87,7 +87,7 @@
             <local:MyCard x:Name="CardPresetItems" Title="当前清单已添加的资源 (0 项)" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyHint x:Name="HintEmptyItems" Theme="Blue" Margin="0,0,0,6"
-                                  Text="该清单暂未添加任何资源，请在下方搜索并添加 Mod、材质包、光影包或数据包。" />
+                                  Text="该清单暂未添加任何资源，请在下方搜索并添加 Mod、资源包、光影包或数据包。" />
                     <StackPanel x:Name="PanPresetItems" />
                 </StackPanel>
             </local:MyCard>
@@ -112,7 +112,7 @@
                         <TextBlock Grid.Column="3" Text="种类" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <local:MyComboBox Grid.Column="4" x:Name="ComboAddType">
                             <local:MyComboBoxItem Content="Mod" Tag="1" IsSelected="True" />
-                            <local:MyComboBoxItem Content="材质包" Tag="4" />
+                            <local:MyComboBoxItem Content="资源包" Tag="4" />
                             <local:MyComboBoxItem Content="光影包" Tag="8" />
                             <local:MyComboBoxItem Content="数据包" Tag="16" />
                         </local:MyComboBox>

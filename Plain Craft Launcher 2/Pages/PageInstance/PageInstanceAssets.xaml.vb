@@ -16,7 +16,7 @@ Public Class PageInstanceAssets
         Public Property IsShaderPack As Boolean = False
         Public Property IsDiskDisabled As Boolean
         Public Property IsActiveInGame As Boolean
-        Public Property PriorityOrder As Integer '仅针对已激活材质包：0=最高优先级
+        Public Property PriorityOrder As Integer '仅针对已激活资源包：0=最高优先级
         Public Property Description As String = ""
         Public Property PackFormat As Integer = 0
         Public Property SizeBytes As Long = 0
@@ -59,7 +59,7 @@ Public Class PageInstanceAssets
     Private Sub ChkAutoUpdateAssets_Change() Handles ChkAutoUpdateAssets.Change
         If IsUpdatingUiState OrElse PageInstanceLeft.Instance Is Nothing Then Return
         Settings.Set("VersionAdvanceAutoAssetUpdate", ChkAutoUpdateAssets.Checked, Instance:=PageInstanceLeft.Instance)
-        Hint(If(ChkAutoUpdateAssets.Checked, "已开启：启动游戏前将自动更新已知材质包与光影。", "已关闭：启动前自动更新已知材质包与光影。"), HintType.Blue)
+        Hint(If(ChkAutoUpdateAssets.Checked, "已开启：启动游戏前将自动更新已知资源包与光影。", "已关闭：启动前自动更新已知资源包与光影。"), HintType.Blue)
     End Sub
 
     Private Sub BtnRefreshAssets_Click() Handles BtnRefreshAssets.Click
@@ -339,7 +339,7 @@ Public Class PageInstanceAssets
                     StartCheckAssetUpdatesAsync(CurrentGen, ManualHint:=False)
                 End Sub)
             Catch ex As Exception
-                Logger.Warn(ex, "扫描材质包与光影包失败")
+                Logger.Warn(ex, "扫描资源包与光影包失败")
                 RunInUi(Sub()
                             LabRpSummary.Text = "扫描失败：" & ex.Message
                             LabSpSummary.Text = "扫描失败：" & ex.Message
@@ -457,7 +457,7 @@ Public Class PageInstanceAssets
     Private Sub RenderResourcePacks(Entries As List(Of AssetPackEntry))
         PanRpList.Children.Clear()
         Dim ActiveCount = Entries.Where(Function(r) r.IsActiveInGame).Count()
-        LabRpSummary.Text = $"共 {Entries.Count} 个材质包（已加载启用 {ActiveCount} 个，越靠上优先级越高）"
+        LabRpSummary.Text = $"共 {Entries.Count} 个资源包（已加载启用 {ActiveCount} 个，越靠上优先级越高）"
         HintNoRp.Visibility = If(Entries.Count = 0, Visibility.Visible, Visibility.Collapsed)
 
         Dim ActiveList = Entries.Where(Function(r) r.IsActiveInGame).ToList()
@@ -642,7 +642,7 @@ Public Class PageInstanceAssets
                 Current.Insert(0, PackKey)
             End If
             WriteOptionsValue(OptionsPath, "resourcePacks", FormatEnabledResourcePacksLine(Current))
-            Hint(If(Pack.IsActiveInGame, $"已取消加载材质包 {Pack.BaseName}", $"已启用材质包 {Pack.BaseName}（置于最高优先级）"), HintType.Green)
+            Hint(If(Pack.IsActiveInGame, $"已取消加载资源包 {Pack.BaseName}", $"已启用资源包 {Pack.BaseName}（置于最高优先级）"), HintType.Green)
             LoadAllAssetsAsync()
         Catch ex As Exception
             Hint($"更新 options.txt 失败：{ex.Message}", HintType.Red)
@@ -782,7 +782,7 @@ Public Class PageInstanceAssets
     End Sub
 
     Private Sub BtnImportRp_Click() Handles BtnImportRp.Click
-        ImportZipAsset("resourcepacks", "选择要导入的材质包 (.zip)", "材质包文件 (*.zip)|*.zip")
+        ImportZipAsset("resourcepacks", "选择要导入的资源包 (.zip)", "资源包文件 (*.zip)|*.zip")
     End Sub
 
     Private Sub BtnImportSp_Click() Handles BtnImportSp.Click
@@ -1118,7 +1118,7 @@ Public Class PageInstanceAssets
         If Instance Is Nothing Then Return
         Dim HasZips = LastRpEntries.Any(Function(r) Not r.IsFolder) OrElse LastSpEntries.Any(Function(s) Not s.IsFolder)
         If Not HasZips Then
-            LabAssetUpdateStatus.Text = "当前实例暂无可联网识别的 .zip 材质包或光影包。"
+            LabAssetUpdateStatus.Text = "当前实例暂无可联网识别的 .zip 资源包或光影包。"
             BtnUpdateAllAssets.Visibility = Visibility.Collapsed
             Return
         End If
@@ -1189,7 +1189,7 @@ Public Class PageInstanceAssets
                 Dim Updated = ApplyAssetUpdates(Instance, List)
                 RunInUi(
                 Sub()
-                    Hint($"已更新 {Updated.Count} 个材质包/光影：{String.Join("、", Updated)}", HintType.Green)
+                    Hint($"已更新 {Updated.Count} 个资源包/光影：{String.Join("、", Updated)}", HintType.Green)
                     LoadAllAssetsAsync()
                 End Sub)
             Catch ex As Exception

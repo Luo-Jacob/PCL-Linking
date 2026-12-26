@@ -75,21 +75,28 @@ Public Module ZipSafetyCore
                 OnEntrySkippedOrBlocked?.Invoke(Entry.FullName)
                 Continue For
             End If
+            Dim TargetRootFull = Path.GetFullPath(TargetRoot)
+            If Not TargetRootFull.EndsWith("\") Then TargetRootFull &= "\"
+            Dim DestFull = Path.GetFullPath(Path.Combine(TargetRootFull, CleanRel))
+            If Not DestFull.StartsWith(TargetRootFull, StringComparison.OrdinalIgnoreCase) Then
+                OnEntrySkippedOrBlocked?.Invoke(Entry.FullName)
+                Continue For
+            End If
+            Dim NormRel = DestFull.Substring(TargetRootFull.Length)
+            If String.IsNullOrWhiteSpace(NormRel) Then Continue For
             If AllowSet IsNot Nothing Then
-                Dim SepIdx = CleanRel.IndexOf("\"c)
-                If SepIdx <= 0 Then Continue For
-                Dim TopFolder = CleanRel.Substring(0, SepIdx)
+                Dim SepIdx = NormRel.IndexOf("\"c)
+                If SepIdx <= 0 Then
+                    OnEntrySkippedOrBlocked?.Invoke(Entry.FullName)
+                    Continue For
+                End If
+                Dim TopFolder = NormRel.Substring(0, SepIdx)
                 If Not AllowSet.Contains(TopFolder) Then
                     OnEntrySkippedOrBlocked?.Invoke(Entry.FullName)
                     Continue For
                 End If
             End If
-            Dim DestFull = Path.GetFullPath(Path.Combine(TargetRoot, CleanRel))
-            If Not DestFull.StartsWith(TargetRoot, StringComparison.OrdinalIgnoreCase) Then
-                OnEntrySkippedOrBlocked?.Invoke(Entry.FullName)
-                Continue For
-            End If
-            If DestFull.Length >= 248 OrElse IsReservedWindowsDevicePath(CleanRel) OrElse Directory.Exists(DestFull) Then
+            If DestFull.Length >= 248 OrElse IsReservedWindowsDevicePath(NormRel) OrElse Directory.Exists(DestFull) Then
                 OnEntrySkippedOrBlocked?.Invoke(Entry.FullName)
                 Continue For
             End If

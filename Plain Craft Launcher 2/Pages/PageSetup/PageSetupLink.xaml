@@ -60,7 +60,7 @@
                                   Text="以上选项修改后需要重新创建或加入房间才会生效。&#xa;不清楚含义时保持默认即可。" />
                 </StackPanel>
             </local:MyCard>
-            <local:MyCard Margin="0,0,0,15" Title="自动联机与车队固定码">
+            <local:MyCard Margin="0,0,0,15" Title="自动重连与固定房间码">
                 <StackPanel Margin="25,40,25,20">
                     <local:MyCheckBox local:SettingService.Key="LinkAutoJoin" x:Name="CheckAutoJoin" Height="22"
                                       Text="进入联机页时自动加入上次加入过的房间"
@@ -71,7 +71,7 @@
                     <WrapPanel Margin="0,10,0,0" VerticalAlignment="Center">
                         <local:MyCheckBox local:SettingService.Key="LinkStickyRoom" x:Name="CheckStickyRoom" Height="22" Margin="0,2,14,2"
                                           Text="固定房主房间码（重开房间保留相同邀请码与密码）"
-                                          ToolTip="开启后，作为房主重开同一端口的联机房间时将尽量沿用上次生成的邀请码后缀与密码，方便车队好友从收藏夹长期直接重连。" />
+                                          ToolTip="开启后，作为房主重开同一端口的联机房间时将尽量沿用上次生成的邀请码后缀与密码，方便固定房间成员从收藏夹长期直接重连。" />
                         <local:MyButton x:Name="BtnResetStickyRoom" Text="重置固定码" Height="24" Padding="10,0" Margin="0,2,0,2" />
                     </WrapPanel>
                     <local:MyHint Margin="0,12,0,0" Theme="Blue"

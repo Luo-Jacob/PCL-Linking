@@ -228,7 +228,7 @@
                     <local:MyCard Width="560" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,78,0,0" Title="全局快捷命令面板 (Ctrl + K)">
                         <StackPanel Margin="18,40,18,14">
                             <local:MyTextBox x:Name="TextCmdSearch" Height="34" Margin="0,0,0,8"
-                                             HintText="搜索页面、下载分类、百宝箱工具、实例名或操作（↑/↓ 选择，Enter 直达，Esc 关闭）" />
+                                             HintText="输入实例名启动、服务器直连、Mod 名搜索，或检索页面与工具（↑/↓，Enter，Esc）" />
                             <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel x:Name="PanCmdResults" />
                             </ScrollViewer>

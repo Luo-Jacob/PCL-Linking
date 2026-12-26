@@ -261,7 +261,7 @@ Public Class PageDownloadPresets
             Dim Supported As ModLoaders = CType(LocalEntry.SupportedLoaders, ModLoaders)
             Dim TypeLabel As String = "Mod"
             Select Case ResType
-                Case ResourceTypes.ResourcePack : TypeLabel = "材质包"
+                Case ResourceTypes.ResourcePack : TypeLabel = "资源包"
                 Case ResourceTypes.Shader : TypeLabel = "光影包"
                 Case ResourceTypes.DataPack : TypeLabel = "数据包"
             End Select
@@ -573,7 +573,7 @@ Public Class PageDownloadPresets
                     For Each M In Missing.Take(12)
                         Dim KindName As String = "Mod"
                         Select Case CType(M.Entry.ResourceType, ResourceTypes)
-                            Case ResourceTypes.ResourcePack : KindName = "材质包"
+                            Case ResourceTypes.ResourcePack : KindName = "资源包"
                             Case ResourceTypes.Shader : KindName = "光影包"
                             Case ResourceTypes.DataPack : KindName = "数据包"
                         End Select
@@ -786,7 +786,7 @@ Public Class PageDownloadPresets
                 RefreshCurrentPresetView()
 
                 Dim ShaderCount = Res.Pack.Items.Where(Function(x) x.ResourceType = CInt(ResourceTypes.Shader)).Count
-                Dim SummaryMsg As String = $"已从「{CaptureInst.Name}」提取清单「{Res.Pack.Name}」：{Res.MatchedMods} 个 Mod、{Res.MatchedResourcePacks} 个材质包、{ShaderCount} 个光影包"
+                Dim SummaryMsg As String = $"已从「{CaptureInst.Name}」提取清单「{Res.Pack.Name}」：{Res.MatchedMods} 个 Mod、{Res.MatchedResourcePacks} 个资源包、{ShaderCount} 个光影包"
                 If Res.UnmatchedCount > 0 Then
                     SummaryMsg &= $"（另有 {Res.UnmatchedCount} 个未在平台匹配的本地文件已跳过）"
                 End If

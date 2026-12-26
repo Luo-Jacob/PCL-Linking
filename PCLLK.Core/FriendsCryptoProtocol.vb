@@ -363,11 +363,11 @@ Public Module FriendsCryptoProtocol
         OutErr = Nothing
         Dim Clean = If(Code, "").Trim()
         If String.IsNullOrEmpty(Clean) Then
-            OutErr = "请输入取件码！"
+            OutErr = "请输入提取码！"
             Return False
         End If
         If Not Clean.StartsWith(PickupCodePrefix, StringComparison.OrdinalIgnoreCase) Then
-            OutErr = $"取件码格式无效（应以 {PickupCodePrefix} 开头）！"
+            OutErr = $"提取码格式无效（应以 {PickupCodePrefix} 开头）！"
             Return False
         End If
         Try
@@ -376,7 +376,7 @@ Public Module FriendsCryptoProtocol
             Dim Obj = JObject.Parse(JsonText)
             Dim Ver = If(Obj("v") IsNot Nothing, Obj.Value(Of Integer)("v"), 0)
             If Ver <> 1 Then
-                OutErr = "不支持的取件码版本！"
+                OutErr = "不支持的提取码版本！"
                 Return False
             End If
             OutFileName = If(Obj.Value(Of String)("n"), "pcl_linking_file.bin").Trim()
@@ -386,12 +386,12 @@ Public Module FriendsCryptoProtocol
             OutSha256Hex = If(Obj.Value(Of String)("h"), "").Trim()
             If String.IsNullOrWhiteSpace(OutFileUrl) OrElse String.IsNullOrWhiteSpace(OutKeyB64) OrElse
                Not Regex.IsMatch(OutSha256Hex, "^[0-9a-fA-F]{64}$") OrElse OutFileSize <= 0 Then
-                OutErr = "取件码内容不完整或校验摘要无效！"
+                OutErr = "提取码内容不完整或校验摘要无效！"
                 Return False
             End If
             Return True
         Catch ex As Exception
-            OutErr = "无法解析取件码：" & ex.Message
+            OutErr = "无法解析提取码：" & ex.Message
             Return False
         End Try
     End Function

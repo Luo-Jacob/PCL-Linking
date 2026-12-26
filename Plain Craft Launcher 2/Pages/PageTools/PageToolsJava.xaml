@@ -7,7 +7,7 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
-            <local:MyCard Title="Java 环境健康体检与一键安装 (Temurin JRE / JDK)" Margin="0,0,0,15">
+            <local:MyCard Title="Java 运行时检测与安装 (Temurin JRE / JDK)" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
                                Text="Minecraft 不同版本需要匹配对应 Java：1.16.5 及以下常用 Java 8，1.17~1.20.4 需要 Java 17，1.20.5~1.21+ 需要 Java 21，26.x 及最新版需要 Java 25 (JDK 25)。下表实时检测你本机环境并支持一键便携安装到 PCL Linking\Java\ 目录。" />

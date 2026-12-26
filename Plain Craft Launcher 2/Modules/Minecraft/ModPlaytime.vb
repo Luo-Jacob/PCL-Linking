@@ -13,6 +13,8 @@ Public Module ModPlaytime
         Public Property SessionCount As Integer = 0
         Public Property LastSessionSeconds As Long = 0
         Public Property LastPlayedUtc As DateTime? = Nothing
+        Public Property LastStartupSeconds As Double = 0
+        Public Property LastStartupSummary As String = ""
     End Class
 
     Private ReadOnly PlaytimeLock As New Object()
@@ -35,7 +37,9 @@ Public Module ModPlaytime
             .TotalSeconds = Rec.TotalSeconds,
             .SessionCount = Rec.SessionCount,
             .LastSessionSeconds = Rec.LastSessionSeconds,
-            .LastPlayedUtc = Rec.LastPlayedUtc
+            .LastPlayedUtc = Rec.LastPlayedUtc,
+            .LastStartupSeconds = Rec.LastStartupSeconds,
+            .LastStartupSummary = Rec.LastStartupSummary
         }
     End Function
 
@@ -125,6 +129,26 @@ Public Module ModPlaytime
         End SyncLock
         Return Nothing
     End Function
+
+    Public Sub RecordStartupProfile(Instance As McInstance, ElapsedSeconds As Double, Summary As String)
+        If Instance Is Nothing OrElse ElapsedSeconds <= 0 Then Return
+        Dim Key = GetInstanceKey(Instance)
+        If String.IsNullOrEmpty(Key) Then Return
+        SyncLock PlaytimeLock
+            Dim TransientErr As Boolean = False
+            Dim Dict = EnsureLoadedNoLock(TransientErr)
+            If TransientErr Then Return
+            Dim Rec As PlaytimeRecord = Nothing
+            If Not Dict.TryGetValue(Key, Rec) Then
+                Rec = New PlaytimeRecord With {.InstanceKey = Key, .InstanceName = Instance.Name}
+                Dict(Key) = Rec
+            End If
+            Rec.InstanceName = Instance.Name
+            Rec.LastStartupSeconds = Math.Round(ElapsedSeconds, 1)
+            Rec.LastStartupSummary = If(Summary, "")
+            SaveNoLock()
+        End SyncLock
+    End Sub
 
     Public Function GetAllRecords() As List(Of PlaytimeRecord)
         SyncLock PlaytimeLock

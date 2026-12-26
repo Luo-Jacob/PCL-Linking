@@ -36,6 +36,7 @@ Public Class AtmosphereCanvasController
         Public Angle As Double
         Public SpinSpeed As Double
         Public Rotate As RotateTransform
+        Public Translate As TranslateTransform
         Public IsGroundSplash As Boolean
     End Class
 
@@ -439,6 +440,15 @@ Public Class AtmosphereCanvasController
     Private Sub AddParticle(Elem As UIElement, X As Double, Y As Double, SpeedX As Double, SpeedY As Double,
                             DriftAmp As Double, DriftFreq As Double, BaseOpacity As Double,
                             Rot As RotateTransform, SpinSpeed As Double, Optional IsGroundSplash As Boolean = False)
+        Dim Tr As New TranslateTransform(X, Y)
+        If Rot IsNot Nothing Then
+            Dim Tg As New TransformGroup()
+            Tg.Children.Add(Rot)
+            Tg.Children.Add(Tr)
+            Elem.RenderTransform = Tg
+        Else
+            Elem.RenderTransform = Tr
+        End If
         Dim P As New ParticleItem With {
             .Elem = Elem,
             .X = X,
@@ -452,10 +462,11 @@ Public Class AtmosphereCanvasController
             .Angle = If(Rot IsNot Nothing, Rot.Angle, 0),
             .SpinSpeed = SpinSpeed,
             .Rotate = Rot,
+            .Translate = Tr,
             .IsGroundSplash = IsGroundSplash
         }
-        Canvas.SetLeft(Elem, P.X)
-        Canvas.SetTop(Elem, P.Y)
+        Canvas.SetLeft(Elem, 0)
+        Canvas.SetTop(Elem, 0)
         _TargetCanvas.Children.Add(Elem)
         _Particles.Add(P)
     End Sub
@@ -475,6 +486,8 @@ Public Class AtmosphereCanvasController
                 Return
             End If
         End If
+        '页面切换动画进行期间隔帧刷新粒子，确保主动画帧预算充足
+        If ModAnimation.AniHasActive AndAlso (CInt(_Tick) Mod 2 = 0) Then Return
 
         For Each P In _Particles
             If P.IsGroundSplash Then
@@ -483,8 +496,8 @@ Public Class AtmosphereCanvasController
                 If Wave < 0.05 Then
                     P.X = _Rng.NextDouble() * W
                     P.Y = Math.Max(8, H - 6 - _Rng.NextDouble() * 14)
-                    Canvas.SetLeft(P.Elem, P.X)
-                    Canvas.SetTop(P.Elem, P.Y)
+                    P.Translate.X = P.X
+                    P.Translate.Y = P.Y
                 End If
                 Continue For
             End If
@@ -512,8 +525,8 @@ Public Class AtmosphereCanvasController
                 P.Elem.Opacity = Math.Max(0.12, P.BaseOpacity * (0.55 + 0.45 * Math.Sin(_Tick * P.DriftFreq + P.Phase)))
             End If
 
-            Canvas.SetLeft(P.Elem, P.X)
-            Canvas.SetTop(P.Elem, P.Y)
+            P.Translate.X = P.X
+            P.Translate.Y = P.Y
             If P.Rotate IsNot Nothing Then
                 P.Angle = (P.Angle + P.SpinSpeed) Mod 360.0
                 P.Rotate.Angle = P.Angle

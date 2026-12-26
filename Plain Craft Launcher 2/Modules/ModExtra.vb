@@ -1,5 +1,5 @@
 ﻿''' <summary>
-''' PCL Linking：原本挂在「百宝箱」「更多」页面上的工具函数。
+''' PCL Linking：原本挂在「实用工具集」「更多」页面上的工具函数。
 ''' 这些页面已被移除，但启动流程、日志、自定义事件仍在调用，所以集中放在这个模块里。
 ''' </summary>
 Public Module ModExtra
@@ -150,7 +150,7 @@ Public Module ModExtra
         Sub()
             FrmMain.PageChange(FormMain.PageType.Tools, FormMain.PageSubType.ToolsToolbox)
             FrmToolsToolbox?.PrefillCustomDownload(Url, FileName, Folder)
-            Hint("已切换到「更多 → 百宝箱 → 自定义下载」，确认参数后点击开始下载即可。", HintType.Blue)
+            Hint("已切换到「更多 → 实用工具集 → 自定义下载」，确认参数后点击开始下载即可。", HintType.Blue)
         End Sub)
     End Sub
 

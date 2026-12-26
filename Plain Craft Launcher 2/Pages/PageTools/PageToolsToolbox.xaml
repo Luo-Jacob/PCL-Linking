@@ -7,7 +7,7 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
-            <local:MyCard Title="百宝箱" Margin="0,0,0,15">
+            <local:MyCard Title="实用工具集" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <WrapPanel Margin="0,0,0,4">
                         <local:MyButton x:Name="BtnClearRubbish" Text="清理垃圾" MinWidth="122" Height="34" Padding="14,0" Margin="0,0,12,10" ColorType="Highlight"
@@ -16,7 +16,7 @@
                         <local:MyButton x:Name="BtnCreateShortcut" Text="创建桌面快捷方式" MinWidth="148" Height="34" Padding="14,0" Margin="0,0,12,10" />
                         <local:MyButton x:Name="BtnOpenDataDir" Text="打开配置与日志目录" MinWidth="156" Height="34" Padding="14,0" Margin="0,0,0,10" />
                     </WrapPanel>
-                    <TextBlock x:Name="LabQuickStatus" Text="已整合原 PCL 百宝箱常用实用功能，更多工具请查看左侧「更多」分栏。"
+                    <TextBlock x:Name="LabQuickStatus" Text="已整合原 PCL 实用工具集常用实用功能，更多工具请查看左侧「更多」分栏。"
                                TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrushGray2}" />
                 </StackPanel>
             </local:MyCard>
@@ -62,7 +62,7 @@
 
             <local:MyCard Title="Minecraft 崩溃与日志智能分析" CanSwap="True" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
-                    <TextBlock Text="随时一键扫描当前选中实例的最新 crash-reports、hs_err 与 latest.log，或导入外部崩溃压缩包/日志文件，输出修复建议并支持生成脱敏「群报障摘要」。"
+                    <TextBlock Text="随时一键扫描当前选中实例的最新 crash-reports、hs_err 与 latest.log，或导入外部崩溃压缩包/日志文件，输出修复建议并支持生成「脱敏崩溃诊断摘要」。"
                                TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource ColorBrushGray2}" Margin="0,0,0,12" />
                     <WrapPanel Margin="0,0,0,4">
                         <local:MyButton x:Name="BtnCrashAnalyzeInstance" Text="分析当前实例日志" MinWidth="148" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,10,8" />
@@ -72,10 +72,10 @@
                         <TextBlock Text="快捷修复跳转：" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}" Margin="0,0,8,6" />
                         <local:MyButton x:Name="BtnCrashFixJava" Text="打开 Java 环境管理" Height="28" Padding="12,0" Margin="0,0,8,6" ColorType="Highlight" Visibility="Collapsed" />
                         <local:MyButton x:Name="BtnCrashFixDownloadMod" Text="下载缺失 / 前置 Mod" Height="28" Padding="12,0" Margin="0,0,8,6" ColorType="Highlight" Visibility="Collapsed" />
-                        <local:MyButton x:Name="BtnCrashFixInstanceMod" Text="管理实例 Mod / 体检" Height="28" Padding="12,0" Margin="0,0,8,6" Visibility="Collapsed" />
+                        <local:MyButton x:Name="BtnCrashFixInstanceMod" Text="管理实例 Mod / 依赖检测" Height="28" Padding="12,0" Margin="0,0,8,6" Visibility="Collapsed" />
                         <local:MyButton x:Name="BtnCrashFixMemory" Text="调整实例内存 / Java" Height="28" Padding="12,0" Margin="0,0,0,6" Visibility="Collapsed" />
                     </WrapPanel>
-                    <TextBlock x:Name="LabCrashStatus" Text="提示：分析群报障摘要会自动把本机 Windows 用户名脱敏后再复制。"
+                    <TextBlock x:Name="LabCrashStatus" Text="提示：分析脱敏崩溃诊断摘要会自动把本机 Windows 用户名脱敏后再复制。"
                                TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ColorBrushGray3}" />
                 </StackPanel>
             </local:MyCard>
@@ -114,7 +114,7 @@
                         <local:MyTextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TextAchTitle" Text="获得进度！" HintText="第一行黄色标题（如：获得进度！）" MaxLength="40" />
 
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="主要内容" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        <local:MyTextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TextAchLine1" Text="打开 PCL Linking 百宝箱" HintText="第二行白色说明文字" MaxLength="60" />
+                        <local:MyTextBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TextAchLine1" Text="打开 PCL Linking 实用工具集" HintText="第二行白色说明文字" MaxLength="60" />
 
                         <TextBlock Grid.Row="6" Grid.Column="0" Text="补充副行" VerticalAlignment="Center" Margin="0,0,16,0" />
                         <local:MyTextBox Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" x:Name="TextAchLine2" HintText="可选第三行灰色小字" MaxLength="60" />

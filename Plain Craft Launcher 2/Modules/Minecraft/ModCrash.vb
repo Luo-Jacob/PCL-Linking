@@ -359,7 +359,7 @@ Extracted:
         AMD驱动不兼容导致EXCEPTION_ACCESS_VIOLATION 'https://bugs.mojang.com/browse/MC-31618
         Nvidia驱动不兼容导致EXCEPTION_ACCESS_VIOLATION
         玩家手动触发调试崩溃
-        光影或材质包导致OpenGL1282错误
+        光影或资源包导致OpenGL1282错误
         文件或内容校验失败
         确定Mod导致游戏崩溃
         怀疑Mod导致游戏崩溃
@@ -515,7 +515,7 @@ Done:
             If LogMc.Contains("java.lang.OutOfMemoryError") OrElse LogMc.Contains("an out of memory error") Then AppendReason(CrashReason.内存不足)
             If LogMc.Contains("java.lang.RuntimeException: Shaders Mod detected. Please remove it, OptiFine has built-in support for shaders.") Then AppendReason(CrashReason.ShadersMod与OptiFine同时安装)
             If LogMc.Contains("java.lang.NoSuchMethodError: sun.security.util.ManifestEntryVerifier") OrElse LogMc.Contains("java.lang.NoSuchMethodError: 'void sun.security.util.ManifestEntryVerifier") Then AppendReason(CrashReason.低版本Forge与高版本Java不兼容)
-            If LogMc.Contains("1282: Invalid operation") Then AppendReason(CrashReason.光影或材质包导致OpenGL1282错误)
+            If LogMc.Contains("1282: Invalid operation") Then AppendReason(CrashReason.光影或资源包导致OpenGL1282错误)
             If LogMc.Contains("signer information does not match signer information of other classes in the same package") Then AppendReason(CrashReason.文件或内容校验失败, If(LogMc.RegexSeek("(?<=class "")[^']+(?=""'s signer information)"), "").TrimEnd(vbCrLf))
             If LogMc.Contains("Maybe try a lower resolution resourcepack?") Then AppendReason(CrashReason.材质过大或显卡配置不足)
             If LogMc.Contains("java.lang.NoSuchMethodError: net.minecraft.world.server.ChunkManager$ProxyTicketManager.shouldForceTicks(J)Z") AndAlso LogMc.Contains("OptiFine") Then AppendReason(CrashReason.OptiFine导致无法加载世界)
@@ -583,7 +583,6 @@ Done:
             End If
             If LogCrash.Contains("Multiple entries with same key: ") Then AppendReason(CrashReason.确定Mod导致游戏崩溃, TryAnalyzeModName(If(LogCrash.RegexSeek("(?<=Multiple entries with same key: )[^=]+"), "").TrimEnd((vbCrLf & " ").ToCharArray)))
             If LogCrash.Contains("LoaderExceptionModCrash: Caught exception from ") Then AppendReason(CrashReason.确定Mod导致游戏崩溃, TryAnalyzeModName(If(LogCrash.RegexSeek("(?<=LoaderExceptionModCrash: Caught exception from )[^\n]+"), "").TrimEnd((vbCrLf & " ").ToCharArray)))
-            If LogCrash.Contains("Failed loading config file ") Then AppendReason(CrashReason.Mod配置文件导致游戏崩溃, {TryAnalyzeModName(If(LogCrash.RegexSeek("(?<=Failed loading config file .+ for modid )[^\n]+"), "").TrimEnd(vbCrLf)).First, If(LogCrash.RegexSeek("(?<=Failed loading config file ).+(?= of type)"), "").TrimEnd(vbCrLf)})
         End If
 
     End Sub
@@ -879,14 +878,19 @@ NextStack:
         Dim Detail As String = GetAnalyzeResult(IsManualAnalyze)
         Dim Snapshots As List(Of ModSnapshot.SnapshotMeta) = If(Not IsManualAnalyze AndAlso TargetInstance IsNot Nothing, ModSnapshot.ListSnapshots(TargetInstance), New List(Of ModSnapshot.SnapshotMeta))
         Dim LatestSnap = Snapshots.FirstOrDefault()
+        Dim FixKinds = If(Not IsManualAnalyze AndAlso TargetInstance IsNot Nothing, GetRecommendedFixKinds(Detail), New List(Of String))
+        Dim HasAutoFix As Boolean = FixKinds.Any()
         If LatestSnap IsNot Nothing Then
             Detail &= $"{vbCrLf}{vbCrLf}💡 检测到实例「{TargetInstance.Name}」有 {Snapshots.Count} 份可用快照（最近一份：「{LatestSnap.Name}」，{LatestSnap.CreatedAt:MM-dd HH:mm}），可点击「一键回滚快照」恢复至稳定状态。"
         End If
+        If HasAutoFix Then
+            Detail &= $"{vbCrLf}{vbCrLf}🛠 检测到可自动处理或定位的崩溃原因，可点击「一键智能修复」。"
+        End If
 
-        Dim Btn2Text As String = If(LatestSnap IsNot Nothing, "一键回滚快照", If(IsManualAnalyze OrElse DirectFile Is Nothing, "", "查看输出"))
+        Dim Btn2Text As String = If(HasAutoFix, "一键智能修复", If(LatestSnap IsNot Nothing, "一键回滚快照", If(IsManualAnalyze OrElse DirectFile Is Nothing, "", "查看输出")))
         Dim Choice = MyMsgBox(Detail, If(IsManualAnalyze, "错误报告分析结果", "Minecraft 出现错误"),
             "确定", Btn2Text, If(IsManualAnalyze, "", "导出错误报告"),
-            Button2Action:=If(LatestSnap IsNot Nothing OrElse IsManualAnalyze OrElse DirectFile Is Nothing, Nothing,
+            Button2Action:=If(HasAutoFix OrElse LatestSnap IsNot Nothing OrElse IsManualAnalyze OrElse DirectFile Is Nothing, Nothing,
             Sub()
                 '弹窗选择：查看输出
                 If FileUtils.Exists(DirectFile.Value.Key) Then
@@ -897,7 +901,9 @@ NextStack:
                     StartProcess(FilePath)
                 End If
             End Sub))
-        If Choice = 2 AndAlso LatestSnap IsNot Nothing AndAlso TargetInstance IsNot Nothing Then
+        If Choice = 2 AndAlso HasAutoFix AndAlso TargetInstance IsNot Nothing Then
+            ExecuteOneClickCrashFix(TargetInstance, LatestSnap)
+        ElseIf Choice = 2 AndAlso LatestSnap IsNot Nothing AndAlso TargetInstance IsNot Nothing Then
             Dim Confirm = MyMsgBox(
                 $"即将把实例「{TargetInstance.Name}」回滚至最近快照「{LatestSnap.Name}」（{LatestSnap.CreatedAt:yyyy-MM-dd HH:mm}）。" & vbCrLf &
                 $"这会将当前快照范围内的目录（{String.Join("、", LatestSnap.Scopes.Select(AddressOf ModSnapshot.FormatScopeName))}）恢复为快照备份时的内容，是否继续？",
@@ -1039,8 +1045,8 @@ NextStack:
                         Results.Add("以下 Mod 导致了游戏出错：\n - " & Additional.Join("\n - ") & "\n这一般代表着它们与其他 Mod 或当前环境不兼容，或是它存在 Bug。\n你可以尝试依次禁用上述 Mod，然后观察游戏是否还会崩溃。\n\e\h")
                     End If
                 Case CrashReason.Mod配置文件导致游戏崩溃
-                    If Additional(1) Is Nothing Then
-                        Results.Add("名为 " & Additional.First & " 的 Mod 导致了游戏出错。\n\e\h")
+                    If Additional.Count < 2 OrElse String.IsNullOrEmpty(Additional(1)) Then
+                        Results.Add("名为 " & If(Additional.FirstOrDefault(), "未知") & " 的 Mod 导致了游戏出错。\n\e\h")
                     Else
                         Results.Add("名为 " & Additional.First & " 的 Mod 导致了游戏出错：\n其配置文件 " & Additional(1) & " 存在异常，无法读取。")
                     End If
@@ -1102,7 +1108,7 @@ NextStack:
                     Results.Add("你所使用的材质分辨率过高，或显卡配置不足，导致游戏无法继续运行。\n\n如果你正在使用高清材质，请将它移除。\n如果你没有使用材质，那么你可能需要更新显卡驱动，或者换个更好的显卡……\h")
                 Case CrashReason.NightConfig的Bug
                     Results.Add("由于 Night Config 存在问题，导致了游戏崩溃。\n你可以尝试安装 Night Config Fixes 模组，这或许能解决此问题。\h")
-                Case CrashReason.光影或材质包导致OpenGL1282错误
+                Case CrashReason.光影或资源包导致OpenGL1282错误
                     Results.Add("你所使用的光影或材质导致游戏出现了一些问题……\n\n请尝试删除你所添加的这些额外资源。\h")
                 Case CrashReason.Mod过多导致超出ID限制
                     Results.Add("你所安装的 Mod 过多，超出了游戏的 ID 限制，导致了游戏崩溃。\n请尝试安装 JEID 等修复 Mod，或删除部分大型 Mod。")
@@ -1203,6 +1209,128 @@ NextStack:
         Return "✅ 当前缓存的实时日志中未发现致命崩溃或严重异常堆栈。"
     End Function
 
+    ''' <summary>
+    ''' 执行崩溃弹窗「一键智能修复」：自动处理高频崩溃（重复 Mod、OptiFine 冲突、损坏 config、Java/内存重置）并给出结果摘要。
+    ''' </summary>
+    Public Sub ExecuteOneClickCrashFix(TargetInst As McInstance, Optional LatestSnap As ModSnapshot.SnapshotMeta = Nothing)
+        If TargetInst Is Nothing Then Return
+        Dim Actions As New List(Of String)
+        Dim IndieDir = PathUtils.RemoveExtendedPrefix(TargetInst.PathIndie).TrimEnd("\"c, "/"c)
+        Dim ModsDir = Path.Combine(IndieDir, "mods")
+        Dim ConfigDir = Path.Combine(IndieDir, "config")
+        Dim Kinds = GetRecommendedFixKinds()
+
+        '1. 重复 Mod 自动禁用旧副本
+        If CrashReasons.ContainsKey(CrashReason.Mod重复安装) AndAlso Directory.Exists(ModsDir) Then
+            Try
+                Dim Jars = Directory.GetFiles(ModsDir, "*.jar").Select(Function(f) New FileInfo(f)).OrderByDescending(Function(fi) fi.LastWriteTimeUtc).ToList()
+                Dim SeenBase As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                For Each Fi In Jars
+                    Dim BaseKey = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(Fi.Name), "[-_+]?(v?\d+(\.\d+)+.*|mc\d+\.\d+.*)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).TrimEnd("-"c, "_"c, "+"c)
+                    If String.IsNullOrWhiteSpace(BaseKey) Then Continue For
+                    If SeenBase.Contains(BaseKey) Then
+                        Dim DisabledPath = Fi.FullName & ".disabled"
+                        If File.Exists(DisabledPath) Then File.Delete(DisabledPath)
+                        File.Move(Fi.FullName, DisabledPath)
+                        Actions.Add($"已禁用疑似重复 Mod：{Fi.Name}")
+                    Else
+                        SeenBase.Add(BaseKey)
+                    End If
+                Next
+            Catch ex As Exception
+                Logger.Warn(ex, "一键修复重复 Mod 失败")
+            End Try
+        End If
+
+        '2. OptiFine 冲突自动禁用
+        If (CrashReasons.ContainsKey(CrashReason.OptiFine与Forge不兼容) OrElse
+            CrashReasons.ContainsKey(CrashReason.ShadersMod与OptiFine同时安装) OrElse
+            CrashReasons.ContainsKey(CrashReason.OptiFine导致无法加载世界)) AndAlso Directory.Exists(ModsDir) Then
+            Try
+                For Each OfJar In Directory.GetFiles(ModsDir, "*OptiFine*.jar")
+                    Dim DisPath = OfJar & ".disabled"
+                    If File.Exists(DisPath) Then File.Delete(DisPath)
+                    File.Move(OfJar, DisPath)
+                    Actions.Add($"已禁用冲突的 OptiFine：{Path.GetFileName(OfJar)}")
+                Next
+            Catch ex As Exception
+                Logger.Warn(ex, "一键修复 OptiFine 冲突失败")
+            End Try
+        End If
+
+        '3. 损坏 Mod 配置文件自动备份并移出（让 Mod 下次启动重新生成）
+        If CrashReasons.ContainsKey(CrashReason.Mod配置文件导致游戏崩溃) AndAlso Directory.Exists(ConfigDir) Then
+            For Each InfoStr In CrashReasons(CrashReason.Mod配置文件导致游戏崩溃)
+                If String.IsNullOrWhiteSpace(InfoStr) Then Continue For
+                Try
+                    Dim CfgPath = Path.Combine(ConfigDir, InfoStr.Trim())
+                    If Not File.Exists(CfgPath) Then
+                        Dim Matches = Directory.GetFiles(ConfigDir, Path.GetFileName(InfoStr.Trim()), SearchOption.AllDirectories)
+                        If Matches.Length > 0 Then CfgPath = Matches(0)
+                    End If
+                    If File.Exists(CfgPath) Then
+                        Dim BakPath = CfgPath & ".corrupt.bak"
+                        File.Copy(CfgPath, BakPath, True)
+                        File.Delete(CfgPath)
+                        Actions.Add($"已备份并重置损坏配置：{Path.GetFileName(CfgPath)}")
+                    End If
+                Catch ex As Exception
+                    Logger.Warn(ex, $"备份损坏配置失败：{InfoStr}")
+                End Try
+            Next
+        End If
+
+        '4. Java 不匹配 → 重置为自动匹配推荐 Java
+        If Kinds.Contains("java") Then
+            Try
+                Settings.Set("VersionAdvanceJava", "", Instance:=TargetInst)
+                Actions.Add("已重置实例 Java 设置为「自动匹配推荐 Java」")
+            Catch
+            End Try
+        End If
+
+        '5. 内存不足 → 切换为自动内存分配
+        If Kinds.Contains("memory") Then
+            Try
+                Settings.Set("VersionRamType", 0, Instance:=TargetInst)
+                Actions.Add("已将实例内存分配重置为「自动配置」")
+            Catch
+            End Try
+        End If
+
+        '6. 汇总或引导跳转
+        If Actions.Any() Then
+            MyMsgBox("已完成以下自动修复操作：" & vbCrLf & "• " & String.Join(vbCrLf & "• ", Actions) &
+                     vbCrLf & vbCrLf & "现在可以重新尝试启动游戏。", "一键智能修复完成", "确定")
+        ElseIf LatestSnap IsNot Nothing Then
+            If MyMsgBox($"未匹配到可直接自动改动文件的修复项。是否改为回滚到最近快照「{LatestSnap.Name}」？", "一键智能修复", "回滚快照", "前往 Mod 管理") = 1 Then
+                If McInstanceLock.IsLocked(TargetInst) Then
+                    Hint("游戏进程尚未完全退出，无法执行快照回滚！", HintType.Red)
+                    Return
+                End If
+                Try
+                    Dim Restored = ModSnapshot.RestoreSnapshotCore(TargetInst, LatestSnap)
+                    Hint($"已回滚至快照「{LatestSnap.Name}」（恢复 {Restored} 个文件）！", HintType.Green)
+                Catch ex As Exception
+                    Hint($"回滚快照失败：{ex.Message}", HintType.Red)
+                End Try
+            Else
+                RunInUi(Sub()
+                            PageInstanceLeft.Instance = TargetInst
+                            FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceMod)
+                        End Sub)
+            End If
+        ElseIf Kinds.Contains("mod_download") OrElse Kinds.Contains("mod_manage") Then
+            RunInUi(Sub()
+                        PageInstanceLeft.Instance = TargetInst
+                        FrmMain.PageChange(FormMain.PageType.InstanceSetup, FormMain.PageSubType.InstanceMod)
+                    End Sub)
+            Hint("已为你打开该实例的 Mod 管理页面，请检查缺失前置或禁用异常 Mod。", HintType.Blue)
+        Else
+            Hint("暂未找到可自动执行的修复项，请查看崩溃报告详情。", HintType.Blue)
+        End If
+    End Sub
+
     Public LastSuspiciousLines As List(Of String) = New List(Of String)
 
     ''' <summary>
@@ -1276,7 +1404,7 @@ NextStack:
     End Function
 
     ''' <summary>
-    ''' 扫描指定实例的最新 crash-reports、hs_err 与 latest.log（不受 3 分钟时间窗限制），用于百宝箱主动诊断。
+    ''' 扫描指定实例的最新 crash-reports、hs_err 与 latest.log（不受 3 分钟时间窗限制），用于实用工具集主动诊断。
     ''' </summary>
     Public Function AnalyzeInstanceOfflineOrRecent(ByRef OutMatchedFiles As List(Of String)) As String
         OutMatchedFiles = New List(Of String)
@@ -1366,7 +1494,7 @@ NextStack:
     End Function
 
     ''' <summary>
-    ''' 生成已自动脱敏 Windows 用户名路径的「群报障精简摘要」，便于用户发群求助。
+    ''' 生成已自动脱敏 Windows 用户名路径的「脱敏崩溃诊断摘要」，便于用户发群求助。
     ''' </summary>
     Public Shared Function BuildRedactedBugSummary(TargetInstance As McInstance, DiagnosisText As String, SuspiciousLines As IEnumerable(Of String)) As String
         Dim Sb As New Text.StringBuilder()

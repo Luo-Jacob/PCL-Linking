@@ -9,11 +9,11 @@
 
             <local:MyCard Title="PCL Linking 功能使用说明" Margin="0,0,0,15">
                 <StackPanel Margin="25,38,25,16">
-                    <TextBlock Text="这里系统整理了 PCL Linking 全量功能的操作方法（涵盖安装启动、联机诊断、好友大文件与续传、环境快照、存档接力、本地开服、崩溃分析、实例管理与更多百宝箱工具等），可按分类筛选或直接搜关键词，点右下角按钮可一键跳转。"
+                    <TextBlock Text="这里系统整理了 PCL Linking 全量功能的操作方法（涵盖安装启动、联机诊断、好友大文件与续传、环境快照、世界存档移交、本地开服、崩溃分析、实例管理与更多实用工具集工具等），可按分类筛选或直接搜关键词，点右下角按钮可一键跳转。"
                                TextWrapping="Wrap" FontSize="13" LineHeight="19"
                                Foreground="{DynamicResource ColorBrushGray2}" Margin="0,0,0,10" />
                     <local:MySearchBox x:Name="SearchBox" Margin="0,0,0,10"
-                                       HintText="搜关键词（例如：安装、待装清单、配置清单、坐标、MOTD、UUID、地图画、litematic、唱片、Java、扩展、联机、防火墙、崩溃）" />
+                                       HintText="搜关键词（例如：安装、下载队列、配置清单、坐标、MOTD、UUID、地图画、litematic、唱片、Java、扩展、联机、防火墙、崩溃）" />
                     <WrapPanel x:Name="PanHelpCategories" Orientation="Horizontal">
                         <local:MyRadioButton x:Name="BtnCatAll" Tag="ALL" ColorType="Highlight" Text="全部" Checked="True" Margin="0,0,6,4" />
                         <local:MyRadioButton x:Name="BtnCatLaunch" Tag="安装启动" ColorType="Highlight" Text="安装与启动" Margin="0,0,6,4" />

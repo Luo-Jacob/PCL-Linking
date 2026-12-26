@@ -44,13 +44,15 @@ Public Module CloudStorageCore
             OutErr = "WebDAV 地址格式无效（需为 http(s):// 开头且不能在 URL 中直接内嵌账号密码）！"
             Return False
         End If
-        If Not String.IsNullOrWhiteSpace(Cfg.PublicBaseUrl) Then
-            Dim PubUri As Uri = Nothing
-            If Not Uri.TryCreate(Cfg.PublicBaseUrl.Trim(), UriKind.Absolute, PubUri) OrElse
-               Not SecurityGuard.IsPublicSafeHttpsUri(PubUri, ResolveDns:=False) Then
-                OutErr = "公开直链前缀必须为有效的公网 HTTPS 地址！"
-                Return False
-            End If
+        If String.IsNullOrWhiteSpace(Cfg.PublicBaseUrl) Then
+            OutErr = "请填写好友下载公开直链前缀（公网 HTTPS 地址），否则好友无法下载你发送的文件！"
+            Return False
+        End If
+        Dim PubUri As Uri = Nothing
+        If Not Uri.TryCreate(Cfg.PublicBaseUrl.Trim(), UriKind.Absolute, PubUri) OrElse
+           Not SecurityGuard.IsPublicSafeHttpsUri(PubUri, ResolveDns:=False) Then
+            OutErr = "公开直链前缀必须为有效的公网 HTTPS 地址！"
+            Return False
         End If
         Return True
     End Function

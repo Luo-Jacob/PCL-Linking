@@ -173,11 +173,13 @@ Public Class PageLinkMain
             LinkLoader.State = LoadState.Waiting
         End SyncLock
         ProcessStop()
-        IsTerracottaMode = False
-        TerracottaRoomCode = ""
-        TerracottaScaffoldingPort = 0
-        TerracottaLocalScaffoldingPort = 0
-        TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
+        If Not IsAutoReconnecting Then
+            IsTerracottaMode = False
+            TerracottaRoomCode = ""
+            TerracottaScaffoldingPort = 0
+            TerracottaLocalScaffoldingPort = 0
+            TerracottaHostIpResolved = ScaffoldingProtocolCore.TerracottaHostIp
+        End If
         '页面切换
         If OldState <> LinkStates.Finished Then
             '从完成页面退出时，PageOnContentExit 结束会触发 PageEnter 事件，这会调用 UpdatePanelVisibility
@@ -2223,16 +2225,16 @@ Public Class PageLinkMain
         Dim IncludeMods As Boolean = False
         If McInstanceSelected IsNot Nothing Then
             Dim Choice = MyMsgBox($"即将向全部 {Targets.Count} 位好友发送联机邀请（当前实例：「{McInstanceSelected.Name}」），是否附带 Mod 清单？",
-                                  "一键群发联机邀请", "附带 Mod 清单群发", "仅群发邀请", "取消")
+                                  "一键群发送联机邀请", "附带 Mod 清单群发", "仅群发邀请", "取消")
             If Choice = 3 OrElse Choice = 0 Then Return
             IncludeMods = (Choice = 1)
         Else
-            If MyMsgBox($"确定向全部 {Targets.Count} 位好友群发当前房间邀请吗？", "一键群发联机邀请", "确认群发", "取消") <> 1 Then Return
+            If MyMsgBox($"确定向全部 {Targets.Count} 位好友群发当前房间邀请吗？", "一键群发送联机邀请", "确认群发", "取消") <> 1 Then Return
         End If
 
         BtnFinishBroadcastFriends.IsEnabled = False
         Dim Code = Invite(0), Verify = Invite(1), InstSnap = McInstanceSelected
-        Hint($"正在向 {Targets.Count} 位好友群发联机邀请…", HintType.Blue)
+        Hint($"正在向 {Targets.Count} 位好友群发送联机邀请…", HintType.Blue)
         RunInNewThread(
             Sub()
                 Dim OkCount As Integer = 0, FailCount As Integer = 0, LastErr As String = ""
@@ -2264,7 +2266,7 @@ Public Class PageLinkMain
                         Sub()
                             BtnFinishBroadcastFriends.IsEnabled = True
                             If FailCount = 0 Then
-                                Hint($"已成功向全部 {OkCount} 位好友群发联机邀请！", HintType.Green)
+                                Hint($"已成功向全部 {OkCount} 位好友群发送联机邀请！", HintType.Green)
                             ElseIf OkCount > 0 Then
                                 Hint($"群发完成：成功 {OkCount} 位，失败 {FailCount} 位（{LastErr}）", HintType.Blue)
                             Else
@@ -2882,7 +2884,7 @@ Public Class PageLinkMain
                     HostSnap.AddOffer(Offer)
                     Dim SizeDesc = EasyTierSideChannelCore.FormatByteSizeDisplay(Packed.SizeBytes)
                     SetSideChannelStatus($"已上架世界存档「{ChosenWorld.Name}」({SizeDesc})，加入者点「虚网直传」即可拉取")
-                    RunInUi(Sub() Hint($"已上架存档「{ChosenWorld.Name}」({SizeDesc})！通知好友点击「虚网直传 / 存档接力」拉取即可。", HintType.Green))
+                    RunInUi(Sub() Hint($"已上架存档「{ChosenWorld.Name}」({SizeDesc})！通知好友点击「虚网直传 / 世界存档移交」拉取即可。", HintType.Green))
                 Catch ex As Exception
                     SetSideChannelStatus($"打包共享存档失败：{ex.Message}")
                     RunInUi(Sub() Hint($"打包共享存档失败：{ex.Message}", HintType.Red))
@@ -2939,7 +2941,7 @@ Public Class PageLinkMain
         End If
         Dim Options As IMyRadio() = {
             New MyRadioBox With {.Text = "从房主拉取共享的世界存档 / 大文件"},
-            New MyRadioBox With {.Text = "发送当前实例的世界存档给房主（存档接力 / 备份）"},
+            New MyRadioBox With {.Text = "发送当前实例的世界存档给房主（世界存档移交 / 备份）"},
             New MyRadioBox With {.Text = "发送本地任意大文件给房主"},
             New MyRadioBox With {.Text = "从房主虚网 P2P 同步当前实例 config/ 配置文件（自动备份旧配置）"}
         }

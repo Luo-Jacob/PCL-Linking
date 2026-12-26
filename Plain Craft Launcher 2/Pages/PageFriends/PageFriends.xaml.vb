@@ -117,7 +117,7 @@
             Case "invite" : Return Prefix & LocalizationCore.TranslateText("[联机邀请]")
             Case "modsync" : Return Prefix & LocalizationCore.TranslateText("[Mod 清单]")
             Case "file" : Return Prefix & LocalizationCore.TranslateText("[文件] ") & Msg.FileName
-            Case "save_relay" : Return Prefix & LocalizationCore.TranslateText("[存档接力] ") & If(String.IsNullOrWhiteSpace(Msg.WorldName), Msg.FileName, Msg.WorldName)
+            Case "save_relay" : Return Prefix & LocalizationCore.TranslateText("[世界存档移交] ") & If(String.IsNullOrWhiteSpace(Msg.WorldName), Msg.FileName, Msg.WorldName)
             Case "resource_share" : Return Prefix & LocalizationCore.TranslateText("[资源分享] ") & Msg.Text
             Case "group_invite" : Return Prefix & LocalizationCore.TranslateText("[群邀请] ") & Msg.GroupInviteName
             Case "inst_sync" : Return Prefix & LocalizationCore.TranslateText("[实例同步] ") & Msg.SyncChannel
@@ -476,7 +476,7 @@
 
         If CurrentFriendId = "" Then
             LabEmptyHeading.Text = LocalizationCore.TranslateText("选择一位好友或群聊开始沟通")
-            LabEmptySub.Text = LocalizationCore.TranslateText("支持私聊与多人群聊、端到端加密大文件传输与离线取件码、启动 PCL Linking 自动实例同步与联机邀请。")
+            LabEmptySub.Text = LocalizationCore.TranslateText("支持私聊与多人群聊、端到端加密大文件传输与离线提取码、启动 PCL Linking 自动实例同步与联机邀请。")
             PanNoChat.Visibility = Visibility.Visible
             Return
         End If
@@ -486,8 +486,8 @@
         If List.Count = 0 Then
             LabEmptyHeading.Text = LocalizationCore.TranslateText("还没有聊天记录")
             LabEmptySub.Text = LocalizationCore.TranslateText(If(CurrentIsGroup,
-                "发一句欢迎语，点击右上角「拉好友」邀请好友入群，或点击「实例同步」发布同步频道。",
-                "在下方输入消息（支持直接拖入文件/Ctrl+V 截图），或使用「发联机邀请」「实例同步」。"))
+                "发一句欢迎语，点击右上角「邀请成员」邀请好友入群，或点击「实例同步」发布同步频道。",
+                "在下方输入消息（支持直接拖入文件/Ctrl+V 截图），或使用「发送联机邀请」「实例同步」。"))
             PanNoChat.Visibility = Visibility.Visible
             Return
         End If
@@ -895,17 +895,17 @@
             End If
 
             Dim BtnCopyCode As New MyButton With {
-                .Text = LocalizationCore.TranslateText("复制取件码"),
+                .Text = LocalizationCore.TranslateText("复制提取码"),
                 .Height = 28,
                 .Padding = New Thickness(10, 0, 10, 0),
                 .Margin = New Thickness(0, 2, 6, 2),
-                .ToolTip = LocalizationCore.TranslateText("生成离线加密取件码；即使好友超过 12 小时上线收不到卡片，也能通过取件码随时下载")
+                .ToolTip = LocalizationCore.TranslateText("生成离线加密提取码；即使好友超过 12 小时上线收不到卡片，也能通过提取码随时下载")
             }
             AddHandler BtnCopyCode.Click,
                 Sub()
                     Dim Code = ModFriends.BuildFilePickupCode(CapName, CapSize, CapUrl, CapKey, CapSha)
                     ClipboardSet(Code, False)
-                    Hint("已复制离线加密取件码！可通过 QQ/微信发给好友，在好友页点「取件码」随时解密下载。", HintType.Green)
+                    Hint("已复制离线加密提取码！可通过 QQ/微信发给好友，在好友页点「提取码」随时解密下载。", HintType.Green)
                 End Sub
             BtnRow.Children.Add(BtnCopyCode)
 
@@ -998,7 +998,7 @@
                             Dim NoteStr = If(String.IsNullOrEmpty(BackupNote), "", vbCrLf & BackupNote)
                             Hint($"接力存档已安全导入至 {IO.Path.GetFileName(FinalWorldDir)}！", HintType.Green)
                             If MyMsgBox($"接力存档「{IO.Path.GetFileName(FinalWorldDir)}」已导入到实例「{TargetInst.Name}」并完成 SHA-256 校验！{NoteStr}{vbCrLf}{vbCrLf}进入单人游戏即可打开该世界并对局域网开放接力当房主。",
-                                        "存档接力就绪", "查看存档文件夹", "完成") = 1 Then
+                                        "世界存档移交就绪", "查看存档文件夹", "完成") = 1 Then
                                 OpenExplorer(FinalWorldDir)
                             End If
                         End If
@@ -1146,7 +1146,7 @@
         Dim Stack As New StackPanel()
         Dim Header As New StackPanel With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 4)}
         Dim TagBadge As New Border With {.CornerRadius = New CornerRadius(4), .Padding = New Thickness(6, 2, 6, 2), .Margin = New Thickness(0, 0, 7, 0), .Background = New SolidColorBrush(Color.FromRgb(46, 154, 106))}
-        TagBadge.Child = New TextBlock With {.Text = LocalizationCore.TranslateText("存档接力"), .Foreground = Brushes.White, .FontSize = 10.5, .FontWeight = FontWeights.Bold}
+        TagBadge.Child = New TextBlock With {.Text = LocalizationCore.TranslateText("世界存档移交"), .Foreground = Brushes.White, .FontSize = 10.5, .FontWeight = FontWeights.Bold}
         Header.Children.Add(TagBadge)
         Dim NameTb As New TextBlock With {.Text = WorldTitle, .FontWeight = FontWeights.Bold, .FontSize = 13, .TextTrimming = TextTrimming.CharacterEllipsis, .MaxWidth = 220}
         NameTb.SetResourceReference(TextBlock.ForegroundProperty, "ColorBrush1")
@@ -1175,7 +1175,7 @@
             BtnRow.Children.Add(BtnImport)
 
             Dim BtnCode As New MyButton With {
-                .Text = LocalizationCore.TranslateText("复制取件码"),
+                .Text = LocalizationCore.TranslateText("复制提取码"),
                 .Height = 28,
                 .Padding = New Thickness(10, 0, 10, 0),
                 .Margin = New Thickness(0, 2, 0, 2)
@@ -1183,7 +1183,7 @@
             AddHandler BtnCode.Click,
                 Sub()
                     ClipboardSet(ModFriends.BuildFilePickupCode(M.FileName, M.FileSize, M.FileUrl, M.FileKey, M.FileSha256), False)
-                    Hint("已复制存档接力取件码！", HintType.Green)
+                    Hint("已复制世界存档移交提取码！", HintType.Green)
                 End Sub
             BtnRow.Children.Add(BtnCode)
             Stack.Children.Add(BtnRow)
@@ -1544,8 +1544,8 @@
 
     Private Sub BtnPickupFile_Click() Handles BtnPickupFile.Click
         If Not BtnPickupFile.IsEnabled Then Return
-        Dim CodeInput = MyMsgBoxInput("通过离线加密取件码下载",
-            $"粘贴好友发送的取件码（以 {FriendsCryptoProtocol.PickupCodePrefix} 开头），即可在好友离线后随时从云端拉取并端到端解密保存文件：",
+        Dim CodeInput = MyMsgBoxInput("通过离线加密提取码下载",
+            $"粘贴好友发送的提取码（以 {FriendsCryptoProtocol.PickupCodePrefix} 开头），即可在好友离线后随时从云端拉取并端到端解密保存文件：",
             HintText:=FriendsCryptoProtocol.PickupCodePrefix & "...")
         If CodeInput Is Nothing Then Return
         Dim FileName As String = "", FileUrl As String = "", FileKey As String = "", FileSha As String = "", ParseErr As String = Nothing
@@ -1562,7 +1562,7 @@
         Dim HostNote = If(IsPixeldrain, "Pixeldrain 长期托管", "配置中继 / 托管源")
         If MyMsgBox($"已识别离线加密文件：{vbCrLf}文件名：{FileName}{vbCrLf}大小：{SizeLabel}{vbCrLf}存储源：{HostNote}{vbCrLf}{vbCrLf}下载后将自动校验 SHA-256 完整性摘要。是否选择保存位置？",
                     "确认解密下载", "选择保存位置", "取消") <> 1 Then Return
-        PromptAndDownloadEncryptedFile(FileName, FileUrl, FileKey, FileSha, BtnPickupFile, "取件码")
+        PromptAndDownloadEncryptedFile(FileName, FileUrl, FileKey, FileSha, BtnPickupFile, "提取码")
     End Sub
 
     Private Sub BtnSendFile_Click() Handles BtnSendFile.Click
@@ -1648,7 +1648,7 @@
                                 Hint(Err, HintType.Red)
                             Else
                                 If FileLen > ModFriends.MaxEncryptedFileBytes Then
-                                    Hint($"已加密发送大文件「{SafeName}」！可点文件卡片上的「复制取件码」方便好友随时下载。", HintType.Green)
+                                    Hint($"已加密发送大文件「{SafeName}」！可点文件卡片上的「复制提取码」方便好友随时下载。", HintType.Green)
                                 Else
                                     Hint($"已加密发送文件「{SafeName}」！", HintType.Green)
                                 End If
@@ -1769,18 +1769,18 @@
 
         Dim IncludeMods As Boolean = False
         If McInstanceSelected IsNot Nothing Then
-            Dim Choice = MyMsgBox($"即将向好友列表中的全部 {Targets.Count} 位好友群发联机邀请（当前选中实例：「{McInstanceSelected.Name}」）。是否同时附带 Mod 同步清单？",
-                                  "一键群发联机邀请", "附带 Mod 清单群发", "仅群发联机邀请", "取消")
+            Dim Choice = MyMsgBox($"即将向好友列表中的全部 {Targets.Count} 位好友群发送联机邀请（当前选中实例：「{McInstanceSelected.Name}」）。是否同时附带 Mod 同步清单？",
+                                  "一键群发送联机邀请", "附带 Mod 清单群发", "仅群发送联机邀请", "取消")
             If Choice = 3 OrElse Choice = 0 Then Return
             IncludeMods = (Choice = 1)
         Else
-            If MyMsgBox($"即将向好友列表中的全部 {Targets.Count} 位好友群发联机邀请，确定发送吗？", "一键群发联机邀请", "确认群发", "取消") <> 1 Then Return
+            If MyMsgBox($"即将向好友列表中的全部 {Targets.Count} 位好友群发送联机邀请，确定发送吗？", "一键群发送联机邀请", "确认群发", "取消") <> 1 Then Return
         End If
 
         Dim Code As String = Invite(0), Verify As String = Invite(1)
         Dim InstanceSnap = McInstanceSelected
         BtnBroadcastInvite.IsEnabled = False
-        Hint($"正在向 {Targets.Count} 位好友群发联机邀请……", HintType.Blue)
+        Hint($"正在向 {Targets.Count} 位好友群发送联机邀请……", HintType.Blue)
 
         RunInNewThread(
             Sub()
@@ -1816,7 +1816,7 @@
                         Sub()
                             BtnBroadcastInvite.IsEnabled = True
                             If FailCount = 0 Then
-                                Hint($"已向全部 {OkCount} 位好友群发联机邀请！", HintType.Green)
+                                Hint($"已向全部 {OkCount} 位好友群发送联机邀请！", HintType.Green)
                             ElseIf OkCount > 0 Then
                                 Hint($"群发完成：成功 {OkCount} 位，失败 {FailCount} 位（{LastErr}）", HintType.Blue)
                             Else
@@ -1824,7 +1824,7 @@
                             End If
                         End Sub)
                 End Try
-            End Sub, "PCL Linking 群发联机邀请")
+            End Sub, "PCL Linking 群发送联机邀请")
     End Sub
 
     Private Sub SendModDiffChecklistToCurrentChat()
@@ -1880,7 +1880,7 @@
             New MyRadioBox With {.Text = "将当前选中实例设为「发布源」（好友订阅后每次启动自动对齐更新）"},
             New MyRadioBox With {.Text = "管理全部自动同步绑定（手动拉取 / 开关启动自动同步 / 删除）"},
             New MyRadioBox With {.Text = "打包整合包环境快照发给好友（mods / config / kubejs，可带材质光影）"},
-            New MyRadioBox With {.Text = "发起轮值主机「存档接力」（把当前世界存档安全发给下位房主）"}
+            New MyRadioBox With {.Text = "发起轮值主机「世界存档移交」（把当前世界存档安全发给下位房主）"}
         }
         Dim Picked = MyMsgBoxSelect(Actions.ToArray(), "联机小队同步与协同工具", "下一步", "取消")
         If Picked Is Nothing Then Return
@@ -1978,7 +1978,7 @@
                         If Err IsNot Nothing Then
                             Hint(Err, HintType.Red)
                         Else
-                            Hint("整合包环境快照已加密发送！好友可一键应用到实例或复制取件码。", HintType.Green)
+                            Hint("整合包环境快照已加密发送！好友可一键应用到实例或复制提取码。", HintType.Green)
                         End If
                     End Sub)
             End Sub, "Pack & Upload Env Snapshot")
@@ -3069,8 +3069,8 @@
         If User Is Nothing Then Return
         Dim Pwd = MyMsgBoxInput("WebDAV 第 3/4 步：密码 / 应用专用密码", "输入 WebDAV 密码（将通过 Windows DPAPI 本机加密存放，不会发给好友）：", Existing.Password)
         If Pwd Is Nothing Then Return
-        Dim Pub = MyMsgBoxInput("WebDAV 第 4/4 步：好友下载公开直链前缀（强烈建议填写）",
-                                $"例如 Alist 直链前缀 https://alist.example.com/d/pcllk/{vbCrLf}填写后好友下载完全无需你的 WebDAV 账号密码！", Existing.PublicBaseUrl, HintText:="https://…/d/pcllk/")
+        Dim Pub = MyMsgBoxInput("WebDAV 第 4/4 步：好友下载公开直链前缀（必填）",
+                                $"例如 Alist 直链前缀 https://alist.example.com/d/pcllk/{vbCrLf}好友将通过此 HTTPS 直链下载文件，无需你的 WebDAV 账号密码。", Existing.PublicBaseUrl, HintText:="https://…/d/pcllk/")
         If Pub Is Nothing Then Return
 
         Dim Cfg As New CloudStorageCore.WebDavStorageConfig With {

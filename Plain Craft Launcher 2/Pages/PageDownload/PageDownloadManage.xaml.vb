@@ -77,7 +77,7 @@ Public Class PageDownloadManage
         RunInUi(Sub() If CardHistory Is Nothing OrElse Not CardHistory.IsSwapped Then RefreshHistoryList())
     End Sub
 
-#Region "1. 批量待装队列（购物车）"
+#Region "1. 批量下载队列"
 
     Private Sub RefreshInstanceDropdown()
         AllInstances.Clear()
@@ -137,14 +137,14 @@ Public Class PageDownloadManage
         SyncQuickDownloadToggles()
         DownloadCartCore.NotifyCartChanged()
         RefreshCartList()
-        Hint("已启用「添加到待装清单」！现在去 Mod / 光影 / 材质包页面即可看到「+」加购按钮。", HintType.Green)
+        Hint("已启用「添加到下载队列」！现在去 Mod / 光影 / 资源包页面即可看到「+」加购按钮。", HintType.Green)
     End Sub
 
     Private Sub RefreshCartList()
         PanCartItems.Children.Clear()
         Dim Items = DownloadCartCore.GetItems()
         Dim CartEnabled = Settings.Get(Of Boolean)("ToolDownloadEnableCart")
-        CardCart.Title = LocalizationCore.TranslateText($"批量待装队列（{Items.Count} 项）")
+        CardCart.Title = LocalizationCore.TranslateText($"批量下载队列（{Items.Count} 项）")
         If PanCartDisabledBanner IsNot Nothing Then
             PanCartDisabledBanner.Visibility = If(Not CartEnabled, Visibility.Visible, Visibility.Collapsed)
         End If
@@ -157,7 +157,7 @@ Public Class PageDownloadManage
             Dim PlatLabel = If(LocalEntry.Project.Platform = ResourcePlatforms.PlanetMinecraft, "PMC", LocalEntry.Project.Platform.ToString())
             Dim TypeLabel = "Mod"
             Select Case LocalEntry.ResourceType
-                Case ResourceTypes.ResourcePack : TypeLabel = "材质包"
+                Case ResourceTypes.ResourcePack : TypeLabel = "资源包"
                 Case ResourceTypes.Shader : TypeLabel = "光影包"
                 Case ResourceTypes.DataPack : TypeLabel = "数据包"
             End Select
@@ -178,7 +178,7 @@ Public Class PageDownloadManage
             End Sub
             AddHandler BtnOpen.Click, OpenDetailAction
             AddHandler Row.Click, OpenDetailAction
-            Dim BtnRemove As New MyIconButton With {.ToolTip = LocalizationCore.TranslateText("移出待装队列"), .Logo = Logo.IconButtonDelete}
+            Dim BtnRemove As New MyIconButton With {.ToolTip = LocalizationCore.TranslateText("移出下载队列"), .Logo = Logo.IconButtonDelete}
             AddHandler BtnRemove.Click,
             Sub()
                 DownloadCartCore.RemoveItem(LocalEntry.Project.Id, LocalEntry.Project.Platform)
@@ -201,14 +201,14 @@ Public Class PageDownloadManage
         DownloadCartCore.DeployCartToInstance(TargetInst, CheckCartAutoDeps.Checked,
         Sub(Ok As Boolean, Msg As String)
             BtnCartInstallAll.IsEnabled = DownloadCartCore.Count() > 0 AndAlso AllInstances.Any()
-            BtnCartInstallAll.Text = LocalizationCore.TranslateText("一键全部安装")
+            BtnCartInstallAll.Text = LocalizationCore.TranslateText("批量安装")
             Hint(Msg, If(Ok, HintType.Green, HintType.Red))
         End Sub)
     End Sub
 
     Private Sub BtnCartClearAll_Click() Handles BtnCartClearAll.Click
         DownloadCartCore.Clear()
-        Hint("已清空批量待装队列", HintType.Blue)
+        Hint("已清空批量下载队列", HintType.Blue)
     End Sub
 
 #End Region

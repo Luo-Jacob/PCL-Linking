@@ -180,7 +180,7 @@
         New SetupJumpEntry With {.Title = "网络代理设置 (HTTP / SOCKS5)", .SubPage = FormMain.PageSubType.SetupLaunch, .CardTitle = "网络代理设置", .Keywords = "代理 proxy http https socks5 端口 host port"},
         New SetupJumpEntry With {.Title = "连接选项（直连/协议/节点池）", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "连接选项", .Keywords = "直连 延迟 tcp udp 社区节点池 easytier link p2p protocol relay pool"},
         New SetupJumpEntry With {.Title = "网络兼容（IPv6/NAT/中继）", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "网络兼容", .Keywords = "ipv6 nat 对称 中继 打洞 symmetric relay"},
-        New SetupJumpEntry With {.Title = "自动联机与车队固定码", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "自动联机与车队固定码", .Keywords = "自动加入 自动重连 固定 房间码 车队 auto join reconnect sticky room code"},
+        New SetupJumpEntry With {.Title = "自动重连与固定房间码", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "自动重连与固定房间码", .Keywords = "自动加入 自动重连 固定 房间码 车队 auto join reconnect sticky room code"},
         New SetupJumpEntry With {.Title = "自定义节点与穿透端口", .SubPage = FormMain.PageSubType.SetupLink, .CardTitle = "自定义节点与穿透端口", .Keywords = "自定义节点 额外穿透端口 24454 语音 voice 8100 custom node port forward"},
         New SetupJumpEntry With {.Title = "基础主题（透明度/浅色深色）", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "基础", .Keywords = "透明度 深色 浅色 跟随系统 主题 图标 语言 language english opacity theme dark light"},
         New SetupJumpEntry With {.Title = "背景图片", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "背景图片", .Keywords = "背景 图片 模糊 自适应 background image blur fit"},
@@ -188,7 +188,7 @@
         New SetupJumpEntry With {.Title = "标题栏", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "标题栏", .Keywords = "标题栏 文本 图片 logo title bar text"},
         New SetupJumpEntry With {.Title = "主页预设与自定义", .SubPage = FormMain.PageSubType.SetupUI, .CardTitle = "主页", .Keywords = "主页 预设 custom xaml home preset"},
         New SetupJumpEntry With {.Title = "上游署名与版本信息", .SubPage = FormMain.PageSubType.SetupAbout, .CardTitle = "关于 PCL Linking修改版", .Keywords = "关于 版本 龙腾猫跃 赞助 qq 隐私 开源 协议 更新 about version privacy license github update"},
-        New SetupJumpEntry With {.Title = "换机一键迁移包 (.pcllk-migrate.zip)", .SubPage = FormMain.PageSubType.SetupAbout, .CardTitle = "换机一键迁移包 (.pcllk-migrate.zip)", .Keywords = "换机 迁移 导出 导入 备份 配置 migrate backup export import zip"}
+        New SetupJumpEntry With {.Title = "配置迁移归档包 (.pcllk-migrate.zip)", .SubPage = FormMain.PageSubType.SetupAbout, .CardTitle = "配置迁移归档包 (.pcllk-migrate.zip)", .Keywords = "换机 迁移 导出 导入 备份 配置 migrate backup export import zip"}
     }
 
     Private Sub SearchSetupBox_TextChanged() Handles SearchSetupBox.TextChanged

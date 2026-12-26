@@ -273,6 +273,7 @@ Public Module ModModpack
             ModDownloadLoaders.Add(New LoaderTask(Of JArray, List(Of NetFile))("构造 Mod 下载信息",
             Sub(Task As LoaderTask(Of JArray, List(Of NetFile)))
                 Dim FileList As New Dictionary(Of Integer, NetFile)
+                Dim InstalledRelPaths As New List(Of String)
                 For Each ModJson In Task.Input
                     Dim Id As Integer = ModJson("id").ToObject(Of Integer)
                     '跳过重复的 Mod（疑似 CurseForge Bug）
@@ -304,10 +305,17 @@ Public Module ModModpack
                     Dim File = ResourceVersion.FromPlatformJson(ModJson, Type)
                     If Not File.DownloadAvailable Then Continue For
                     '实际的添加
-                    FileList.Add(Id, File.ToNetFile(PathUtils.AddSlashSuffix(Path.Combine(VersionFolder, TargetFolder)),
-                        ResourceVersion.DownloadReason.ModPack, TargetVersion.VanillaName, TargetVersion.ModLoaders))
+                    Dim Nf = File.ToNetFile(PathUtils.AddSlashSuffix(Path.Combine(VersionFolder, TargetFolder)),
+                        ResourceVersion.DownloadReason.ModPack, TargetVersion.VanillaName, TargetVersion.ModLoaders)
+                    FileList.Add(Id, Nf)
+                    If Not String.IsNullOrWhiteSpace(Nf.LocalName) Then
+                        InstalledRelPaths.Add(TargetFolder & "/" & Nf.LocalName)
+                    End If
                     Task.Progress += 1 / (1 + ModList.Count)
                 Next
+                If InstalledRelPaths.Any() Then
+                    ModpackUpdater.AppendManagedFiles(VersionFolder, InstalledRelPaths)
+                End If
                 Task.Output = FileList.Values.ToList
             End Sub) With {.ProgressWeight = ModList.Count / 200, .Show = False}) '每 200 Mod 需要 1s
             '下载 Mod 文件

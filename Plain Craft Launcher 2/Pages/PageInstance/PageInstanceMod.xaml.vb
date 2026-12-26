@@ -997,7 +997,7 @@ Install:
         Dim Instance = PageInstanceLeft.Instance
         If Instance Is Nothing Then Return
         BtnManageStaticPrecheck.IsEnabled = False
-        Hint($"正在对实例「{Instance.Name}」的已启用 Mod 执行冲突与依赖体检……", HintType.Blue)
+        Hint($"正在对实例「{Instance.Name}」的已启用 Mod 执行依赖与冲突检测……", HintType.Blue)
         RunInNewThread(
         Sub()
             Try
@@ -1008,7 +1008,7 @@ Install:
                     BtnManageStaticPrecheck.IsEnabled = True
                     If Not Report.HasBlockingIssues Then
                         If Not Report.HasIssues Then
-                            MyMsgBox(Summary, "Mod 冲突与依赖体检通过", "太棒了")
+                            MyMsgBox(Summary, "Mod 依赖与冲突检测通过", "太棒了")
                         Else
                             Dim Choice = MyMsgBox(Summary, "Mod 体检完成（无启动阻塞项）", "复制体检报告", "关闭", IsWarn:=False)
                             If Choice = 1 Then
@@ -1019,7 +1019,7 @@ Install:
                     ElseIf Report.AutoDisableCandidates.Any() Then
                         Dim Choice = MyMsgBox(Summary & vbCrLf & vbCrLf &
                                               $"检测到 {Report.AutoDisableCandidates.Count} 个可自动处理的问题文件（重复/加载器错放），是否直接禁用它们？",
-                                              "Mod 冲突与依赖体检报告",
+                                              "Mod 依赖与冲突检测报告",
                                               "一键禁用冲突/错放 Mod", "复制体检报告", "关闭", IsWarn:=True)
                         If Choice = 1 Then
                             Dim DisabledCnt As Integer = 0
@@ -1041,7 +1041,7 @@ Install:
                             Hint("已复制体检报告到剪贴板！", HintType.Green)
                         End If
                     Else
-                        Dim Choice = MyMsgBox(Summary, "Mod 冲突与依赖体检报告", "复制体检报告", "关闭", IsWarn:=True)
+                        Dim Choice = MyMsgBox(Summary, "Mod 依赖与冲突检测报告", "复制体检报告", "关闭", IsWarn:=True)
                         If Choice = 1 Then
                             ClipboardSet(Summary, False)
                             Hint("已复制体检报告到剪贴板！", HintType.Green)

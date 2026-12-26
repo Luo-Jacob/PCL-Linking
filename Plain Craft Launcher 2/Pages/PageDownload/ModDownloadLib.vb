@@ -1964,7 +1964,7 @@ Retry:
             '迁移文件
             DirectoryUtils.Copy(TempMcFolder & "libraries", MinecraftFolder & "libraries")
             Task.Progress = 0.8
-            '创建 Mod 和材质包文件夹
+            '创建 Mod 和资源包文件夹
             TargetFolder = If(Request.IsIntermediateOutput, VersionFolder, New McInstance(VersionFolder).PathIndie) '版本隔离信息在此时被决定
             Dim ModsFolder = TargetFolder & "mods\"
             If DirectoryUtils.Exists(ModsTempFolder) Then
@@ -1975,7 +1975,7 @@ Retry:
             End If
             Dim ResourcepacksFolder = TargetFolder & "resourcepacks\"
             DirectoryUtils.Create(ResourcepacksFolder)
-            Logger.Info($"自动创建材质包文件夹：{ResourcepacksFolder}")
+            Logger.Info($"自动创建资源包文件夹：{ResourcepacksFolder}")
         End Sub) With {.ProgressWeight = 2, .Block = True})
         '补全文件
         Dim LoadersLib As New List(Of LoaderBase)

@@ -469,8 +469,11 @@ Public Class ResourceSearcher
                             WordWeights(Word) += Similarity * Result.Item.Popularity '权重 += 相似度 * 受欢迎程度
                         Next
                     Next
-                    ModrinthAltSearchText = WordWeights.MaxBy(Function(w) w.Value).Key
-                    Logger.Warn($"中文搜索关键词（Modrinth）：{ModrinthAltSearchText}")
+                    Dim MaxWeightEntry = WordWeights.OrderByDescending(Function(w) w.Value).FirstOrDefault()
+                    If WordWeights.Any() Then
+                        ModrinthAltSearchText = MaxWeightEntry.Key
+                        Logger.Warn($"中文搜索关键词（Modrinth）：{ModrinthAltSearchText}")
+                    End If
                     '直接请求工程
                     ModrinthSlugs = ModrinthSearchResults.Take(100).Select(Function(r) r.Item.Slugs(ResourcePlatforms.Modrinth)).ToList
                 End If
@@ -515,7 +518,7 @@ NextPage:
                         Dim ProjectList As New List(Of ResourceProject)
                         For Each JsonEntry As JObject In RequestResult("data")
                             Dim Project As New ResourceProject(JsonEntry, ResourcePlatforms.CurseForge)
-                            If Request.Type = ResourceTypes.ResourcePack AndAlso Project.Tags.Contains("数据包") Then Continue For 'CurseForge 将一些数据包分类成了材质包
+                            If Request.Type = ResourceTypes.ResourcePack AndAlso Project.Tags.Contains("数据包") Then Continue For 'CurseForge 将一些数据包分类成了资源包
                             If Request.Type <> ResourceTypes.Any AndAlso Not Project.Types.HasFlagF(Request.Type) Then Continue For '过滤分区不匹配的搜索结果（#8265）
                             ProjectList.Add(Project)
                         Next
@@ -682,9 +685,20 @@ NextPage:
                 End Sub, "SpigotMC Search"))
             End If
 
-            'Planet Minecraft (PMC RSS) 搜索
+            'Planet Minecraft (PMC RSS) 搜索（仅在显式单选 PMC 或存在搜索关键词时拉取，避免默认空词列表触发防护警告）
             Dim PmcRssUrl = SearchRequest.GetPmcRssUrl(Request.Type)
-            If Request.Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) AndAlso Storage.PmcHasMore AndAlso PmcRssUrl <> "" Then
+            Dim HasPrimarySource = Request.Sources.HasFlagF(ResourcePlatforms.Modrinth) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.CurseForge) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.Hangar) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.SpigotMC) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.BukkitDev) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.Polymart) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.FTB) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.ATLauncher) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.Technic) OrElse
+                                   Request.Sources.HasFlagF(ResourcePlatforms.Smithed)
+            Dim ShouldQuerySecondary As Boolean = (Not String.IsNullOrWhiteSpace(RawSearchText)) OrElse (Not HasPrimarySource)
+            If Request.Sources.HasFlagF(ResourcePlatforms.PlanetMinecraft) AndAlso Storage.PmcHasMore AndAlso PmcRssUrl <> "" AndAlso ShouldQuerySecondary Then
                 WorkThreads.Add(RunInNewThread(
                 Sub()
                     Try
@@ -718,8 +732,9 @@ NextPage:
                 End Sub, "PMC RSS Search"))
             End If
 
-            'GitHub Releases 开源仓库搜索
-            If Request.Sources.HasFlagF(ResourcePlatforms.GitHub) AndAlso Storage.GitHubHasMore Then
+            'GitHub Releases 开源仓库搜索（仅在显式单选 GitHub 或存在搜索关键词时拉取，避免默认空词触发 10 次/分钟限流）
+            If Request.Sources.HasFlagF(ResourcePlatforms.GitHub) AndAlso Storage.GitHubHasMore AndAlso
+               ((Not String.IsNullOrWhiteSpace(RawSearchText)) OrElse (Not HasPrimarySource)) Then
                 WorkThreads.Add(RunInNewThread(
                 Sub()
                     Try
@@ -1092,11 +1107,15 @@ NextPage:
                     New SearchSource(Result.Description, 0.05)}})
             Next
             Dim SearchResult = Search(SearchEntries, RawSearchText, 10000, -1)
-            For Each OneResult In SearchResult
-                Scores(OneResult.Item) +=
-                    If(OneResult.AbsoluteRight, 10, OneResult.Similarity) /
-                    If(SearchResult.First.AbsoluteRight, 10, SearchResult.First.Similarity) '最高 1 分的相似度分
-            Next
+            If SearchResult.Any() Then
+                Dim MaxSim As Double = If(SearchResult.First.AbsoluteRight, 10, SearchResult.First.Similarity)
+                If MaxSim > 0 Then
+                    For Each OneResult In SearchResult
+                        Scores(OneResult.Item) +=
+                            If(OneResult.AbsoluteRight, 10, OneResult.Similarity) / MaxSim '最高 1 分的相似度分
+                    Next
+                End If
+            End If
         End If
         '根据排序分得出结果并添加
         If Task.IsCanceled Then Throw New OperationCanceledException '#8246

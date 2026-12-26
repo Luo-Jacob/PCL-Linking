@@ -103,12 +103,12 @@
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="救援目标玩家：" VerticalAlignment="Center" Margin="0,0,8,6" />
                         <local:MyComboBox x:Name="ComboRescuePlayer" MinWidth="250" Height="28" Margin="0,0,10,6" />
-                        <local:MyButton x:Name="BtnRescuePlayer" Text="卡服玩家安全回出生点" MinWidth="175" Height="30" Padding="12,0" ColorType="Highlight" Margin="0,0,0,6" />
+                        <local:MyButton x:Name="BtnRescuePlayer" Text="重置玩家坐标至出生点" MinWidth="175" Height="30" Padding="12,0" ColorType="Highlight" Margin="0,0,0,6" />
                     </WrapPanel>
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardMcaTrimmer" Title="区块清理瘦身 (Anvil .mca)" Margin="0,0,0,15" Visibility="Collapsed" CanSwap="True" IsSwapped="True">
+            <local:MyCard x:Name="CardMcaTrimmer" Title="未探索区块 (MCA) 裁剪 (Anvil .mca)" Margin="0,0,0,15" Visibility="Collapsed" CanSwap="True" IsSwapped="True">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyHint Theme="Blue" Margin="0,0,0,10"
                                   Text="依据区块 NBT 中的 InhabitedTime（玩家累计停留时间）识别短暂路过/未开发的区块，支持在清理前自动备份，安全压缩存档体积。" />

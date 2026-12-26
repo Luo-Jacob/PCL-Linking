@@ -7,10 +7,10 @@
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel x:Name="PanMain" Margin="25,25,25,40">
 
-            <local:MyCard x:Name="CardCart" Title="批量待装队列（购物车）" Margin="0,0,0,15">
+            <local:MyCard x:Name="CardCart" Title="批量下载队列" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
-                               Text="在社区资源列表或详情页将多个 Mod、材质包、光影或数据包加入队列后，在此选定目标实例即可自动去重补全缺失前置并一键全部下载安装。" />
+                               Text="在社区资源列表或详情页将多个 Mod、资源包、光影或数据包加入队列后，在此选定目标实例即可自动去重补全缺失前置并一键全部下载安装。" />
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -22,7 +22,7 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="目标实例" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <local:MyComboBox Grid.Column="1" x:Name="ComboCartInstance" />
-                        <local:MyButton Grid.Column="3" x:Name="BtnCartInstallAll" Text="一键全部安装" MinWidth="130" Height="30" Padding="14,0" ColorType="Highlight" />
+                        <local:MyButton Grid.Column="3" x:Name="BtnCartInstallAll" Text="批量安装" MinWidth="130" Height="30" Padding="14,0" ColorType="Highlight" />
                         <local:MyButton Grid.Column="5" x:Name="BtnCartClearAll" Text="清空队列" MinWidth="88" Height="30" Padding="10,0" />
                     </Grid>
                     <local:MyCheckBox x:Name="CheckCartAutoDeps" Checked="True" Height="22" Margin="0,0,0,8"
@@ -36,25 +36,25 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource ColorBrush1}"
-                                       Text="「添加到待装清单」默认关闭（以保持与原版 PCL 一致的简洁下载体验）。开启后可在搜索列表和详情页点击「+ / 加入待装清单」批量装入。" />
-                            <local:MyButton Grid.Column="2" x:Name="BtnEnableCartFeature" Text="一键开启待装清单" Height="28" Padding="12,0" ColorType="Highlight" VerticalAlignment="Center" />
+                                       Text="「添加到下载队列」默认关闭（以保持与原版 PCL 一致的简洁下载体验）。开启后可在搜索列表和详情页点击「+ / 加入下载队列」批量装入。" />
+                            <local:MyButton Grid.Column="2" x:Name="BtnEnableCartFeature" Text="启用下载队列" Height="28" Padding="12,0" ColorType="Highlight" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
                     <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
-                        <local:MyCheckBox x:Name="CheckQuickEnableCart" Height="22" Margin="0,2,16,2" Text="显示「加入待装清单」按钮" />
+                        <local:MyCheckBox x:Name="CheckQuickEnableCart" Height="22" Margin="0,2,16,2" Text="显示「加入下载队列」按钮" />
                         <local:MyCheckBox x:Name="CheckQuickShowLatest" Height="22" Margin="0,2,16,2" Text="详情页默认「仅显示最新资源」" />
-                        <local:MyCheckBox x:Name="CheckQuickAutoDeps" Height="22" Margin="0,2,0,2" Text="详情页显示「一键下载前置」" />
+                        <local:MyCheckBox x:Name="CheckQuickAutoDeps" Height="22" Margin="0,2,0,2" Text="详情页显示「自动安装依赖」" />
                     </WrapPanel>
                     <local:MyHint x:Name="HintCartEmpty" Theme="Blue" Margin="0,0,0,6"
-                                  Text="待装队列目前为空。逛 Mod / 光影 / 材质包页面时点击右侧「+」按钮或详情页「加入待装清单」即可加入。" />
+                                  Text="下载队列目前为空。浏览 Mod / 光影包 / 资源包列表时点击右侧「+」按钮或详情页「加入下载队列」即可加入。" />
                     <StackPanel x:Name="PanCartItems" />
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard Title="外部链接一键直达与解析安装" Margin="0,0,0,15">
+            <local:MyCard Title="外部 URL 解析安装" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{DynamicResource ColorBrush2}"
-                               Text="粘贴 Modrinth / CurseForge 的项目页网址（Mod、整合包、光影、材质包等），或直接粘贴 .mrpack / .zip 整合包下载直链，无需手动翻找。" />
+                               Text="粘贴 Modrinth / CurseForge 的项目页网址（Mod、整合包、光影、资源包等），或直接粘贴 .mrpack / .zip 整合包下载直链，无需手动翻找。" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1*" />
@@ -63,7 +63,7 @@
                         </Grid.ColumnDefinitions>
                         <local:MyTextBox Grid.Column="0" x:Name="TextExternalUrl" Height="30"
                                          HintText="例如 https://modrinth.com/mod/sodium 或 https://.../pack.mrpack" />
-                        <local:MyButton Grid.Column="2" x:Name="BtnParseUrl" Text="解析并直达 / 安装" MinWidth="145" Height="30" Padding="14,0" ColorType="Highlight" />
+                        <local:MyButton Grid.Column="2" x:Name="BtnParseUrl" Text="解析并安装" MinWidth="145" Height="30" Padding="14,0" ColorType="Highlight" />
                     </Grid>
                 </StackPanel>
             </local:MyCard>
@@ -98,7 +98,7 @@
                                       Text="启用跨实例 Mod 硬链接去重池（默认关闭，仅同磁盘 NTFS 生效，多整合包大幅省空间）" />
                     <WrapPanel Margin="0,0,0,10">
                         <local:MyButton x:Name="BtnCasScan" Text="扫描全部实例 Mod 库" MinWidth="150" Height="30" Padding="12,0" Margin="0,0,8,4" ColorType="Highlight" />
-                        <local:MyButton x:Name="BtnCasDeduplicate" Text="一键硬链接去重" MinWidth="130" Height="30" Padding="12,0" Margin="0,0,8,4" />
+                        <local:MyButton x:Name="BtnCasDeduplicate" Text="执行 CAS 硬链接去重" MinWidth="130" Height="30" Padding="12,0" Margin="0,0,8,4" />
                         <local:MyButton x:Name="BtnCasRestore" Text="还原独立副本" MinWidth="120" Height="30" Padding="12,0" Margin="0,0,0,4" />
                     </WrapPanel>
                     <Grid Margin="0,0,0,8">
@@ -113,7 +113,7 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard x:Name="CardThirdPartyPacks" Title="第三方整合包源（FTB / ATLauncher / Technic）" Margin="0,0,0,15" IsSwapped="True" CanSwap="True">
+            <local:MyCard x:Name="CardThirdPartyPacks" Title="第三方整合包源" Margin="0,0,0,15" IsSwapped="True" CanSwap="True">
                 <StackPanel Margin="25,40,25,18">
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -124,7 +124,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <local:MyComboBox Grid.Column="0" x:Name="ComboThirdPackPlatform" SelectedIndex="0">
-                            <local:MyComboBoxItem Content="FTB 官方源" />
+                            <local:MyComboBoxItem Content="FTB" />
                             <local:MyComboBoxItem Content="ATLauncher" />
                             <local:MyComboBoxItem Content="Technic" />
                         </local:MyComboBox>
@@ -136,11 +136,11 @@
                 </StackPanel>
             </local:MyCard>
 
-            <local:MyCard Title="下载源测速与一键择优" Margin="0,0,0,15">
+            <local:MyCard Title="下载源延迟测速与优选" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <WrapPanel Margin="0,0,0,10">
                         <local:MyButton x:Name="BtnRunSpeedTest" Text="开始全线路测速" MinWidth="140" Height="30" Padding="14,0" Margin="0,0,10,4" ColorType="Highlight" />
-                        <local:MyButton x:Name="BtnApplyFastestSource" Text="一键切换到最快线路" MinWidth="155" Height="30" Padding="14,0" Margin="0,0,10,4" IsEnabled="False" />
+                        <local:MyButton x:Name="BtnApplyFastestSource" Text="切换至最优线路" MinWidth="155" Height="30" Padding="14,0" Margin="0,0,10,4" IsEnabled="False" />
                         <TextBlock x:Name="LabSpeedSummary" VerticalAlignment="Center" Foreground="{DynamicResource ColorBrush2}" Text="" />
                     </WrapPanel>
                     <StackPanel x:Name="PanSpeedResults" />

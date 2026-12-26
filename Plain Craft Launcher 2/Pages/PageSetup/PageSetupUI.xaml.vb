@@ -9,8 +9,7 @@ Public Class PageSetupUI
         ThemeCheckAll(True)
         BuildThemeCards()
         LoadFontFamilyChoices()
-        EnsureAtmospherePreview()
-        RefreshAtmospherePreview()
+        RefreshAtmosphereControls()
 
         AniControlEnabled += 1
         Refresh() '#4826
@@ -580,42 +579,9 @@ Refresh:
         SliderBackgroundMask.GetHintText = Function(v) v & "%"
     End Sub
 
-#Region "动态氛围实时预览、字体与交互音效"
+#Region "动态氛围控件联动、字体与交互音效"
 
-    Private _PreviewAtmosphere As AtmosphereCanvasController
     Private _FontListLoaded As Boolean = False
-
-    Private Sub EnsureAtmospherePreview()
-        If CanvasAtmospherePreview Is Nothing Then Return
-        If _PreviewAtmosphere Is Nothing Then
-            _PreviewAtmosphere = New AtmosphereCanvasController(CanvasAtmospherePreview, IsPreview:=True) With {
-                .OnActiveWeatherChanged = Sub(ActiveMode, Label)
-                                              If LabAtmospherePreviewState IsNot Nothing Then
-                                                  LabAtmospherePreviewState.Text = "实时预览 · " & Label
-                                              End If
-                                              If BorderAtmospherePreview IsNot Nothing Then
-                                                  BorderAtmospherePreview.Background = AtmosphereCanvasController.GetPreviewBackdropBrush(ActiveMode, IsThemeDark())
-                                              End If
-                                          End Sub
-            }
-        End If
-    End Sub
-
-    Public Sub SyncPreviewWithActiveWeather(ActiveMode As AtmosphereMode, Label As String)
-        RunInUi(
-        Sub()
-            If Not IsVisible Then Return
-            If LabAtmospherePreviewState IsNot Nothing Then
-                LabAtmospherePreviewState.Text = "实时预览 · " & Label
-            End If
-            Dim Dark = IsThemeDark()
-            If BorderAtmospherePreview IsNot Nothing Then
-                BorderAtmospherePreview.Background = AtmosphereCanvasController.GetPreviewBackdropBrush(ActiveMode, Dark)
-            End If
-            _PreviewAtmosphere?.SyncCycleIndex(ActiveMode)
-            RefreshAtmospherePreview()
-        End Sub)
-    End Sub
 
     Private Sub UpdateAtmosphereControlsState(ModeVal As Integer, WeatherCycle As Boolean)
         If ComboAtmosphereMode IsNot Nothing Then
@@ -629,9 +595,7 @@ Refresh:
         End If
     End Sub
 
-    Private Sub RefreshAtmospherePreview()
-        EnsureAtmospherePreview()
-        If _PreviewAtmosphere Is Nothing Then Return
+    Private Sub RefreshAtmosphereControls()
         Dim ModeVal As Integer = 0
         Dim WeatherCycle As Boolean = False
         Dim DensityVal As Integer = 2
@@ -646,37 +610,20 @@ Refresh:
         Catch
         End Try
         UpdateAtmosphereControlsState(ModeVal, WeatherCycle)
-        _PreviewAtmosphere.Configure(CType(Math.Max(0, Math.Min(7, ModeVal)), AtmosphereMode), WeatherCycle, DensityVal, IsThemeDark(), Not IsVisible)
     End Sub
 
     Private Sub ComboAtmosphere_SelectionChanged() Handles ComboAtmosphereMode.SelectionChanged, ComboAtmosphereDensity.SelectionChanged
-        RunInUi(Sub() RefreshAtmospherePreview())
+        RunInUi(Sub() RefreshAtmosphereControls())
     End Sub
 
     Private Sub CheckAtmosphereWeatherCycle_Change() Handles CheckAtmosphereWeatherCycle.Change
-        RunInUi(Sub() RefreshAtmospherePreview())
+        RunInUi(Sub() RefreshAtmosphereControls())
     End Sub
 
     Private Sub BtnNextWeather_Click() Handles BtnNextWeather.Click
-        EnsureAtmospherePreview()
         If FrmMain IsNot Nothing Then
             FrmMain.TriggerNextWeather()
-        Else
-            _PreviewAtmosphere?.NextWeather()
         End If
-    End Sub
-
-    Private Sub PageSetupUI_IsVisibleChanged(sender As Object, e As DependencyPropertyChangedEventArgs) Handles Me.IsVisibleChanged
-        If _PreviewAtmosphere Is Nothing Then Return
-        If IsVisible Then
-            RefreshAtmospherePreview()
-        Else
-            _PreviewAtmosphere.SetPaused(True)
-        End If
-    End Sub
-
-    Private Sub PageSetupUI_Unloaded(sender As Object, e As RoutedEventArgs) Handles Me.Unloaded
-        _PreviewAtmosphere?.SetPaused(True)
     End Sub
 
     Private Sub LoadFontFamilyChoices()

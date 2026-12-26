@@ -168,16 +168,16 @@
                     <WrapPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" x:Name="PanChatActions" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,8,0,0">
                         <local:MyButton x:Name="BtnRemark" Text="备注" Height="27" Padding="8,0" Margin="0,2,5,2" ToolTip="修改好友备注名" />
                         <local:MyButton x:Name="BtnGroupCard" Text="群名片" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" ToolTip="复制当前群号与密钥分享给好友" />
-                        <local:MyButton x:Name="BtnInviteToGroup" Text="拉好友" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" ToolTip="选择好友直接向其发送入群邀请卡片" />
-                        <local:MyButton x:Name="BtnRenameGroup" Text="改群名" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" />
+                        <local:MyButton x:Name="BtnInviteToGroup" Text="邀请成员" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" ToolTip="选择好友直接向其发送入群邀请卡片" />
+                        <local:MyButton x:Name="BtnRenameGroup" Text="重命名群组" Height="27" Padding="8,0" Margin="0,2,5,2" Visibility="Collapsed" />
                         <local:MyButton x:Name="BtnClearHistory" Text="清空" Height="27" Padding="8,0" Margin="0,2,5,2" ToolTip="清空当前会话的本地聊天记录" />
                         <local:MyButton x:Name="BtnRemoveFriend" Text="删除" Height="27" Padding="8,0" Margin="0,2,5,2" ColorType="Red"
                                         ToolTip="选择仅移除或删除并拉黑该好友" />
-                        <local:MyButton x:Name="BtnLeaveGroup" Text="退群" Height="27" Padding="8,0" Margin="0,2,5,2" ColorType="Red" Visibility="Collapsed"
+                        <local:MyButton x:Name="BtnLeaveGroup" Text="退出群组" Height="27" Padding="8,0" Margin="0,2,5,2" ColorType="Red" Visibility="Collapsed"
                                         ToolTip="退出并删除本地群聊记录" />
                         <local:MyButton x:Name="BtnInstSyncMenu" Text="联机/同步工具" Height="27" Padding="9,0" Margin="0,2,5,2"
-                                        ToolTip="包含：发送 Mod 对比清单、设置启动自动实例同步、打包环境快照与轮值存档接力" />
-                        <local:MyButton x:Name="BtnSendInvite" Text="发联机邀请" Height="27" Padding="10,0" Margin="0,2,0,2" ColorType="Highlight" />
+                                        ToolTip="包含：发送 Mod 对比清单、设置启动自动实例同步、打包环境快照与多主机轮换存档同步" />
+                        <local:MyButton x:Name="BtnSendInvite" Text="发送联机邀请" Height="27" Padding="10,0" Margin="0,2,0,2" ColorType="Highlight" />
                     </WrapPanel>
                 </Grid>
 
@@ -213,7 +213,7 @@
                         </Border>
                         <TextBlock x:Name="LabEmptyHeading" Text="选择一位好友或群聊开始沟通" FontWeight="Bold" FontSize="14.5"
                                    Foreground="{DynamicResource ColorBrush1}" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="LabEmptySub" Text="支持私聊与多人群聊、端到端加密大文件传输与离线取件码、实例启动自动同步与一键发送联机邀请。"
+                        <TextBlock x:Name="LabEmptySub" Text="支持私聊与多人群聊、端到端加密大文件传输与离线提取码、实例启动自动同步与一键发送联机邀请。"
                                    FontSize="12" Foreground="{DynamicResource ColorBrushGray3}" TextWrapping="Wrap"
                                    TextAlignment="Center" LineHeight="18" Margin="0,6,0,0" />
                     </StackPanel>
@@ -229,8 +229,8 @@
                     </Grid.ColumnDefinitions>
                     <local:MyButton Grid.Column="0" x:Name="BtnSendFile" Text="文件" Height="34" Padding="10,0" Margin="0,0,6,0"
                                     ToolTip="选择文件进行端到端加密发送（支持 >10 MB 分片传输；支持直接拖入文件或 Ctrl+V 发送截图）" />
-                    <local:MyButton Grid.Column="1" x:Name="BtnPickupFile" Text="取件码" Height="34" Padding="10,0" Margin="0,0,8,0"
-                                    ToolTip="粘贴离线加密取件码（PCLLK-FILE-V1:...），随时解密下载好友发送的大文件" />
+                    <local:MyButton Grid.Column="1" x:Name="BtnPickupFile" Text="提取码" Height="34" Padding="10,0" Margin="0,0,8,0"
+                                    ToolTip="粘贴离线加密提取码（PCLLK-FILE-V1:...），随时解密下载好友发送的大文件" />
                     <local:MyTextBox Grid.Column="2" x:Name="TextChatInput" MinHeight="34" MaxHeight="90" MaxLength="2000"
                                      AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      VerticalContentAlignment="Center" Padding="6,6"

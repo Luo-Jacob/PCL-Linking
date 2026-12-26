@@ -488,7 +488,7 @@ Public Module ServerConfigAndPluginCore
         Return Value
     End Function
 
-    Private Function EscapeJavaPropertiesValue(Raw As String) As String
+    Public Function EscapeJavaPropertiesValue(Raw As String) As String
         If String.IsNullOrEmpty(Raw) Then Return ""
         Dim Clean = Raw.Replace(vbCr, "").Replace(vbLf, "")
         Dim Sb As New StringBuilder(Clean.Length)
@@ -511,7 +511,7 @@ Public Module ServerConfigAndPluginCore
                                                          End Function)
     End Function
 
-    Private Function ReadPropertiesLinesDetectEncoding(PropPath As String) As String()
+    Public Function ReadPropertiesLinesDetectEncoding(PropPath As String) As String()
         Dim RawBytes = File.ReadAllBytes(PropPath)
         Try
             Dim StrictUtf8 As New UTF8Encoding(False, True)

@@ -1244,10 +1244,14 @@ Public Module ModDownload
             Urls.Add((Url, 30))
         End If
         Dim Errors As New List(Of Exception)
-        For Each Source In Urls
+        Dim OrderedUrls = If(ModNet.IsDownloadTurboEnabled, Urls.OrderBy(Function(s) If(ModNet.IsHostTripped(s.Url), 1, 0)).ToList(), Urls.ToList())
+        For Each Source In OrderedUrls
             Try
-                Return NetRequestByClient(Source.Url, Method, Content, ContentType, Timeout:=Source.Timeout * 1000, Encoding:=Encoding.UTF8, RequireJson:=True).DeserializeJson()
+                Dim Res = NetRequestByClient(Source.Url, Method, Content, ContentType, Timeout:=Source.Timeout * 1000, Encoding:=Encoding.UTF8, RequireJson:=True).DeserializeJson()
+                ModNet.ReportHostSuccess(Source.Url)
+                Return Res
             Catch ex As Exception
+                ModNet.ReportHostFailure(Source.Url)
                 Errors.Add(ex)
             End Try
         Next
@@ -1271,6 +1275,9 @@ Public Module ModDownload
     ''' 下载文件（而非获取版本列表）的时候，根据是否优先使用官方源决定使用 Url 的顺序。
     ''' </summary>
     Public Function DlSourceOrder(OfficialUrls As IEnumerable(Of String), MirrorUrls As IEnumerable(Of String)) As IEnumerable(Of String)
+        If ModNet.IsDownloadTurboEnabled AndAlso MirrorUrls IsNot Nothing AndAlso MirrorUrls.Any(Function(u) ModNet.IsHostTripped(u)) Then
+            Return OfficialUrls.Union(MirrorUrls)
+        End If
         Return If(DlSourcePreferMojang, OfficialUrls.Union(MirrorUrls), MirrorUrls.Union(OfficialUrls))
     End Function
     ''' <summary>
@@ -1377,8 +1384,11 @@ Public Module ModDownload
     ''' 根据当前社区资源路由设置，决定文件下载链接中镜像源与官方源的优先级顺序。
     ''' </summary>
     Public Function DlOrderModFileUrls(OfficialUrls As IEnumerable(Of String), MirrorUrls As IEnumerable(Of String)) As List(Of String)
-        Dim CleanOfficial = If(OfficialUrls, Array.Empty(Of String)()).Where(Function(u) Not String.IsNullOrWhiteSpace(u))
-        Dim CleanMirror = If(MirrorUrls, Array.Empty(Of String)()).Where(Function(u) Not String.IsNullOrWhiteSpace(u))
+        Dim CleanOfficial = If(OfficialUrls, Array.Empty(Of String)()).Where(Function(u) Not String.IsNullOrWhiteSpace(u)).ToList()
+        Dim CleanMirror = If(MirrorUrls, Array.Empty(Of String)()).Where(Function(u) Not String.IsNullOrWhiteSpace(u)).ToList()
+        If ModNet.IsDownloadTurboEnabled AndAlso CleanMirror.Any(Function(u) ModNet.IsHostTripped(u)) Then
+            Return CleanOfficial.Concat(CleanMirror).Distinct().ToList()
+        End If
         If Settings.Get(Of Integer)("ToolDownloadMod") = 0 Then
             Return CleanMirror.Concat(CleanOfficial).Distinct().ToList()
         Else

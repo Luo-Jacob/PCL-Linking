@@ -7,7 +7,7 @@ Imports Newtonsoft.Json
 
 ''' <summary>
 ''' 全局 / 窗口快捷键管理器（使用 Win32 RegisterHotKey / WM_HOTKEY，不注入全局键盘钩子）。
-''' 默认没有任何绑定，由用户在「百宝箱 → 全局快捷键」按需添加。
+''' 默认没有任何绑定，由用户在「实用工具集 → 全局快捷键」按需添加。
 ''' </summary>
 Public Module ModHotkeys
 

@@ -34,7 +34,7 @@ Public Module ModLink
     Public Const LinkServerAddress As String = "10.114.114.114"
 
     ''' <summary>
-    ''' EasyTier 虚网点对点辅助控制/直传端口（Mod 一致性握手与大文件/存档接力直传）。
+    ''' EasyTier 虚网点对点辅助控制/直传端口（Mod 一致性握手与大文件/世界存档移交直传）。
     ''' </summary>
     Public Const LinkControlPort As Integer = EasyTierSideChannelCore.DefaultSideChannelPort
 

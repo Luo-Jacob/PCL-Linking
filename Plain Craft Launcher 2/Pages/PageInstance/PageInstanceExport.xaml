@@ -94,7 +94,7 @@
                                 <local:MyCheckBox.Tag>
                                     <local:ExportOption 
                                 Title="整合包重要数据"
-                                Description="脚本文件、内置材质包、数据包等"
+                                Description="脚本文件、内置资源包、数据包等"
                                 Rules="hotai/|bansoukou/|addons/|multiblocked/|modpack-update-checker/|global_packs/|global_resource_packs/|global_data_packs/|optional_data_packs/|moonlight-global-datapacks/|maps/|icon.png|mods-resourcepacks/|matmos/|resource_assorts/|resource_assorts.json|patchouli_books/|datapacks/|kubejs*/|!kubejs*/probe/|!kubejs*/exported/|!kubejs*/jsconfig.json|!kubejs*/README.txt|openloader/|worldshape/|resources/|scripts/|structures/|fontfiles/|oresources/|packmenu/|craftpresence/|pointblanks/|template*/|!template*/playerdata/|!template*/stats/"
                                 DefaultChecked="True" />
                                 </local:MyCheckBox.Tag>
@@ -163,8 +163,8 @@
                         <local:MyCheckBox x:Name="CheckOptionsResourcePacks">
                             <local:MyCheckBox.Tag>
                                 <local:ExportOption 
-                                Title="材质包"
-                                Description="纹理包/材质包"
+                                Title="资源包"
+                                Description="纹理包/资源包"
                                 ShowRules="resourcepacks/|texturepacks/"
                                 DefaultChecked="True" />
                             </local:MyCheckBox.Tag>
@@ -285,7 +285,7 @@
                         <local:MyHint Text="建议仅在无法稳定连接 CurseForge 或 Modrinth 时才打包资源文件。&#xa;请不要公开发布含资源文件的整合包，这会违反部分 Mod 的使用协议！"
                                       Theme="Yellow" Margin="0,2,0,8" Visibility="{Binding Checked, ElementName=CheckAdvancedInclude, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <local:MyCheckBox Text="打包资源文件，以避免在导入时下载" x:Name="CheckAdvancedInclude"
-                                          ToolTip="将 Mod、材质包、光影包的文件直接放入整合包中，这样在导入时就无需联网下载它们。&#xa;建议仅在无法稳定连接 CurseForge 或 Modrinth 时才考虑勾选。" />
+                                          ToolTip="将 Mod、资源包、光影包的文件直接放入整合包中，这样在导入时就无需联网下载它们。&#xa;建议仅在无法稳定连接 CurseForge 或 Modrinth 时才考虑勾选。" />
                         <local:MyCheckBox Text="仅从 Modrinth 下载资源文件" x:Name="CheckAdvancedModrinth"
                                           ToolTip="若资源未在 Modrinth 上托管，则将其原始文件直接放入整合包中。&#xa;如果你想将整合包上传到 Modrinth，这能帮助你分辨哪些文件未在 Modrinth 上托管。" />
                         <local:MyHint Theme="Yellow" x:Name="HintModrinthFormat" Margin="26,2,0,2"
@@ -316,7 +316,7 @@
                         </WrapPanel>
                         <WrapPanel Margin="0,0,0,10">
                             <local:MyButton x:Name="BtnScanServerMods" Text="预览剔除清单" MinWidth="126" Height="32" Padding="12,0" Margin="0,0,12,4" />
-                            <local:MyButton x:Name="BtnBuildServerPack" Text="一键生成服务端包" MinWidth="148" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,0,4" />
+                            <local:MyButton x:Name="BtnBuildServerPack" Text="生成服务端包" MinWidth="148" Height="32" Padding="14,0" ColorType="Highlight" Margin="0,0,0,4" />
                         </WrapPanel>
                         <TextBlock x:Name="LabServerPackPreview" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap"
                                    Text="点击「预览剔除清单」可先查看将被自动过滤的纯客户端 Mod。" />

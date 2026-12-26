@@ -2,7 +2,7 @@ Imports System.IO
 Imports System.Text
 
 ''' <summary>
-''' 批量下载购物车（待装队列）核心模块：支持在列表与详情页收集资源，统一选择目标实例并去重自动补全前置。
+''' 批量下载购物车（下载队列）核心模块：支持在列表与详情页收集资源，统一选择目标实例并去重自动补全前置。
 ''' </summary>
 Public Module DownloadCartCore
 
@@ -134,7 +134,7 @@ Public Module DownloadCartCore
         End If
         Dim Snapshot = GetItems()
         If Not Snapshot.Any() Then
-            OnCompleted?.Invoke(False, "待装清单为空！")
+            OnCompleted?.Invoke(False, "下载队列为空！")
             Return
         End If
 

@@ -167,7 +167,7 @@ Public Class PageToolsCreative
 
 #End Region
 
-#Region "2. 自定义音频转唱片材质包"
+#Region "2. 自定义音频转唱片资源包"
 
     Private Sub RefreshFfmpegStatus()
         Dim Ff = AudioResourcePackCore.FindFfmpegPath()
@@ -283,13 +283,13 @@ Public Class PageToolsCreative
             DefaultDir = Path.Combine(McInstanceSelected.PathIndie, "resourcepacks") & "\"
             DirectoryUtils.Create(DefaultDir)
         End If
-        Dim OutZip = Dialogs.SaveFile("保存自定义唱片材质包", $"{SafePackName}.zip", DefaultDir, {("zip", "材质包压缩文件 (*.zip)")})
+        Dim OutZip = Dialogs.SaveFile("保存自定义唱片资源包", $"{SafePackName}.zip", DefaultDir, {("zip", "资源包压缩文件 (*.zip)")})
         If String.IsNullOrEmpty(OutZip) Then Return
 
         Dim PackDesc = TextAudioPackDesc.Text.Trim()
         Dim TracksSnapshot = AudioTracks.ToList()
         BtnBuildAudioPack.IsEnabled = False
-        LabAudioBuildStatus.Text = "正在打包自定义唱片材质包…"
+        LabAudioBuildStatus.Text = "正在打包自定义唱片资源包…"
         RunInNewThread(
         Sub()
             Try
@@ -299,7 +299,7 @@ Public Class PageToolsCreative
                 Sub()
                     BtnBuildAudioPack.IsEnabled = True
                     LabAudioBuildStatus.Text = $"打包成功：{Path.GetFileName(OutZip)}"
-                    Hint($"自定义唱片材质包已生成：{Path.GetFileName(OutZip)}", HintType.Green)
+                    Hint($"自定义唱片资源包已生成：{Path.GetFileName(OutZip)}", HintType.Green)
                     OpenExplorer(OutZip)
                 End Sub)
             Catch ex As Exception

@@ -745,12 +745,26 @@ Public Module ModAnimation
 
 #Region "接口（开始、中断、检测）"
 
+    Private ReadOnly _ActiveGroupNames As New ConcurrentDictionary(Of String, Byte)(StringComparer.Ordinal)
+
+    Public ReadOnly Property AniHasActive As Boolean
+        Get
+            Return Not _ActiveGroupNames.IsEmpty
+        End Get
+    End Property
+
     ''' <summary>
     ''' 开始一个动画组。
     ''' </summary>
     ''' <param name="AniGroup">由 Aa 开头的函数初始化的 AniData 对象集合。</param>
     ''' <param name="Name">动画组的名称。如果重复会直接停止同名动画组。</param>
     Public Sub AniStart(AniGroup As IList, Optional Name As String = "", Optional RefreshTime As Boolean = False)
+        Dim Disp = Application.Current?.Dispatcher
+        If Disp Is Nothing OrElse Disp.HasShutdownStarted Then Return
+        If Not Disp.CheckAccess() Then
+            Disp.BeginInvoke(New Action(Sub() AniStart(AniGroup, Name, RefreshTime)))
+            Return
+        End If
         If RefreshTime Then AniLastTick = GetTimeMs() '避免处理动画时已经造成了极大的延迟，导致动画突然结束
         '添加到正在执行的动画组
         Dim AllAnis = New List(Of AniData)
@@ -768,6 +782,8 @@ Public Module ModAnimation
             AniStop(Name)
         End If
         AniGroups.Add(Name, NewEntry)
+        _ActiveGroupNames(Name) = 1
+        If AniRunning Then EnsureRenderingHooked()
     End Sub
     ''' <summary>
     ''' 开始一个动画组。
@@ -780,13 +796,22 @@ Public Module ModAnimation
     ''' </summary>
     ''' <param name="name">需要停止的动画组的名称。</param>
     Public Sub AniStop(Name As String)
+        Dim Disp = Application.Current?.Dispatcher
+        If Disp Is Nothing OrElse Disp.HasShutdownStarted Then Return
+        If Not Disp.CheckAccess() Then
+            Disp.BeginInvoke(New Action(Sub() AniStop(Name)))
+            Return
+        End If
         AniGroups.Remove(Name)
+        Dim Removed As Byte
+        _ActiveGroupNames.TryRemove(Name, Removed)
+        If AniGroups.Count = 0 Then DetachRenderingHook()
     End Sub
     ''' <summary>
     ''' 获取动画是否正在进行中。
     ''' </summary>
     Public Function AniIsRun(Name As String) As Boolean
-        Return AniGroups.ContainsKey(Name)
+        Return _ActiveGroupNames.ContainsKey(Name)
     End Function
 
 #End Region
@@ -799,55 +824,80 @@ Public Module ModAnimation
     ''' </summary>
     Public AniFPS As Integer = 0
 
+    Private _IsRenderingHooked As Boolean = False
+
+    Private Sub EnsureRenderingHooked()
+        If _IsRenderingHooked Then Return
+        Dim Disp = Application.Current?.Dispatcher
+        If Disp Is Nothing OrElse Disp.HasShutdownStarted Then Return
+        If Not Disp.CheckAccess() Then
+            Disp.BeginInvoke(New Action(AddressOf EnsureRenderingHooked))
+            Return
+        End If
+        If _IsRenderingHooked OrElse AniGroups.Count = 0 Then Return
+        AniLastTick = GetTimeMs()
+        AddHandler CompositionTarget.Rendering, AddressOf OnCompositionRendering
+        _IsRenderingHooked = True
+    End Sub
+
+    Private Sub DetachRenderingHook()
+        If Not _IsRenderingHooked Then Return
+        Dim Disp = Application.Current?.Dispatcher
+        If Disp IsNot Nothing AndAlso Not Disp.CheckAccess() Then
+            Disp.BeginInvoke(New Action(AddressOf DetachRenderingHook))
+            Return
+        End If
+        If Not _IsRenderingHooked Then Return
+        RemoveHandler CompositionTarget.Rendering, AddressOf OnCompositionRendering
+        _IsRenderingHooked = False
+    End Sub
+
+    Private Sub OnCompositionRendering(sender As Object, e As EventArgs)
+        Try
+            If AniGroups.Count = 0 Then
+                DetachRenderingHook()
+                Return
+            End If
+            Dim NowTick As Long = GetTimeMs()
+            Dim DeltaTime As Long = NowTick - AniLastTick
+            If DeltaTime < 0 Then DeltaTime = 16
+            If DeltaTime < 4 Then Return '防 WPF 同帧双触发
+            If DeltaTime > 100 Then DeltaTime = 100 '单次卡顿不跳帧
+            AniLastTick = NowTick
+            '记录 FPS
+            If ModeDebug Then
+                If (NowTick - AniFPSTimer).Clamp(0, 100000) >= 500 Then
+                    AniFPS = AniFPSCounter
+                    AniFPSCounter = 0
+                    AniFPSTimer = NowTick
+                End If
+                AniFPSCounter += 2
+            End If
+            AniCount = 0
+            AniTimer(DeltaTime * AniSpeed)
+            If RandomInteger(0, 64 * If(ModeDebug, 5, 30)) = 0 AndAlso ((AniFPS < 62 AndAlso AniFPS > 0) OrElse AniCount > 4 OrElse NetManager.FileRemain <> 0) Then
+                Logger.Info($"FPS {AniFPS}, 动画 {AniCount}, 下载中 {NetManager.FileRemain}（{StringUtils.FormatByteSize(NetManager.Speed)}/s）")
+                If NetManager.FileRemain < 5 Then
+                    For Each File In NetManager.AllFiles.Values
+                        If File.State < NetState.Finished Then Logger.Trace($"- {File.State} {StringUtils.FormatByteSize(File.Speed)}/s {File.LocalPath}")
+                    Next
+                End If
+            End If
+            If AniGroups.Count = 0 Then DetachRenderingHook()
+        Catch ex As Exception
+            Logger.Error(ex, "动画帧执行失败", LogBehavior.AlertThenCrash)
+        End Try
+    End Sub
+
     ''' <summary>
-    ''' 开始动画执行。
+    ''' 开始动画执行（VSync 合成帧驱动，无活动动画时自动休眠、零 CPU 与 UI 队列占用）。
     ''' </summary>
     Public Sub AniStart()
-        '初始化计时器
         AniLastTick = GetTimeMs()
         AniFPSTimer = AniLastTick
         AniRunning = True '标记动画执行开始
-
-        RunInNewThread(
-        Sub()
-            Try
-                Logger.Info("动画线程开始")
-                Do While True
-                    '两帧之间的间隔时间
-                    Dim DeltaTime As Long = (GetTimeMs() - AniLastTick).Clamp(0, 100000)
-                    If DeltaTime < 3 Then GoTo Sleeper
-                    AniLastTick = GetTimeMs()
-                    '记录 FPS
-                    If ModeDebug Then
-                        If (AniLastTick - AniFPSTimer).Clamp(0, 100000) >= 500 Then
-                            AniFPS = AniFPSCounter
-                            AniFPSCounter = 0
-                            AniFPSTimer = AniLastTick
-                        End If
-                        AniFPSCounter += 2
-                    End If
-                    '执行动画
-                    RunInUiWait(
-                    Sub()
-                        AniCount = 0
-                        AniTimer(DeltaTime * AniSpeed)
-                        If RandomInteger(0, 64 * If(ModeDebug, 5, 30)) = 0 AndAlso ((AniFPS < 62 AndAlso AniFPS > 0) OrElse AniCount > 4 OrElse NetManager.FileRemain <> 0) Then
-                            Logger.Info($"FPS {AniFPS}, 动画 {AniCount}, 下载中 {NetManager.FileRemain}（{StringUtils.FormatByteSize(NetManager.Speed)}/s）")
-                            If NetManager.FileRemain < 5 Then
-                                For Each File In NetManager.AllFiles.Values
-                                    If File.State < NetState.Finished Then Logger.Trace($"- {File.State} {StringUtils.FormatByteSize(File.Speed)}/s {File.LocalPath}")
-                                Next
-                            End If
-                        End If
-                    End Sub)
-Sleeper:
-                    '控制 FPS
-                    Thread.Sleep(1)
-                Loop
-            Catch ex As Exception
-                Logger.Error(ex, "动画帧执行失败", LogBehavior.AlertThenCrash)
-            End Try
-        End Sub, "Animation", ThreadPriority.AboveNormal)
+        Logger.Info("动画引擎已切换至 VSync 合成帧按需驱动")
+        If AniGroups.Count > 0 Then EnsureRenderingHooked()
     End Sub
 
     ''' <summary>
@@ -911,7 +961,10 @@ NextAni:
                     '为了允许动画在执行中添加同名动画组，不能按名字移除
                     For Current = 0 To AniGroups.Count - 1
                         If AniGroups.ElementAt(Current).Value.Uuid = Entry.Uuid Then
-                            AniGroups.Remove(AniGroups.ElementAt(Current).Key)
+                            Dim DoneKey = AniGroups.ElementAt(Current).Key
+                            AniGroups.Remove(DoneKey)
+                            Dim Removed As Byte
+                            _ActiveGroupNames.TryRemove(DoneKey, Removed)
                             Exit For
                         End If
                     Next

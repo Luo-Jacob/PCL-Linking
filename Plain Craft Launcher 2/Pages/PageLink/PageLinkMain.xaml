@@ -196,7 +196,7 @@
                                                     ToolTip="启动当前选中的游戏实例，并自动进入该联机房间" />
                                     <local:MyButton x:Name="BtnFinishCheckHostMods" Margin="0,4,8,4" Text="核对房主 Mod" Padding="12,7" Visibility="Collapsed"
                                                     ToolTip="通过 EasyTier 加密侧通道拉取房主实例的 Mod 清单并核对差异，支持一键补齐" />
-                                    <local:MyButton x:Name="BtnFinishLanTransfer" Margin="0,4,8,4" Text="虚网直传 / 存档接力" Padding="12,7"
+                                    <local:MyButton x:Name="BtnFinishLanTransfer" Margin="0,4,8,4" Text="虚网直传 / 世界存档移交" Padding="12,7"
                                                     ToolTip="在当前 EasyTier 虚拟局域网内不限体积直传世界存档或大文件（端到端 AES-256 + SHA-256 校验）" />
                                     <local:MyButton x:Name="BtnFinishShareFriend" Margin="0,4,8,4" Text="发给好友" Padding="12,7" ToolTip="前往好友页面发送联机邀请" />
                                     <local:MyButton x:Name="BtnFinishBroadcastFriends" Margin="0,4,8,4" Text="群发全员" Padding="12,7" Visibility="Collapsed"

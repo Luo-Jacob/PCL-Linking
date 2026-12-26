@@ -342,8 +342,8 @@
                                           ToolTip="禁止为此实例更新 Mod，以防止整合包玩家误操作" />
                         <local:MyCheckBox Height="28" Text="启动游戏前自动检查并更新 Mod" x:Name="CheckAdvanceAutoModUpdate" local:SettingService.Key="VersionAdvanceAutoModUpdate"
                                           ToolTip="开启后，每次启动此实例前会自动检查 Mod 更新并自动升级到最新兼容版本" />
-                        <local:MyCheckBox Height="28" Text="启动游戏前自动检查并更新已知材质包与光影" x:Name="CheckAdvanceAutoAssetUpdate" local:SettingService.Key="VersionAdvanceAutoAssetUpdate"
-                                          ToolTip="开启后，每次启动此实例前会自动检查来自 Modrinth / CurseForge 的已知材质包与光影更新并升级" />
+                        <local:MyCheckBox Height="28" Text="启动游戏前自动检查并更新已知资源包与光影" x:Name="CheckAdvanceAutoAssetUpdate" local:SettingService.Key="VersionAdvanceAutoAssetUpdate"
+                                          ToolTip="开启后，每次启动此实例前会自动检查来自 Modrinth / CurseForge 的已知资源包与光影更新并升级" />
                         <local:MyCheckBox Height="28" Text="启动游戏前自动创建实例备份快照" x:Name="CheckAdvanceAutoBackup" local:SettingService.Key="VersionAdvanceAutoBackup"
                                           ToolTip="开启后，每次启动此实例前自动备份当前实例状态（可在「实例快照」页面查看并随时回滚）" />
                         <local:MyCheckBox Height="28" Text="自动备份包含存档 (saves) 目录" x:Name="CheckAdvanceAutoBackupSaves" local:SettingService.Key="VersionAdvanceAutoBackupSaves"
@@ -371,7 +371,7 @@
             <local:MyCard x:Name="CardOptionsTemplate" Margin="0,0,0,15" Title="通用玩家设置模板 (options.txt)" IsSwapped="True" CanSwap="True">
                 <StackPanel Margin="25,40,25,18">
                     <TextBlock x:Name="LabOptionsTemplateInfo" Foreground="{DynamicResource ColorBrush2}" TextWrapping="Wrap" Margin="0,0,0,10"
-                               Text="可提取键位绑定、FOV 视野、鼠标灵敏度、声音大小、语言与 GUI 缩放作为全局模板，一键同步给其他实例（保留各实例独有的材质包与服务器列表）。" />
+                               Text="可提取键位绑定、FOV 视野、鼠标灵敏度、声音大小、语言与 GUI 缩放作为全局模板，一键同步给其他实例（保留各实例独有的资源包与服务器列表）。" />
                     <WrapPanel>
                         <local:MyButton x:Name="BtnSaveGlobalOptionsTemplate" Text="将当前实例设为通用模板" MinWidth="168" Height="30" Padding="12,0" ColorType="Highlight" Margin="0,0,10,4" />
                         <local:MyButton x:Name="BtnApplyGlobalOptionsTemplate" Text="套用通用模板到此实例" MinWidth="168" Height="30" Padding="12,0" Margin="0,0,10,4" />

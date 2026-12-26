@@ -48,7 +48,7 @@
                     </local:MyComboBox>
                     <TextBlock VerticalAlignment="Center" Grid.Row="2" HorizontalAlignment="Left" Text="版本" Margin="0,0,18,0" />
                     <local:MyComboBox x:Name="TextSearchVersion" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" IsEditable="True" IsTextSearchEnabled="False">
-                        <local:MyComboBoxItem Content="全部 (也可自行输入)" IsSelected="True" />
+                        <local:MyComboBoxItem Content="全部" IsSelected="True" />
                         <local:MyComboBoxItem Content="26.2" />
                         <local:MyComboBoxItem Content="26.1" />
                         <local:MyComboBoxItem Content="1.21.11" />
@@ -70,10 +70,10 @@
                         <local:MyComboBoxItem Content="LiteLoader" Tag="2" />
                     </local:MyComboBox>
                     <local:MyComboBox x:Name="ComboPluginLoader" Visibility="Collapsed" Grid.Row="2" Grid.Column="2" Margin="10,0,0,0">
-                        <local:MyComboBoxItem Content="全部平台（Paper / Purpur / Spigot）" IsSelected="True" Tag="" />
-                        <local:MyComboBoxItem Content="仅 Paper" Tag="paper" />
-                        <local:MyComboBoxItem Content="仅 Purpur" Tag="purpur" />
-                        <local:MyComboBoxItem Content="仅 Velocity" Tag="velocity" />
+                        <local:MyComboBoxItem Content="全部" IsSelected="True" Tag="" />
+                        <local:MyComboBoxItem Content="Paper" Tag="paper" />
+                        <local:MyComboBoxItem Content="Purpur" Tag="purpur" />
+                        <local:MyComboBoxItem Content="Velocity" Tag="velocity" />
                     </local:MyComboBox>
                     <TextBlock VerticalAlignment="Center" Grid.Column="4" Grid.Row="2" HorizontalAlignment="Left" Text="类型" Margin="0,0,18,0" />
                     <local:MyComboBox x:Name="ComboSearchTag" Grid.Column="5" Grid.Row="2" />
@@ -81,29 +81,13 @@
                 <WrapPanel Margin="0,4,0,6">
                     <local:MyButton x:Name="BtnSearchRun" Text="搜索" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,14,6" ColorType="Highlight" />
                     <local:MyButton x:Name="BtnSearchReset" Text="重置条件" MinWidth="120" Height="35" Padding="13,0" Margin="0,0,14,6" />
-                    <local:MyButton x:Name="BtnSearchParseUrl" Text="粘贴链接直达" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,14,6"
-                                    ToolTip="直接粘贴 Modrinth / CurseForge 项目页链接，或 .mrpack/.zip 整合包直链，一键识别并打开安装。" />
+                    <local:MyButton x:Name="BtnSearchParseUrl" Text="解析外部 URL" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,14,6"
+                                    ToolTip="解析 Modrinth / CurseForge 项目 URL 或 .mrpack / .zip 直链并执行安装。" />
                     <local:MyButton x:Name="BtnSearchInstallModPack" Text="安装已有整合包" MinWidth="135" Height="35" Padding="13,0" Margin="0,0,14,6"
                                     ToolTip="在当前选择的 Minecraft 文件夹下安装整合包" />
                     <local:MyCheckBox x:Name="CheckLockInstance" Height="26" Margin="2,4,0,6" VerticalAlignment="Center"
                                       Text="锁定当前实例"
                                       ToolTip="自动带入当前主界面选中实例的 MC 版本与 Mod 加载器，并在搜索结果中高亮标记「已安装 / 有新版」。" />
-                </WrapPanel>
-                <WrapPanel x:Name="PanQuickActions" Margin="0,0,0,4" Visibility="Collapsed">
-                    <local:MyButton x:Name="BtnQuickMcMod" Text="在 MC 百科中搜索" MinWidth="136" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
-                                    ToolTip="前往 MC 百科 (mcmod.cn) 搜索当前关键词的中文资料、合成表与教程。" />
-                    <local:MyButton x:Name="BtnQuickCfpaLang" Text="一键安装 CFPA 模组汉化包" MinWidth="178" Height="30" Padding="12,0" Margin="0,0,10,6" ColorType="Highlight" Visibility="Collapsed"
-                                    ToolTip="从 CFPAOrg GitHub Releases 获取适配当前实例版本的最新版汉化包并安装到 resourcepacks 目录。" />
-                    <local:MyButton x:Name="BtnQuickLocale" Text="汉化补丁" MinWidth="92" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
-                                    ToolTip="快捷筛选「含语言 / 汉化」材质包" />
-                    <local:MyButton x:Name="BtnQuickFonts" Text="字体包" MinWidth="82" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
-                                    ToolTip="快捷筛选「含字体」材质包" />
-                    <local:MyButton x:Name="BtnQuickAudio" Text="声音包" MinWidth="82" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
-                                    ToolTip="快捷筛选「含声音」材质包" />
-                    <local:MyButton x:Name="BtnQuickVanillaTweaks" Text="Vanilla Tweaks" MinWidth="126" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
-                                    ToolTip="前往 Vanilla Tweaks 官方定制生成器网站挑选模块化原版增强包。" />
-                    <local:MyButton x:Name="BtnQuickBuiltByBit" Text="BuiltByBit 免费插件" MinWidth="148" Height="30" Padding="12,0" Margin="0,0,10,6" Visibility="Collapsed"
-                                    ToolTip="前往 BuiltByBit 免费服务端插件分类网页。" />
                 </WrapPanel>
             </StackPanel>
         </local:MyCard>
@@ -115,8 +99,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="LabCartSummary" Grid.Column="0" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource ColorBrush1}"
-                           Text="批量待装清单：0 项" />
-                <local:MyButton x:Name="BtnCartDeploy" Grid.Column="1" Text="查看并一键安装" Height="28" Padding="12,0" Margin="0,0,8,0" ColorType="Highlight" />
+                           Text="批量下载队列：0 项" />
+                <local:MyButton x:Name="BtnCartDeploy" Grid.Column="1" Text="查看并批量安装" Height="28" Padding="12,0" Margin="0,0,8,0" ColorType="Highlight" />
                 <local:MyButton x:Name="BtnCartClear" Grid.Column="2" Text="清空队列" Height="28" Padding="10,0" />
             </Grid>
         </local:MyCard>

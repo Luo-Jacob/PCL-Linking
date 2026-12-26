@@ -756,7 +756,7 @@ Public Class PageDownloadModify
             End If
         Next
         If (IsModLoaderChanged OrElse IsMinecraftVersionChanged) AndAlso InitialTarget.ModLoaderVersions.Any Then
-            Warnings.Add("现有的 Mod、材质包等在修改后可能会不兼容！")
+            Warnings.Add("现有的 Mod、资源包等在修改后可能会不兼容！")
         End If
         If Warnings.Any() Then
             If MyMsgBox("请注意：" & vbCrLf & "• " & Warnings.Join(vbCrLf & "• "), "修改确认", "开始修改", "取消", IsWarn:=True) <> 1 Then Return

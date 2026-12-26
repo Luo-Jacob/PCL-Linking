@@ -45,7 +45,7 @@
             <local:MyCard x:Name="CardExtUi" Title="社区自定义扩展 · 面板 / 页面与动作" Margin="0,0,0,15">
                 <StackPanel Margin="25,40,25,18">
                     <local:MyHint x:Name="HintExtUiEmpty" Theme="Blue" Visibility="Collapsed"
-                                  Text="当前已启用的扩展中没有注入 UI 卡片或自定义页面（UI 卡片也会同步展示在「更多 → 百宝箱」首页下方）。" />
+                                  Text="当前已启用的扩展中没有注入 UI 卡片或自定义页面（UI 卡片也会同步展示在「更多 → 实用工具集」首页下方）。" />
                     <StackPanel x:Name="PanExtUiCards" />
                 </StackPanel>
             </local:MyCard>
@@ -55,7 +55,7 @@
                     <local:MyHint Theme="Blue" Margin="0,0,0,8"
                                   Text="在 PCL Linking\Extensions\ 任意子文件夹内放一个 extension.json 即可生效，写完点「重新加载全部」立即看到效果。" />
                     <TextBlock TextWrapping="Wrap" FontSize="12.5" LineHeight="21" Foreground="{DynamicResource ColorBrush1}"
-                               Text="• 基本信息：id / name / version / author / kind（任意分类名）/ description&#x0A;• downloadItems：添加下载列表（title / description / category / url 或 projectUrl）&#x0A;• uiCards &amp; pages：在百宝箱和本页插入卡片或自定义页，buttons 支持 open_url / download_url / parse_resource_url / apply_theme / set_mirror / nav_page / open_folder / copy_text / import_preset。" />
+                               Text="• 基本信息：id / name / version / author / kind（任意分类名）/ description&#x0A;• downloadItems：添加下载列表（title / description / category / url 或 projectUrl）&#x0A;• uiCards &amp; pages：在实用工具集和本页插入卡片或自定义页，buttons 支持 open_url / download_url / parse_resource_url / apply_theme / set_mirror / nav_page / open_folder / copy_text / import_preset。" />
                 </StackPanel>
             </local:MyCard>
 

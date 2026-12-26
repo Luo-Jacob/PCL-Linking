@@ -25,7 +25,7 @@
                             </Grid>
                             <WrapPanel Margin="0,10,0,0" VerticalAlignment="Center">
                                 <local:MyButton x:Name="BtnManageUpdateAll" Height="28" Text="一键更新可升级 Mod" Padding="12,0" Margin="0,0,10,4" />
-                                <local:MyButton x:Name="BtnManageStaticPrecheck" Height="28" Text="冲突与依赖体检" Padding="12,0" Margin="0,0,10,4" ColorType="Highlight" />
+                                <local:MyButton x:Name="BtnManageStaticPrecheck" Height="28" Text="依赖与冲突检测" Padding="12,0" Margin="0,0,10,4" ColorType="Highlight" />
                                 <local:MyButton x:Name="BtnManageCompatPrecheck" Height="28" Text="跨版本兼容预检" Padding="12,0" Margin="0,0,10,4" />
                                 <local:MyButton x:Name="BtnManageExtractPreset" Height="28" Text="提取为常用清单" Padding="12,0" Margin="0,0,10,4" />
                                 <local:MyButton x:Name="BtnManageRollback" Height="28" Text="回滚更新" Padding="12,0" Margin="0,0,10,4" />
